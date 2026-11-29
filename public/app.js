@@ -1,0 +1,996 @@
+const state = {
+  token: localStorage.getItem('loop_token') || '',
+  user: null,
+  activeView: 'rescuer',
+  rescuerTab: 'explore',
+  boxes: [],
+  stores: [],
+  orders: [],
+  notifications: [],
+  smartProfile: null,
+  selectedSampleImg: '/assets/bakery-box.svg',
+  aiImageUrl: '/assets/bakery-box.svg',
+  aiGeneratedUsed: false,
+  map: null,
+  mapLayerGroup: null
+};
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function fmtVnd(n) {
+  return `${Number(n || 0).toLocaleString('vi-VN')}đ`;
+}
+
+function toast(msg, isError = false) {
+  const el = document.createElement('div');
+  el.className = `toast ${isError ? 'error' : ''}`;
+  el.textContent = msg;
+  $('#toastContainer').appendChild(el);
+  setTimeout(() => el.remove(), 3800);
+}
+
+async function api(url, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (state.token) headers.Authorization = `Bearer ${state.token}`;
+  if (!(opts.body instanceof FormData) && opts.body && typeof opts.body === 'object') {
+    headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(opts.body);
+  }
+  const res = await fetch(url, { ...opts, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Lỗi ${res.status}`);
+  }
+  return data;
+}
+
+/* ==================== AUTH & ROLE SWITCHING ==================== */
+async function ensureSession() {
+  if (state.token) {
+    try {
+      const data = await api('/api/auth/me');
+      state.user = data.user;
+      updateUserHeader();
+      return;
+    } catch {
+      state.token = '';
+      localStorage.removeItem('loop_token');
+    }
+  }
+  // Default into demo student rescuer session for seamless first-visit experience
+  await demoLogin('rescuer', false);
+}
+
+async function demoLogin(role, switchTab = true) {
+  const data = await api('/api/auth/demo-login', {
+    method: 'POST',
+    body: { role }
+  });
+  state.token = data.token;
+  state.user = data.user;
+  localStorage.setItem('loop_token', state.token);
+  updateUserHeader();
+  if (switchTab) {
+    await switchView(role);
+    toast(`Đã chuyển sang tài khoản: ${data.user.name}`);
+  }
+}
+
+function updateUserHeader() {
+  if (!state.user) return;
+  const roleLabel = { rescuer: 'Người mua', store: 'Cửa hàng', admin: 'Admin' }[state.user.role] || state.user.role;
+  $('#userNameLabel').textContent = `${state.user.name} (${roleLabel})`;
+}
+
+async function switchView(view) {
+  state.activeView = view;
+  $$('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${view}`));
+
+  // If user switches to a view requiring higher/different role, auto demo-login cleanly when using demo accounts
+  if (view === 'store' && state.user?.role === 'rescuer') {
+    await demoLogin('store', false);
+  } else if (view === 'admin' && state.user?.role !== 'admin') {
+    await demoLogin('admin', false);
+  }
+
+  if (view === 'rescuer') await loadRescuerWorkspace();
+  if (view === 'store') await loadStoreWorkspace();
+  if (view === 'admin') await loadAdminWorkspace();
+}
+
+/* ==================== PUBLIC STATS & NOTIFICATIONS ==================== */
+async function loadPublicStats() {
+  try {
+    const { stats } = await api('/api/public/stats');
+    $('#statRescuedBoxes').textContent = stats.rescuedBoxes;
+    $('#statRescuedKg').textContent = `${stats.rescuedKg} kg`;
+    $('#statSavedVnd').textContent = fmtVnd(stats.savedVnd);
+    $('#statActiveStores').textContent = stats.activeStores;
+  } catch {}
+}
+
+async function loadNotifications() {
+  if (!state.token) return;
+  try {
+    const { notifications } = await api('/api/notifications');
+    state.notifications = notifications;
+    const unread = notifications.filter((n) => !n.isRead).length;
+    const badge = $('#notifBadge');
+    badge.textContent = unread;
+    badge.classList.toggle('hidden', unread === 0);
+
+    const list = $('#notifList');
+    if (notifications.length === 0) {
+      list.innerHTML = '<p class="muted small-note">Chưa có thông báo nào.</p>';
+      return;
+    }
+    list.innerHTML = notifications
+      .map(
+        (n) => `
+      <div class="notif-item ${n.isRead ? '' : 'unread'}" data-notif-id="${n.id}" data-box-id="${n.boxId || ''}">
+        <strong>${esc(n.title)}</strong>
+        <div>${esc(n.body)}</div>
+        <div class="muted small-note">${esc(n.createdAt)}</div>
+      </div>`
+      )
+      .join('');
+
+    $$('.notif-item').forEach((item) => {
+      item.addEventListener('click', async () => {
+        const nid = item.dataset.notifId;
+        const bid = item.dataset.boxId;
+        await api(`/api/notifications/${nid}/read`, { method: 'POST' }).catch(() => {});
+        await loadNotifications();
+        if (bid && state.activeView === 'rescuer') {
+          $('#notifDrawer').classList.add('hidden');
+          openBoxModal(Number(bid));
+        }
+      });
+    });
+  } catch {}
+}
+
+/* ==================== VIEW 1: RESCUER ==================== */
+async function loadRescuerWorkspace() {
+  await Promise.all([loadPublicStats(), loadSmartMatchProfile(), loadStoresAndBoxes(), loadMyOrders(), loadNotifications()]);
+  if (state.rescuerTab === 'impact') {
+    await loadMyImpact();
+  }
+}
+
+async function loadSmartMatchProfile() {
+  if (!state.token) return;
+  try {
+    const { profile } = await api('/api/smart-match/profile');
+    state.smartProfile = profile;
+    $('#smBudget').value = profile.budgetVnd;
+    $('#smMaxDist').value = profile.maxDistanceKm;
+    $('#smPickupStart').value = profile.pickupStart;
+    $('#smPickupEnd').value = profile.pickupEnd;
+    $('#smExcluded').value = (profile.excludedKeywords || []).join(', ');
+    const presetMatch = Array.from($('#smAreaPreset').options).find((o) => o.value.includes(profile.areaName));
+    if (presetMatch) $('#smAreaPreset').value = presetMatch.value;
+
+    $$('#smCategoriesGroup input').forEach((chk) => {
+      chk.checked = (profile.preferredCategories || []).includes(chk.value);
+    });
+    $$('#smDietaryGroup input').forEach((chk) => {
+      chk.checked = (profile.dietaryTags || []).includes(chk.value);
+    });
+  } catch {}
+}
+
+async function loadStoresAndBoxes() {
+  const params = new URLSearchParams();
+  const q = $('#filterSearch').value.trim();
+  const cat = $('#filterCategory').value;
+  const dist = $('#filterDistrict').value;
+  const maxPrice = $('#filterMaxPrice').value;
+  const sort = $('#filterSort').value;
+  if (q) params.set('search', q);
+  if (cat !== 'all') params.set('category', cat);
+  if (dist !== 'all') params.set('district', dist);
+  if (maxPrice) params.set('maxPrice', maxPrice);
+  params.set('sort', sort);
+
+  const [boxesRes, storesRes] = await Promise.all([
+    api(`/api/boxes?${params.toString()}`),
+    api(`/api/stores?lat=${state.smartProfile?.lat || 16.0738}&lng=${state.smartProfile?.lng || 108.1499}`)
+  ]);
+  state.boxes = boxesRes.boxes;
+  state.stores = storesRes.stores;
+  renderBoxes();
+  renderDanangMap();
+}
+
+function renderBoxes() {
+  const grid = $('#boxesGrid');
+  if (state.boxes.length === 0) {
+    grid.innerHTML = '<div class="card full-span"><p class="muted">Không có Surprise Box nào khớp bộ lọc hiện tại. Hãy thử mở rộng khoảng cách hoặc mức giá.</p></div>';
+    return;
+  }
+  grid.innerHTML = state.boxes
+    .map((b) => {
+      const pct = Math.round((1 - b.rescuePrice / b.originalPrice) * 100);
+      return `
+      <article class="box-card">
+        <div class="box-img-wrap">
+          <img src="${esc(b.imageUrl || '/assets/bakery-box.svg')}" alt="${esc(b.title)}" />
+          <span class="badge-match">⚡ ${b.matchScore ?? 85}% Match</span>
+          <span class="badge-cat">${esc(b.category)}</span>
+          <span class="badge-stock">Còn ${b.quantityLeft} gói</span>
+        </div>
+        <div class="box-body">
+          <div class="box-store">🏪 ${esc(b.storeName)} · ${esc(b.storeDistrict)}</div>
+          <h4 class="box-title">${esc(b.title)}</h4>
+          <div class="box-meta-row">
+            <span>📍 ${b.distanceKm ?? '--'} km</span>
+            <span>🕒 ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</span>
+          </div>
+          <div class="small-note muted">Dị ứng: ${esc(b.allergens || 'Xem tại quầy')}</div>
+          <div class="price-row">
+            <span class="price-now">${fmtVnd(b.rescuePrice)}</span>
+            <span class="price-orig">${fmtVnd(b.originalPrice)}</span>
+            <span class="discount-tag">-${pct}%</span>
+          </div>
+          <button class="btn btn-primary btn-sm" data-open-box="${b.id}">Xem &amp; Đặt giữ gói</button>
+        </div>
+      </article>`;
+    })
+    .join('');
+
+  $$('[data-open-box]').forEach((btn) => {
+    btn.addEventListener('click', () => openBoxModal(Number(btn.dataset.openBox)));
+  });
+}
+
+function renderDanangMap() {
+  const el = $('#danangMap');
+  if (!window.L) {
+    el.innerHTML = '<div style="padding:16px"><strong>Bản đồ Đà Nẵng:</strong><br>' +
+      state.stores.map((s) => `• ${esc(s.name)} (${esc(s.district)}) — ${s.distanceKm} km`).join('<br>') +
+      '</div>';
+    return;
+  }
+
+  const userLat = state.smartProfile?.lat || 16.0738;
+  const userLng = state.smartProfile?.lng || 108.1499;
+  const radiusM = Number(state.smartProfile?.maxDistanceKm || 3.5) * 1000;
+
+  if (!state.map) {
+    state.map = L.map('danangMap').setView([16.062, 108.205], 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(state.map);
+    state.mapLayerGroup = L.layerGroup().addTo(state.map);
+  }
+  state.mapLayerGroup.clearLayers();
+
+  // User position & Smart Match radius
+  L.circleMarker([userLat, userLng], {
+    radius: 8,
+    color: '#0f766e',
+    fillColor: '#10b981',
+    fillOpacity: 0.9
+  })
+    .bindPopup(`<strong>Vị trí của bạn</strong><br>${esc(state.smartProfile?.areaName || 'TP. Đà Nẵng')}`)
+    .addTo(state.mapLayerGroup);
+
+  L.circle([userLat, userLng], {
+    radius: radiusM,
+    color: '#10b981',
+    fillColor: '#10b981',
+    fillOpacity: 0.08,
+    weight: 1.5
+  }).addTo(state.mapLayerGroup);
+
+  for (const s of state.stores) {
+    L.marker([s.lat, s.lng])
+      .bindPopup(
+        `<strong>${esc(s.name)}</strong><br>${esc(s.address)}<br>Đang mở: <b>${s.activeBoxCount}</b> Surprise Box · Cách ${s.distanceKm} km`
+      )
+      .addTo(state.mapLayerGroup);
+  }
+  setTimeout(() => state.map.invalidateSize(), 150);
+}
+
+async function openBoxModal(boxId) {
+  try {
+    const { box } = await api(`/api/boxes/${boxId}`);
+    const breakdown = box.matchBreakdown || {};
+    const body = $('#boxModalBody');
+    body.innerHTML = `
+      <img src="${esc(box.imageUrl || '/assets/bakery-box.svg')}" alt="${esc(box.title)}" style="width:100%;height:190px;object-fit:cover;border-radius:12px" />
+      <div style="margin-top:12px">
+        <span class="pill-green">${esc(box.category)} · ${box.matchScore ?? 85}% Smart Match</span>
+        <h2 style="margin:4px 0">${esc(box.title)}</h2>
+        <p class="muted" style="margin:0 0 10px">🏪 ${esc(box.storeName)} — ${esc(box.storeAddress)} (${box.distanceKm} km)</p>
+        <p>${esc(box.description)}</p>
+        <div class="safety-banner">
+          <div><strong>🕒 Khung giờ nhận:</strong> ${esc(box.pickupStart)} – ${esc(box.pickupEnd)}</div>
+          <div><strong>⏳ Khuyến nghị dùng:</strong> ${esc(box.expiryNote)}</div>
+          <div><strong>❄️ Bảo quản:</strong> ${esc(box.storageCondition)}</div>
+          <div><strong>⚠️ Thành phần dị ứng:</strong> ${esc(box.allergens || 'Công bố tại cửa hàng')}</div>
+        </div>
+        <div class="card" style="padding:12px;background:#f8fbf9;box-shadow:none">
+          <strong style="font-size:0.84rem">Chi tiết điểm Smart Match (${box.matchScore ?? 0}/100):</strong>
+          <div class="small-note muted">
+            Khoảng cách: ${breakdown.distance ?? 0}/25 · Giá: ${breakdown.price ?? 0}/25 · Khung giờ: ${breakdown.timeWindow ?? 0}/20 · Loại: ${breakdown.category ?? 0}/20 · Sở thích: ${breakdown.preference ?? 0}/10
+          </div>
+        </div>
+        <form id="checkoutForm" class="form-grid" style="margin-top:12px">
+          <label>Số lượng gói (còn ${box.quantityLeft})
+            <input type="number" id="orderQty" min="1" max="${box.quantityLeft}" value="1" />
+          </label>
+          <label>Thanh toán
+            <select id="orderPay">
+              <option value="momo">Ví MoMo (Mô phỏng)</option>
+              <option value="vnpay">VNPay QR (Mô phỏng)</option>
+              <option value="cash">Thanh toán khi nhận tại quầy</option>
+            </select>
+          </label>
+          <div class="full-span" style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
+            <div>
+              <div class="price-now">${fmtVnd(box.rescuePrice)} / gói</div>
+              <div class="small-note muted">Tiết kiệm ${fmtVnd(box.originalPrice - box.rescuePrice)} mỗi gói</div>
+            </div>
+            <button type="submit" class="btn btn-primary">Xác nhận đặt &amp; Nhận mã QR</button>
+          </div>
+        </form>
+      </div>`;
+
+    $('#boxModal').classList.remove('hidden');
+    $('#checkoutForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const qty = Number($('#orderQty').value || 1);
+        const paymentMethod = $('#orderPay').value;
+        const { order } = await api('/api/orders', {
+          method: 'POST',
+          body: { boxId: box.id, quantity: qty, paymentMethod }
+        });
+        $('#boxModal').classList.add('hidden');
+        toast(`Đặt thành công ${order.orderCode}! Mã QR đã sẵn sàng.`);
+        await loadRescuerWorkspace();
+        switchRescuerTab('orders');
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function loadMyOrders() {
+  if (!state.token) return;
+  try {
+    const { orders } = await api('/api/orders/mine');
+    state.orders = orders;
+    $('#myOrdersCount').textContent = orders.length;
+    const list = $('#myOrdersList');
+    if (orders.length === 0) {
+      list.innerHTML = '<div class="card"><p class="muted">Bạn chưa đặt gói thực phẩm nào. Hãy chọn một Surprise Box ở tab Khám phá!</p></div>';
+      return;
+    }
+    list.innerHTML = orders
+      .map((o) => {
+        const statusText = { reserved: 'Chờ nhận tại quán', picked_up: 'Đã hoàn thành', cancelled: 'Đã hủy' }[o.status] || o.status;
+        return `
+        <div class="order-card">
+          <img class="order-qr" src="${o.qrDataUrl}" alt="QR ${esc(o.orderCode)}" />
+          <div style="flex:1">
+            <span class="status-pill status-${esc(o.status)}">${statusText}</span>
+            <h4 style="margin:6px 0 4px">${esc(o.boxTitle)}</h4>
+            <div class="small-note"><strong>Mã đơn:</strong> <code>${esc(o.orderCode)}</code> · <strong>QR:</strong> <code>${esc(o.qrToken)}</code></div>
+            <div class="small-note muted">🏪 ${esc(o.storeName)} (${esc(o.storeDistrict)})</div>
+            <div class="small-note muted">🕒 Nhận: ${esc(o.pickupWindow)} · SL: ${o.quantity} · Tổng: <b>${fmtVnd(o.totalVnd)}</b> (Tiết kiệm ${fmtVnd(o.savedVnd)})</div>
+          </div>
+        </div>`;
+      })
+      .join('');
+  } catch {}
+}
+
+async function loadMyImpact() {
+  if (!state.token) return;
+  const { impact } = await api('/api/impact/me');
+  const container = $('#impactContainer');
+  container.innerHTML = `
+    <div class="impact-grid">
+      <div class="stat-tile"><div class="stat-val">${impact.boxesRescued}</div><div class="stat-lbl">Gói thực phẩm đã cứu</div></div>
+      <div class="stat-tile"><div class="stat-val">${fmtVnd(impact.savedVnd)}</div><div class="stat-lbl">Tiết kiệm ước tính</div></div>
+      <div class="stat-tile"><div class="stat-val">${impact.weightKg} kg</div><div class="stat-lbl">Thực phẩm chuyển hướng (~${impact.co2SavedKg} kg CO₂e)</div></div>
+      <div class="stat-tile"><div class="stat-val">${impact.storesExplored} / ${impact.unlockedBadges}</div><div class="stat-lbl">Cửa hàng khám phá / Huy hiệu</div></div>
+    </div>
+
+    <div class="card">
+      <h3>🎯 ${esc(impact.monthlyChallenge.title)}</h3>
+      <div class="progress-bar"><div class="progress-fill" style="width:${impact.monthlyChallenge.percent}%"></div></div>
+      <div class="small-note muted">Tiến độ: <strong>${impact.monthlyChallenge.current}/${impact.monthlyChallenge.target} gói</strong> (${impact.monthlyChallenge.percent}%)</div>
+    </div>
+
+    <div class="card">
+      <h3>🏅 Huy hiệu LOOP Impact</h3>
+      <div class="badges-grid">
+        ${impact.badges
+          .map(
+            (b) => `
+          <div class="badge-card ${b.unlocked ? '' : 'locked'}">
+            <div style="font-size:1.6rem">${b.icon}</div>
+            <strong>${esc(b.name)}</strong>
+            <div class="small-note muted">${esc(b.description)}</div>
+            <div class="small-note">${b.unlocked ? '✅ Đã đạt' : '🔒 Chưa mở khóa'}</div>
+          </div>`
+          )
+          .join('')}
+      </div>
+    </div>
+
+    <div class="admin-grid">
+      <div class="card">
+        <h3>🏙️ Bảng xếp hạng theo Quận (Đà Nẵng)</h3>
+        <table>
+          <thead><tr><th>Quận</th><th>Gói đã cứu</th><th>Kg</th><th>Tiết kiệm</th></tr></thead>
+          <tbody>
+            ${impact.districtLeaderboard
+              .map((d) => `<tr><td><strong>${esc(d.district)}</strong></td><td>${d.boxesRescued}</td><td>${d.weightKg} kg</td><td>${fmtVnd(d.savedVnd)}</td></tr>`)
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h3>🌟 Top Food Rescuer Đà Nẵng</h3>
+        <table>
+          <thead><tr><th>Thành viên</th><th>Quận</th><th>Gói cứu</th><th>Tiết kiệm</th></tr></thead>
+          <tbody>
+            ${impact.userLeaderboard
+              .map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.district)}</td><td>${u.boxesRescued}</td><td>${fmtVnd(u.savedVnd)}</td></tr>`)
+              .join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function switchRescuerTab(tab) {
+  state.rescuerTab = tab;
+  $$('[data-rescuer-tab]').forEach((b) => b.classList.toggle('active', b.dataset.rescuerTab === tab));
+  $('#rescuer-tab-explore').classList.toggle('hidden', tab !== 'explore');
+  $('#rescuer-tab-orders').classList.toggle('hidden', tab !== 'orders');
+  $('#rescuer-tab-impact').classList.toggle('hidden', tab !== 'impact');
+  if (tab === 'explore' && state.map) setTimeout(() => state.map.invalidateSize(), 100);
+  if (tab === 'orders') loadMyOrders();
+  if (tab === 'impact') loadMyImpact();
+}
+
+/* ==================== VIEW 2: STORE ==================== */
+async function loadStoreWorkspace(selectedId) {
+  const url = selectedId ? `/api/store/dashboard?storeId=${selectedId}` : '/api/store/dashboard';
+  const data = await api(url);
+  const sel = $('#storeSelector');
+  sel.innerHTML = data.stores.map((s) => `<option value="${s.id}" ${s.id === data.activeStore?.id ? 'selected' : ''}>${esc(s.name)} (${s.verified ? 'Đã duyệt' : 'Chờ duyệt'})</option>`).join('');
+
+  if (!data.activeStore) {
+    $('#activeStoreTitle').textContent = 'Bạn chưa có cửa hàng nào';
+    $('#activeStoreMeta').textContent = 'Nhấn "+ Đăng ký cửa hàng mới" để bắt đầu.';
+    return;
+  }
+
+  $('#activeStoreTitle').textContent = data.activeStore.name;
+  $('#activeStoreMeta').textContent = `${data.activeStore.address} · ${data.activeStore.verified ? '✅ Đã xác minh' : '⏳ Chờ Admin duyệt'}`;
+
+  // Store Orders
+  const ordersEl = $('#storeOrdersList');
+  ordersEl.innerHTML =
+    data.orders.length === 0
+      ? '<p class="muted small-note">Chưa có đơn hàng nào.</p>'
+      : data.orders
+          .slice(0, 8)
+          .map(
+            (o) => `
+          <div class="compact-item">
+            <div>
+              <strong>${esc(o.orderCode)}</strong> · ${esc(o.boxTitle)}<br>
+              <span class="muted">${esc(o.customerName)} · ${o.quantity} gói · ${fmtVnd(o.totalVnd)}</span>
+            </div>
+            <div>
+              ${
+                o.status === 'reserved'
+                  ? `<button class="btn btn-secondary btn-sm" data-quick-verify="${esc(o.orderCode)}">Giao hàng</button>`
+                  : `<span class="status-pill status-${esc(o.status)}">${o.status === 'picked_up' ? 'Đã giao' : o.status}</span>`
+              }
+            </div>
+          </div>`
+          )
+          .join('');
+
+  $$('[data-quick-verify]').forEach((b) => {
+    b.addEventListener('click', () => verifyQrCode(b.dataset.quickVerify));
+  });
+
+  // Store Boxes
+  const boxesEl = $('#storeBoxesList');
+  boxesEl.innerHTML =
+    data.boxes.length === 0
+      ? '<p class="muted small-note">Chưa đăng gói thực phẩm nào.</p>'
+      : data.boxes
+          .map(
+            (b) => `
+          <div class="compact-item">
+            <div>
+              <strong>${esc(b.title)}</strong><br>
+              <span class="muted">${esc(b.category)} · ${fmtVnd(b.rescuePrice)} · Còn ${b.quantityLeft}/${b.quantityTotal} · ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</span>
+            </div>
+            <button class="btn btn-outline btn-sm" data-toggle-box="${b.id}" data-next-status="${b.status === 'active' ? 'paused' : 'active'}">
+              ${b.status === 'active' ? 'Tạm ẩn' : 'Mở lại'}
+            </button>
+          </div>`
+          )
+          .join('');
+
+  $$('[data-toggle-box]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      await api(`/api/store/boxes/${b.dataset.toggleBox}`, {
+        method: 'PATCH',
+        body: { status: b.dataset.nextStatus }
+      });
+      toast('Đã cập nhật trạng thái gói.');
+      loadStoreWorkspace($('#storeSelector').value);
+    });
+  });
+
+  // Business Intelligence
+  const m = data.metrics;
+  $('#storeBiMetrics').innerHTML = `
+    <div class="stat-tile"><div class="stat-val">${m.soldUnits}/${m.totalPostedUnits}</div><div class="stat-lbl">Đã bán (${m.sellThroughRate}%)</div></div>
+    <div class="stat-tile"><div class="stat-val">${fmtVnd(m.recoveredVnd)}</div><div class="stat-lbl">Doanh thu thu hồi</div></div>
+    <div class="stat-tile"><div class="stat-val">${m.divertedKg} kg</div><div class="stat-lbl">Thực phẩm cứu được</div></div>
+  `;
+
+  const maxBooked = Math.max(1, ...m.byCategory.map((c) => c.booked));
+  $('#storeBiCharts').innerHTML = `
+    <strong style="font-size:0.84rem">Hiệu quả theo loại gói &amp; khung giờ cao điểm (${esc(m.peakWindow || 'Chưa có')})</strong>
+    <div style="margin-top:8px">
+      ${m.byCategory
+        .map(
+          (c) => `
+        <div class="bar-row">
+          <span>${esc(c.category)}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.round((c.booked / maxBooked) * 100)}%"></div></div>
+          <span>${c.booked}/${c.posted}</span>
+        </div>`
+        )
+        .join('')}
+    </div>`;
+}
+
+async function verifyQrCode(code) {
+  try {
+    const res = await api('/api/store/orders/verify-qr', {
+      method: 'POST',
+      body: { code }
+    });
+    toast(`Đã xác nhận giao đơn ${res.order.orderCode}! ${res.warehouseSynced ? '(Đã đồng bộ Synapse Warehouse)' : ''}`);
+    $('#verifyQrInput').value = '';
+    await loadStoreWorkspace($('#storeSelector').value);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+/* ==================== VIEW 3: ADMIN ==================== */
+async function loadAdminWorkspace() {
+  const [overview, storesRes, ordersRes] = await Promise.all([
+    api('/api/admin/overview'),
+    api('/api/admin/stores'),
+    api('/api/admin/orders')
+  ]);
+
+  const t = overview.totals;
+  $('#adminTotalsGrid').innerHTML = `
+    <div class="stat-tile"><div class="stat-val">${t.verifiedStores} <small class="muted">(+${t.pendingStores} chờ)</small></div><div class="stat-lbl">Cửa hàng Đà Nẵng</div></div>
+    <div class="stat-tile"><div class="stat-val">${t.totalBoxesRescued}</div><div class="stat-lbl">Tổng gói đã cứu</div></div>
+    <div class="stat-tile"><div class="stat-val">${t.totalWeightKg} kg</div><div class="stat-lbl">Thực phẩm không bị bỏ đi</div></div>
+    <div class="stat-tile"><div class="stat-val">${fmtVnd(t.totalSavedVnd)}</div><div class="stat-lbl">Giá trị tiết kiệm</div></div>
+  `;
+
+  // SynapseOne status
+  const sv = overview.synapse.services || {};
+  $('#synapseStatusGrid').innerHTML = Object.entries(sv)
+    .map(
+      ([k, v]) => `
+    <div class="synapse-item">
+      <strong>${esc(k)}</strong>: ${v.ok ? '🟢 Hoạt động' : '🟡 Fallback'} <span class="muted">(${v.latencyMs ?? 0}ms)</span>
+    </div>`
+    )
+    .join('') || '<div class="synapse-item">Chưa cấu hình API Key</div>';
+
+  // District bars
+  const maxD = Math.max(1, ...overview.byDistrict.map((d) => d.boxesRescued));
+  $('#adminDistrictChart').innerHTML = overview.byDistrict
+    .map(
+      (d) => `
+    <div class="bar-row">
+      <span>${esc(d.district)}</span>
+      <div class="bar-track"><div class="bar-fill" style="width:${Math.round((d.boxesRescued / maxD) * 100)}%"></div></div>
+      <span>${d.boxesRescued} gói</span>
+    </div>`
+    )
+    .join('');
+
+  // Stores verification table
+  $('#adminStoresTable').innerHTML = `
+    <table>
+      <thead><tr><th>Cửa hàng</th><th>Quận</th><th>Loại</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+      <tbody>
+        ${storesRes.stores
+          .map(
+            (s) => `
+          <tr>
+            <td><strong>${esc(s.name)}</strong><br><span class="muted small-note">${esc(s.address)}</span></td>
+            <td>${esc(s.district)}</td>
+            <td>${esc(s.category)}</td>
+            <td>${s.verified ? '<span class="status-pill status-picked_up">Đã xác minh</span>' : '<span class="status-pill status-reserved">Chờ duyệt</span>'}</td>
+            <td>
+              <button class="btn ${s.verified ? 'btn-outline' : 'btn-primary'} btn-sm" data-verify-store="${s.id}" data-next-val="${s.verified ? 0 : 1}">
+                ${s.verified ? 'Hủy duyệt' : 'Duyệt & Đồng bộ GIS'}
+              </button>
+            </td>
+          </tr>`
+          )
+          .join('')}
+      </tbody>
+    </table>`;
+
+  $$('[data-verify-store]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const r = await api(`/api/admin/stores/${btn.dataset.verifyStore}/verify`, {
+        method: 'PATCH',
+        body: { verified: btn.dataset.nextVal === '1' }
+      });
+      toast(`Đã cập nhật cửa hàng. ${r.geoSynced ? '(Đã đồng bộ SynapseBase PostGIS)' : ''}`);
+      loadAdminWorkspace();
+    });
+  });
+
+  // Campaigns
+  $('#adminCampaignsList').innerHTML = overview.campaigns
+    .map(
+      (c) => `
+    <div class="compact-item">
+      <div><strong>${esc(c.title)}</strong> (${esc(c.district)})<br><span class="muted">${esc(c.description)} · Mục tiêu ${c.targetBoxes} gói</span></div>
+      <span class="status-pill ${c.status === 'active' ? 'status-picked_up' : 'status-cancelled'}">${c.status}</span>
+    </div>`
+    )
+    .join('');
+
+  // Orders table
+  $('#adminOrdersTable').innerHTML = `
+    <table>
+      <thead><tr><th>Mã đơn</th><th>Cửa hàng</th><th>Người mua</th><th>Giá trị</th><th>Trạng thái</th></tr></thead>
+      <tbody>
+        ${ordersRes.orders
+          .slice(0, 12)
+          .map(
+            (o) => `
+          <tr>
+            <td><code>${esc(o.orderCode)}</code></td>
+            <td>${esc(o.storeName)}</td>
+            <td>${esc(o.customerName)}</td>
+            <td>${fmtVnd(o.totalVnd)}</td>
+            <td><span class="status-pill status-${esc(o.status)}">${esc(o.status)}</span></td>
+          </tr>`
+          )
+          .join('')}
+      </tbody>
+    </table>`;
+}
+
+/* ==================== EVENT WIRING ==================== */
+function bindEvents() {
+  $$('.tab-btn').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
+  $$('[data-demo-role]').forEach((btn) => btn.addEventListener('click', () => demoLogin(btn.dataset.demoRole, true)));
+  $$('[data-rescuer-tab]').forEach((btn) => btn.addEventListener('click', () => switchRescuerTab(btn.dataset.rescuerTab)));
+
+  $('#openSmartMatchBtn').addEventListener('click', () => $('#smartMatchPanel').classList.remove('hidden'));
+  $('#closeSmartMatchBtn').addEventListener('click', () => $('#smartMatchPanel').classList.add('hidden'));
+  $('#scrollToImpactBtn').addEventListener('click', () => switchRescuerTab('impact'));
+
+  // Smart Match form submit
+  $('#smartMatchForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const [coords, areaName] = $('#smAreaPreset').value.split('|');
+    const [lat, lng] = coords.split(',').map(Number);
+    const preferredCategories = $$('#smCategoriesGroup input:checked').map((i) => i.value);
+    const dietaryTags = $$('#smDietaryGroup input:checked').map((i) => i.value);
+    const excludedKeywords = $('#smExcluded').value
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    try {
+      await api('/api/smart-match/profile', {
+        method: 'PUT',
+        body: {
+          areaName,
+          lat,
+          lng,
+          budgetVnd: Number($('#smBudget').value),
+          maxDistanceKm: Number($('#smMaxDist').value),
+          pickupStart: $('#smPickupStart').value,
+          pickupEnd: $('#smPickupEnd').value,
+          preferredCategories,
+          excludedKeywords,
+          dietaryTags
+        }
+      });
+      toast('Đã cập nhật hồ sơ LOOP Smart Match!');
+      await loadSmartMatchProfile();
+      await loadStoresAndBoxes();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // Filters
+  ['#filterSearch', '#filterCategory', '#filterDistrict', '#filterMaxPrice', '#filterSort'].forEach((id) => {
+    $(id).addEventListener('input', loadStoresAndBoxes);
+    $(id).addEventListener('change', loadStoresAndBoxes);
+  });
+
+  // Notifications drawer
+  $('#notifToggleBtn').addEventListener('click', () => $('#notifDrawer').classList.toggle('hidden'));
+  $('#closeNotifBtn').addEventListener('click', () => $('#notifDrawer').classList.add('hidden'));
+
+  // Modals
+  $('#closeBoxModalBtn').addEventListener('click', () => $('#boxModal').classList.add('hidden'));
+  $('#authModalBtn').addEventListener('click', () => $('#authModal').classList.remove('hidden'));
+  $('#closeAuthModalBtn').addEventListener('click', () => $('#authModal').classList.add('hidden'));
+
+  $$('[data-auth-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.authTab;
+      $$('[data-auth-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+      $('#loginForm').classList.toggle('hidden', mode !== 'login');
+      $('#registerForm').classList.toggle('hidden', mode !== 'register');
+    });
+  });
+
+  $('#loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const data = await api('/api/auth/login', {
+        method: 'POST',
+        body: { email: $('#loginEmail').value, password: $('#loginPassword').value }
+      });
+      state.token = data.token;
+      state.user = data.user;
+      localStorage.setItem('loop_token', state.token);
+      updateUserHeader();
+      $('#authModal').classList.add('hidden');
+      toast(`Xin chào ${data.user.name}!`);
+      await switchView(data.user.role);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $('#registerForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const data = await api('/api/auth/register', {
+        method: 'POST',
+        body: {
+          name: $('#regName').value,
+          email: $('#regEmail').value,
+          password: $('#regPassword').value,
+          role: $('#regRole').value,
+          district: $('#regDistrict').value
+        }
+      });
+      state.token = data.token;
+      state.user = data.user;
+      localStorage.setItem('loop_token', state.token);
+      updateUserHeader();
+      $('#authModal').classList.add('hidden');
+      toast('Đăng ký thành công!');
+      await switchView(data.user.role);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // Store selector & registration
+  $('#storeSelector').addEventListener('change', () => loadStoreWorkspace($('#storeSelector').value));
+  $('#registerStoreToggleBtn').addEventListener('click', () => $('#registerStoreCard').classList.toggle('hidden'));
+  $('#registerStoreForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api('/api/store/register', {
+        method: 'POST',
+        body: {
+          name: $('#regStoreName').value,
+          category: $('#regStoreCat').value,
+          district: $('#regStoreDistrict').value,
+          address: $('#regStoreAddress').value,
+          phone: $('#regStorePhone').value,
+          description: $('#regStoreDesc').value
+        }
+      });
+      toast(res.message);
+      $('#registerStoreCard').classList.add('hidden');
+      await loadStoreWorkspace();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // LOOP AI sample chips & photo preview
+  $$('[data-sample-img]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      state.selectedSampleImg = chip.dataset.sampleImg;
+      state.aiImageUrl = chip.dataset.sampleImg;
+      $('#aiPreviewImg').src = chip.dataset.sampleImg;
+      $('#aiHintText').value = chip.dataset.sampleHint;
+      $('#aiPhotoInput').value = '';
+    });
+  });
+
+  $('#aiPhotoInput').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      $('#aiPreviewImg').src = URL.createObjectURL(file);
+    }
+  });
+
+  // Step 2: LOOP AI Analyze
+  $('#aiAnalyzeForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('#aiRunBtn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Đang gọi LOOP AI (SynapseOne)...';
+    try {
+      const fd = new FormData();
+      const file = $('#aiPhotoInput').files?.[0];
+      if (file) fd.append('photo', file);
+      fd.append('storeId', $('#storeSelector').value || '');
+      fd.append('hintText', $('#aiHintText').value);
+      fd.append('originalPrice', $('#aiOriginalPrice').value);
+      fd.append('quantity', $('#aiQuantity').value);
+      fd.append('pickupEnd', $('#pubPickupEnd').value);
+      fd.append('storageNote', $('#pubStorage').value);
+      fd.append('allergens', $('#pubAllergens').value);
+      fd.append('sampleImageUrl', state.selectedSampleImg);
+
+      const { imageUrl, suggestion } = await api('/api/store/ai-generate', {
+        method: 'POST',
+        body: fd
+      });
+
+      state.aiImageUrl = imageUrl;
+      state.aiGeneratedUsed = true;
+      $('#pubTitle').value = suggestion.title;
+      $('#pubCategory').value = suggestion.category;
+      $('#pubDescription').value = suggestion.description;
+      $('#pubOriginalPrice').value = suggestion.suggestedOriginalPrice;
+      $('#pubRescuePrice').value = suggestion.suggestedPrice;
+      $('#pubQuantity').value = $('#aiQuantity').value;
+      if (suggestion.suggestedAllergens?.length) {
+        $('#pubAllergens').value = suggestion.suggestedAllergens.join(', ');
+      }
+
+      const missingEl = $('#aiMissingAlert');
+      if (suggestion.missingFields?.length) {
+        missingEl.innerHTML = `<strong>Trường cần cửa hàng kiểm tra/bổ sung:</strong> ${esc(suggestion.missingFields.join(' · '))}`;
+        missingEl.classList.remove('hidden');
+      } else {
+        missingEl.classList.add('hidden');
+      }
+      toast(`LOOP AI đã gợi ý gói (${suggestion.aiSource === 'synapseone-llm' ? 'SynapseOne LLM' : 'Rule Engine'})!`);
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ Bước 2: LOOP AI phân tích & gợi ý gói';
+    }
+  });
+
+  // Step 4: Publish Surprise Box
+  $('#publishBoxForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api('/api/store/boxes', {
+        method: 'POST',
+        body: {
+          storeId: Number($('#storeSelector').value),
+          title: $('#pubTitle').value,
+          category: $('#pubCategory').value,
+          description: $('#pubDescription').value,
+          originalPrice: Number($('#pubOriginalPrice').value),
+          rescuePrice: Number($('#pubRescuePrice').value),
+          quantityTotal: Number($('#pubQuantity').value),
+          weightKg: Number($('#pubWeightKg').value),
+          pickupStart: $('#pubPickupStart').value,
+          pickupEnd: $('#pubPickupEnd').value,
+          expiryNote: $('#pubExpiryNote').value,
+          storageCondition: $('#pubStorage').value,
+          allergens: $('#pubAllergens').value,
+          imageUrl: state.aiImageUrl,
+          aiGenerated: state.aiGeneratedUsed
+        }
+      });
+      toast(`Đã đăng bán thành công! Gửi LOOP Match! đến ${res.matchedUsersCount} người dùng phù hợp.`);
+      await loadStoreWorkspace($('#storeSelector').value);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $('#verifyQrForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    verifyQrCode($('#verifyQrInput').value);
+  });
+
+  $('#biAssistantForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const ansEl = $('#biAssistantAnswer');
+    ansEl.classList.remove('hidden');
+    ansEl.innerHTML = '⏳ Trợ lý LOOP BI đang phân tích dữ liệu giao dịch...';
+    try {
+      const { analysis } = await api('/api/store/bi/assistant', {
+        method: 'POST',
+        body: {
+          storeId: Number($('#storeSelector').value),
+          question: $('#biQuestionInput').value
+        }
+      });
+      ansEl.innerHTML = `
+        <div><strong>Phân tích (${esc(analysis.aiSource)}):</strong> ${esc(analysis.answer)}</div>
+        <ul style="margin:8px 0 0;padding-left:18px">
+          ${(analysis.insights || []).map((i) => `<li>${esc(i)}</li>`).join('')}
+        </ul>`;
+    } catch (err) {
+      ansEl.textContent = err.message;
+    }
+  });
+
+  $('#refreshSynapseBtn').addEventListener('click', loadAdminWorkspace);
+  $('#adminCampaignForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/campaigns', {
+        method: 'POST',
+        body: {
+          title: $('#campTitle').value,
+          district: $('#campDistrict').value,
+          targetBoxes: Number($('#campTarget').value),
+          description: $('#campDesc').value
+        }
+      });
+      toast('Đã tạo chiến dịch mới tại Đà Nẵng!');
+      $('#campTitle').value = '';
+      $('#campDesc').value = '';
+      loadAdminWorkspace();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+}
+
+/* ==================== BOOT ==================== */
+(async function boot() {
+  bindEvents();
+  await ensureSession();
+  await loadRescuerWorkspace();
+})();

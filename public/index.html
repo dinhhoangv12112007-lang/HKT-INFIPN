@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LOOP Đà Nẵng · Food Rescue &amp; Circular Community Platform</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand" id="brandHome" role="button" tabindex="0">
+        <div class="brand-logo" aria-hidden="true">♻</div>
+        <div>
+          <div class="brand-title">LOOP <span class="badge-city">Đà Nẵng</span></div>
+          <div class="brand-sub">Don't waste value. Keep it in the loop.</div>
+        </div>
+      </div>
+
+      <nav class="role-tabs" aria-label="Chuyển không gian vai trò">
+        <button class="tab-btn active" data-view="rescuer">Người mua (Rescuer)</button>
+        <button class="tab-btn" data-view="store">Cửa hàng (Provider)</button>
+        <button class="tab-btn" data-view="admin">Quản trị viên</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="icon-btn" id="notifToggleBtn" title="Thông báo LOOP Match">
+          🔔 <span class="notif-badge hidden" id="notifBadge">0</span>
+        </button>
+        <div class="user-pill" id="userPill">
+          <span id="userNameLabel">Đang tải...</span>
+        </div>
+        <button class="btn btn-outline btn-sm" id="authModalBtn">Tài khoản</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Demo Switcher Banner for Pitching -->
+  <div class="demo-strip">
+    <div class="container demo-strip-inner">
+      <div class="demo-strip-text">
+        <strong>Chế độ Demo Đà Nẵng:</strong> Chuyển nhanh vai trò để trải nghiệm đủ vòng tuần hoàn <em>Chụp ảnh AI → Smart Match → Đặt QR → Giao hàng → Impact &amp; BI</em>
+      </div>
+      <div class="demo-strip-btns">
+        <button class="chip-btn" data-demo-role="rescuer">🎓 SV Bách Khoa (Rescuer)</button>
+        <button class="chip-btn" data-demo-role="store">🥐 Tiệm Bánh Mây (Store)</button>
+        <button class="chip-btn" data-demo-role="admin">🛡️ Admin Đà Nẵng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notification Drawer -->
+  <aside class="notif-drawer hidden" id="notifDrawer">
+    <div class="drawer-head">
+      <h3>Thông báo &amp; LOOP Match!</h3>
+      <button class="icon-btn" id="closeNotifBtn">✕</button>
+    </div>
+    <div id="notifList" class="notif-list"></div>
+  </aside>
+
+  <main class="container main-content">
+    <!-- ==================== VIEW 1: FOOD RESCUER ==================== -->
+    <section id="view-rescuer" class="view-section">
+      <!-- Hero + Community Impact Strip -->
+      <div class="hero-card">
+        <div class="hero-left">
+          <span class="pill-green">Cơ chế 2 &amp; 3 · Surprise Box &amp; Smart Match tại TP. Đà Nẵng</span>
+          <h1>Cứu thực phẩm ngon cuối ngày, tiết kiệm đến 65% tại Đà Nẵng</h1>
+          <p>
+            Kết nối tiệm bánh, quán cà phê và nhà hàng địa phương quanh Hải Châu, Liên Chiểu, Thanh Khê, Sơn Trà, Ngũ Hành Sơn, Cẩm Lệ với sinh viên và cộng đồng.
+          </p>
+          <div class="hero-actions">
+            <button class="btn btn-primary" id="openSmartMatchBtn">⚡ Thiết lập LOOP Smart Match</button>
+            <button class="btn btn-secondary" id="scrollToImpactBtn">🌱 Xem LOOP Impact của tôi</button>
+          </div>
+        </div>
+        <div class="hero-stats" id="publicStatsGrid">
+          <div class="stat-tile">
+            <div class="stat-val" id="statRescuedBoxes">--</div>
+            <div class="stat-lbl">Gói đã cứu</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-val" id="statRescuedKg">-- kg</div>
+            <div class="stat-lbl">Thực phẩm giữ lại</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-val" id="statSavedVnd">--</div>
+            <div class="stat-lbl">Cộng đồng tiết kiệm</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-val" id="statActiveStores">--</div>
+            <div class="stat-lbl">Cửa hàng Đà Nẵng</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Smart Match Configuration Panel (Collapsible) -->
+      <div class="card smart-match-panel hidden" id="smartMatchPanel">
+        <div class="card-head">
+          <div>
+            <h2>⚡ LOOP Smart Match — Cá nhân hóa nhu cầu cứu thực phẩm</h2>
+            <p class="muted">Thuật toán chấm điểm: Khoảng cách (25%) · Giá (25%) · Khung giờ nhận (20%) · Loại thực phẩm (20%) · Sở thích/Chế độ ăn (10%)</p>
+          </div>
+          <button class="btn btn-outline btn-sm" id="closeSmartMatchBtn">Thu gọn</button>
+        </div>
+        <form id="smartMatchForm" class="form-grid">
+          <label>
+            Khu vực thường di chuyển tại Đà Nẵng
+            <select id="smAreaPreset">
+              <option value="16.0738,108.1499|Gần ĐH Bách Khoa — Q. Liên Chiểu">Gần ĐH Bách Khoa — Q. Liên Chiểu</option>
+              <option value="16.0678,108.2208|Trung tâm Hải Châu — Cầu Rồng">Trung tâm Hải Châu — Cầu Rồng</option>
+              <option value="16.0485,108.2412|Gần ĐH Kinh Tế — Ngũ Hành Sơn">Gần ĐH Kinh Tế — Ngũ Hành Sơn</option>
+              <option value="16.0752,108.2398|Biển Mỹ Khê — Sơn Trà">Biển Mỹ Khê — Sơn Trà</option>
+              <option value="16.0645,108.1879|Điện Biên Phủ — Thanh Khê">Điện Biên Phủ — Thanh Khê</option>
+              <option value="16.0188,108.2125|KĐT Hòa Xuân — Cẩm Lệ">KĐT Hòa Xuân — Cẩm Lệ</option>
+            </select>
+          </label>
+          <label>
+            Ngân sách tối đa mỗi gói (VNĐ)
+            <input type="number" id="smBudget" min="15000" step="5000" value="40000" />
+          </label>
+          <label>
+            Khoảng cách tối đa (km)
+            <input type="number" id="smMaxDist" min="0.5" max="20" step="0.5" value="3.5" />
+          </label>
+          <div class="inline-two">
+            <label>
+              Nhận từ
+              <input type="time" id="smPickupStart" value="17:00" />
+            </label>
+            <label>
+              Đến trước
+              <input type="time" id="smPickupEnd" value="20:30" />
+            </label>
+          </div>
+          <div class="full-span">
+            <span class="field-lbl">Loại gói ưu tiên</span>
+            <div class="checkbox-row" id="smCategoriesGroup">
+              <label class="chk"><input type="checkbox" value="Bakery Box" checked /> Bakery Box</label>
+              <label class="chk"><input type="checkbox" value="Lunch Box" checked /> Lunch Box</label>
+              <label class="chk"><input type="checkbox" value="Healthy Box" /> Healthy Box</label>
+              <label class="chk"><input type="checkbox" value="Mixed Box" checked /> Mixed Box</label>
+            </div>
+          </div>
+          <label>
+            Từ khóa không muốn nhận (cách nhau dấu phẩy)
+            <input type="text" id="smExcluded" placeholder="vd: hải sản, đậu phộng" />
+          </label>
+          <div class="full-span">
+            <span class="field-lbl">Chế độ ăn ưu tiên</span>
+            <div class="checkbox-row" id="smDietaryGroup">
+              <label class="chk"><input type="checkbox" value="vegetarian" /> Ăn chay / Vegetarian</label>
+              <label class="chk"><input type="checkbox" value="low-sugar" /> Ít đường</label>
+              <label class="chk"><input type="checkbox" value="healthy" /> Healthy</label>
+            </div>
+          </div>
+          <div class="full-span form-actions">
+            <button type="submit" class="btn btn-primary">Lưu &amp; Tính lại Smart Match</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Rescuer Sub-tabs -->
+      <div class="subtabs">
+        <button class="subtab active" data-rescuer-tab="explore">🛍️ Khám phá Surprise Box</button>
+        <button class="subtab" data-rescuer-tab="orders">📱 Đơn hàng &amp; QR nhận hàng (<span id="myOrdersCount">0</span>)</button>
+        <button class="subtab" data-rescuer-tab="impact">🌱 LOOP Impact &amp; Xếp hạng</button>
+      </div>
+
+      <!-- Tab: Explore Boxes + Da Nang Map -->
+      <div id="rescuer-tab-explore">
+        <div class="filters-bar card">
+          <input type="text" id="filterSearch" placeholder="Tìm bánh, cơm trưa, salad, tên quán..." />
+          <select id="filterCategory">
+            <option value="all">Tất cả loại Box</option>
+            <option value="Bakery Box">Bakery Box</option>
+            <option value="Lunch Box">Lunch Box</option>
+            <option value="Healthy Box">Healthy Box</option>
+            <option value="Mixed Box">Mixed Box</option>
+          </select>
+          <select id="filterDistrict">
+            <option value="all">Tất cả quận Đà Nẵng</option>
+            <option value="Liên Chiểu">Q. Liên Chiểu</option>
+            <option value="Hải Châu">Q. Hải Châu</option>
+            <option value="Thanh Khê">Q. Thanh Khê</option>
+            <option value="Sơn Trà">Q. Sơn Trà</option>
+            <option value="Ngũ Hành Sơn">Q. Ngũ Hành Sơn</option>
+            <option value="Cẩm Lệ">Q. Cẩm Lệ</option>
+          </select>
+          <select id="filterMaxPrice">
+            <option value="">Mọi mức giá</option>
+            <option value="35000">≤ 35.000đ</option>
+            <option value="45000">≤ 45.000đ</option>
+            <option value="60000">≤ 60.000đ</option>
+          </select>
+          <select id="filterSort">
+            <option value="smart">Ưu tiên Smart Match</option>
+            <option value="distance">Gần tôi nhất</option>
+            <option value="price">Giá thấp nhất</option>
+          </select>
+        </div>
+
+        <div class="explore-layout">
+          <div>
+            <div id="boxesGrid" class="boxes-grid"></div>
+          </div>
+          <div class="map-column">
+            <div class="card map-card">
+              <div class="card-head compact">
+                <h3>📍 Bản đồ cửa hàng Đà Nẵng</h3>
+                <span class="badge-soft" id="geoSourceBadge">SynapseBase GIS</span>
+              </div>
+              <div id="danangMap" class="danang-map"></div>
+              <p class="muted small-note">
+                Hiển thị vị trí của bạn, bán kính Smart Match và các cửa hàng thực phẩm địa phương tại TP. Đà Nẵng.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: My Orders & QR -->
+      <div id="rescuer-tab-orders" class="hidden">
+        <div id="myOrdersList" class="orders-grid"></div>
+      </div>
+
+      <!-- Tab: LOOP Impact -->
+      <div id="rescuer-tab-impact" class="hidden">
+        <div id="impactContainer"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: FOOD PROVIDER (STORE) ==================== -->
+    <section id="view-store" class="view-section hidden">
+      <div class="card store-header-card">
+        <div>
+          <span class="pill-amber">Cơ chế 1 &amp; 5 · LOOP AI &amp; Business Intelligence</span>
+          <h2 id="activeStoreTitle">Bảng điều khiển Cửa hàng</h2>
+          <p class="muted" id="activeStoreMeta"></p>
+        </div>
+        <div class="store-controls">
+          <select id="storeSelector"></select>
+          <button class="btn btn-outline btn-sm" id="registerStoreToggleBtn">+ Đăng ký cửa hàng mới</button>
+        </div>
+      </div>
+
+      <!-- Register new store form (collapsible) -->
+      <div id="registerStoreCard" class="card hidden">
+        <h3>Đăng ký cửa hàng địa phương tại TP. Đà Nẵng</h3>
+        <form id="registerStoreForm" class="form-grid">
+          <label>Tên cửa hàng <input type="text" id="regStoreName" required placeholder="vd: Tiệm Bánh Gió Biển" /></label>
+          <label>Loại hình
+            <select id="regStoreCat">
+              <option value="bakery">Tiệm bánh (Bakery)</option>
+              <option value="cafe">Quán cà phê (Cafe)</option>
+              <option value="restaurant">Nhà hàng / Quán ăn</option>
+              <option value="grocery">Cửa hàng thực phẩm</option>
+            </select>
+          </label>
+          <label>Quận tại Đà Nẵng
+            <select id="regStoreDistrict">
+              <option value="Hải Châu">Hải Châu</option>
+              <option value="Liên Chiểu">Liên Chiểu</option>
+              <option value="Thanh Khê">Thanh Khê</option>
+              <option value="Sơn Trà">Sơn Trà</option>
+              <option value="Ngũ Hành Sơn">Ngũ Hành Sơn</option>
+              <option value="Cẩm Lệ">Cẩm Lệ</option>
+            </select>
+          </label>
+          <label>Địa chỉ chi tiết <input type="text" id="regStoreAddress" required placeholder="Số nhà, tên đường, phường..." /></label>
+          <label>Số điện thoại <input type="text" id="regStorePhone" placeholder="0905..." /></label>
+          <label class="full-span">Mô tả ngắn <input type="text" id="regStoreDesc" placeholder="Chuyên bánh mì, bánh ngọt hoặc cơm trưa..." /></label>
+          <div class="full-span form-actions">
+            <button type="submit" class="btn btn-primary">Gửi đăng ký (Chờ Admin duyệt)</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="store-grid">
+        <!-- Mechanism 1: LOOP AI Quick-Post -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3>🤖 Cơ chế 1 — LOOP AI: Chụp ảnh → Tạo Surprise Box</h3>
+              <p class="muted">Giảm thao tác nhập liệu cho chủ quán cuối ngày</p>
+            </div>
+          </div>
+
+          <div class="sample-photos">
+            <span class="small-note">Chọn nhanh ảnh mẫu hoặc tải ảnh thật:</span>
+            <div class="sample-chips">
+              <button type="button" class="chip-btn" data-sample-img="/assets/bakery-box.svg" data-sample-hint="20 chiếc bánh croissant bơ, bánh mì bơ tỏi và su kem nướng sáng nay">🥐 Khay bánh ngọt</button>
+              <button type="button" class="chip-btn" data-sample-img="/assets/lunch-box.svg" data-sample-hint="6 suất cơm gà, thịt kho trứng và canh rau củ nấu trưa nay">🍱 Suất cơm trưa</button>
+              <button type="button" class="chip-btn" data-sample-img="/assets/healthy-box.svg" data-sample-hint="4 phần salad ức gà, trái cây cắt sẵn và sữa chua granola">🥗 Salad &amp; Healthy</button>
+            </div>
+          </div>
+
+          <form id="aiAnalyzeForm" class="form-grid">
+            <label class="full-span">
+              Bước 1: Chọn ảnh thực phẩm dư thừa
+              <input type="file" id="aiPhotoInput" accept="image/*" />
+            </label>
+            <div class="full-span ai-preview-wrap">
+              <img id="aiPreviewImg" src="/assets/bakery-box.svg" alt="Xem trước ảnh món ăn" />
+              <div class="ai-inputs-col">
+                <label>
+                  Ghi chú nhanh về món còn dư
+                  <textarea id="aiHintText" rows="2" placeholder="vd: Còn 12 bánh croissant và bánh mì hoa cúc nướng lúc 8h sáng"></textarea>
+                </label>
+                <div class="inline-two">
+                  <label>Giá gốc ước tính (đ) <input type="number" id="aiOriginalPrice" value="100000" step="5000" /></label>
+                  <label>Số lượng gói <input type="number" id="aiQuantity" value="5" min="1" /></label>
+                </div>
+              </div>
+            </div>
+            <div class="full-span form-actions">
+              <button type="submit" class="btn btn-primary" id="aiRunBtn">✨ Bước 2: LOOP AI phân tích &amp; gợi ý gói</button>
+            </div>
+          </form>
+
+          <!-- Step 3: Store Verification & Publish -->
+          <div id="aiDraftResult" class="ai-draft-box">
+            <div class="safety-banner">
+              ⚠️ <strong>Nguyên tắc an toàn LOOP AI:</strong> AI chỉ đề xuất tên, mô tả, danh mục và giá tham khảo. Cửa hàng <strong>bắt buộc kiểm tra &amp; xác nhận</strong> hạn sử dụng, điều kiện bảo quản và dị ứng.
+            </div>
+            <div id="aiMissingAlert" class="missing-alert hidden"></div>
+
+            <form id="publishBoxForm" class="form-grid">
+              <label class="full-span">Tên Surprise Box <input type="text" id="pubTitle" required placeholder="Bakery Surprise Box — Bánh Tươi Cuối Ngày" /></label>
+              <label>Danh mục
+                <select id="pubCategory">
+                  <option value="Bakery Box">Bakery Box</option>
+                  <option value="Lunch Box">Lunch Box</option>
+                  <option value="Healthy Box">Healthy Box</option>
+                  <option value="Mixed Box">Mixed Box</option>
+                </select>
+              </label>
+              <label>Khối lượng ước tính (kg/gói) <input type="number" id="pubWeightKg" step="0.05" value="0.6" required /></label>
+              <label>Giá gốc (VNĐ) <input type="number" id="pubOriginalPrice" value="100000" step="1000" required /></label>
+              <label>Giá trên LOOP (VNĐ) <input type="number" id="pubRescuePrice" value="39000" step="1000" required /></label>
+              <label>Số lượng mở bán <input type="number" id="pubQuantity" value="5" min="1" required /></label>
+              <div class="inline-two">
+                <label>Nhận từ <input type="time" id="pubPickupStart" value="17:30" required /></label>
+                <label>Đến <input type="time" id="pubPickupEnd" value="20:30" required /></label>
+              </div>
+              <label class="full-span">Mô tả gói <textarea id="pubDescription" rows="2" required placeholder="Mô tả ngắn để người mua hiểu loại thực phẩm..."></textarea></label>
+              <label>Khuyến nghị tiêu thụ / Hạn dùng <input type="text" id="pubExpiryNote" value="Sử dụng trong vòng 18 giờ" required /></label>
+              <label>Điều kiện bảo quản <input type="text" id="pubStorage" value="Nhiệt độ phòng thoáng mát hoặc ngăn mát" required /></label>
+              <label class="full-span">Thành phần dị ứng cần công bố <input type="text" id="pubAllergens" value="Bột mì (Gluten), Trứng, Sữa" required /></label>
+              <div class="full-span form-actions">
+                <button type="submit" class="btn btn-primary">🚀 Bước 4: Xác nhận &amp; Đăng bán (Kích hoạt Smart Match)</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Right column: QR Verification + Active Boxes + Business Intelligence -->
+        <div class="store-side-col">
+          <!-- QR Pickup Verification -->
+          <div class="card">
+            <h3>📷 Xác nhận giao hàng bằng mã QR / Mã đơn</h3>
+            <p class="muted">Nhập mã đơn (vd: <code>LP-DN-2609</code>) hoặc dán nội dung quét QR từ khách hàng để hoàn tất giao dịch.</p>
+            <form id="verifyQrForm" class="inline-form">
+              <input type="text" id="verifyQrInput" placeholder="Nhập mã đơn hoặc QR token..." required />
+              <button type="submit" class="btn btn-primary">Xác nhận đã giao</button>
+            </form>
+            <div id="storeOrdersList" class="compact-orders"></div>
+          </div>
+
+          <!-- Active Boxes of Store -->
+          <div class="card">
+            <h3>📦 Gói thực phẩm đang quản lý</h3>
+            <div id="storeBoxesList" class="compact-boxes"></div>
+          </div>
+
+          <!-- Mechanism 5: LOOP Business Intelligence -->
+          <div class="card">
+            <div class="card-head compact">
+              <div>
+                <h3>📊 Cơ chế 5 — LOOP Business Intelligence</h3>
+                <p class="muted">Phân tích dữ liệu thực tế &amp; Trợ lý AI B2B cho cửa hàng</p>
+              </div>
+            </div>
+            <div id="storeBiMetrics" class="bi-kpis"></div>
+            <div id="storeBiCharts" class="bi-charts"></div>
+            <div class="bi-assistant">
+              <form id="biAssistantForm" class="inline-form">
+                <input type="text" id="biQuestionInput" value="Tuần này tôi thường dư nhiều vào khung giờ nào và loại gói nào bán tốt nhất?" />
+                <button type="submit" class="btn btn-secondary">Hỏi Trợ lý AI</button>
+              </form>
+              <div id="biAssistantAnswer" class="bi-answer hidden"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: ADMIN ==================== -->
+    <section id="view-admin" class="view-section hidden">
+      <div class="card">
+        <span class="pill-green">Quản trị hệ sinh thái LOOP TP. Đà Nẵng</span>
+        <h2>Trung tâm Điều phối &amp; Tích hợp SynapseOne Platform</h2>
+        <div id="adminTotalsGrid" class="hero-stats admin-stats"></div>
+      </div>
+
+      <div class="admin-grid">
+        <div class="card">
+          <h3>🔌 Trạng thái SynapseOne Platform APIs</h3>
+          <p class="muted">Kết nối trực tiếp tới Gateway, Inference LLM, SynapseBase GIS (PostGIS), Faststore (Redis) và Warehouse (DuckDB).</p>
+          <div id="synapseStatusGrid" class="synapse-grid"></div>
+          <button class="btn btn-outline btn-sm" id="refreshSynapseBtn">Kiểm tra lại kết nối</button>
+        </div>
+
+        <div class="card">
+          <h3>🗺️ Thống kê cứu thực phẩm theo Quận (Đà Nẵng)</h3>
+          <div id="adminDistrictChart"></div>
+        </div>
+
+        <div class="card full-span">
+          <h3>🏪 Xác minh cửa hàng địa phương</h3>
+          <div id="adminStoresTable" class="table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <h3>📣 Chiến dịch cộng đồng tại Đà Nẵng</h3>
+          <form id="adminCampaignForm" class="form-grid">
+            <label>Tên chiến dịch <input type="text" id="campTitle" required placeholder="vd: Cuối tuần Xanh Sơn Trà" /></label>
+            <label>Quận trọng điểm
+              <select id="campDistrict">
+                <option value="Hải Châu">Hải Châu</option>
+                <option value="Liên Chiểu">Liên Chiểu</option>
+                <option value="Thanh Khê">Thanh Khê</option>
+                <option value="Sơn Trà">Sơn Trà</option>
+                <option value="Ngũ Hành Sơn">Ngũ Hành Sơn</option>
+                <option value="Cẩm Lệ">Cẩm Lệ</option>
+              </select>
+            </label>
+            <label>Mục tiêu (số gói) <input type="number" id="campTarget" value="100" min="10" /></label>
+            <label>Mô tả <input type="text" id="campDesc" required placeholder="Mô tả chiến dịch..." /></label>
+            <div class="full-span"><button type="submit" class="btn btn-primary btn-sm">Tạo chiến dịch</button></div>
+          </form>
+          <div id="adminCampaignsList" class="compact-boxes"></div>
+        </div>
+
+        <div class="card">
+          <h3>🧾 Giám sát gói &amp; Giao dịch gần đây</h3>
+          <div id="adminOrdersTable" class="table-wrap"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Checkout / Box Detail Modal -->
+  <div class="modal-backdrop hidden" id="boxModal">
+    <div class="modal-card">
+      <button class="icon-btn modal-close" id="closeBoxModalBtn">✕</button>
+      <div id="boxModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Auth Modal -->
+  <div class="modal-backdrop hidden" id="authModal">
+    <div class="modal-card modal-sm">
+      <button class="icon-btn modal-close" id="closeAuthModalBtn">✕</button>
+      <div class="auth-tabs">
+        <button class="subtab active" data-auth-tab="login">Đăng nhập</button>
+        <button class="subtab" data-auth-tab="register">Đăng ký</button>
+      </div>
+      <form id="loginForm" class="form-stack">
+        <label>Email <input type="email" id="loginEmail" required value="rescuer@loop.dn" /></label>
+        <label>Mật khẩu <input type="password" id="loginPassword" required value="loop2026" /></label>
+        <button type="submit" class="btn btn-primary">Đăng nhập</button>
+        <p class="muted small-note">Mật khẩu mặc định cho tài khoản demo: <code>loop2026</code></p>
+      </form>
+      <form id="registerForm" class="form-stack hidden">
+        <label>Họ tên <input type="text" id="regName" required placeholder="Nguyễn Văn A" /></label>
+        <label>Email <input type="email" id="regEmail" required placeholder="email@example.com" /></label>
+        <label>Mật khẩu <input type="password" id="regPassword" required minlength="4" /></label>
+        <label>Vai trò
+          <select id="regRole">
+            <option value="rescuer">Người mua / Food Rescuer</option>
+            <option value="store">Chủ cửa hàng / Food Provider</option>
+          </select>
+        </label>
+        <label>Quận tại Đà Nẵng
+          <select id="regDistrict">
+            <option value="Liên Chiểu">Liên Chiểu</option>
+            <option value="Hải Châu">Hải Châu</option>
+            <option value="Thanh Khê">Thanh Khê</option>
+            <option value="Sơn Trà">Sơn Trà</option>
+            <option value="Ngũ Hành Sơn">Ngũ Hành Sơn</option>
+            <option value="Cẩm Lệ">Cẩm Lệ</option>
+          </select>
+        </label>
+        <button type="submit" class="btn btn-primary">Tạo tài khoản</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

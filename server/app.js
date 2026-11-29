@@ -1,0 +1,60 @@
+import path from 'node:path';
+import express from 'express';
+import { config, ROOT_DIR } from './config.js';
+import { db, initSchema, seedIfEmpty } from './db.js';
+import { adminRouter } from './routes/admin.js';
+import { authRouter } from './routes/auth.js';
+import { rescuerRouter } from './routes/rescuer.js';
+import { storeRouter } from './routes/store.js';
+import { getSynapseHealth } from './services/synapseone.js';
+
+export function createApp() {
+  initSchema();
+  seedIfEmpty();
+
+  const app = express();
+  app.use(express.json({ limit: '4mb' }));
+
+  app.use('/uploads', express.static(config.uploadsDir));
+  app.use(express.static(path.join(ROOT_DIR, 'public')));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ status: 'ok', service: 'loop-danang', city: 'Đà Nẵng' });
+  });
+
+  app.get('/api/synapse/status', async (_req, res) => {
+    const health = await getSynapseHealth();
+    res.json(health);
+  });
+
+  app.get('/api/public/stats', (_req, res) => {
+    const stats = db.prepare(`
+      SELECT
+        (SELECT COUNT(*) FROM stores WHERE verified = 1) AS activeStores,
+        (SELECT COUNT(*) FROM food_boxes WHERE status = 'active' AND quantityLeft > 0) AS activeBoxes,
+        (SELECT COALESCE(SUM(quantity), 0) FROM orders WHERE status = 'picked_up') AS rescuedBoxes,
+        (SELECT ROUND(COALESCE(SUM(weightKg), 0), 2) FROM orders WHERE status = 'picked_up') AS rescuedKg,
+        (SELECT COALESCE(SUM(savedVnd), 0) FROM orders WHERE status = 'picked_up') AS savedVnd
+    `).get();
+    const campaigns = db.prepare("SELECT * FROM campaigns WHERE status = 'active' ORDER BY id DESC").all();
+    res.json({ stats, campaigns });
+  });
+
+  app.use('/api/auth', authRouter);
+  app.use('/api', rescuerRouter);
+  app.use('/api/store', storeRouter);
+  app.use('/api/admin', adminRouter);
+
+  app.use((err, _req, res, _next) => {
+    console.error('[LOOP Error]', err);
+    res.status(err.status || 500).json({ error: err.message || 'Lỗi máy chủ nội bộ.' });
+  });
+
+  // SPA fallback for client routes
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    res.sendFile(path.join(ROOT_DIR, 'public', 'index.html'));
+  });
+
+  return app;
+}
