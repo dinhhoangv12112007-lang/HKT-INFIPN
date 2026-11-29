@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # LOOP — Food Rescue & Circular Community Platform (TP. Đà Nẵng)
 
 Nền tảng Node.js kết nối **thực phẩm dư thừa**, **cửa hàng địa phương tại TP. Đà Nẵng** và **cộng đồng tiêu dùng** (sinh viên, người lao động, người tiêu dùng xanh) thông qua 5 cơ chế cốt lõi và tích hợp trực tiếp **SynapseOne Platform APIs**.
@@ -35,3 +36,6 @@ npm test
 - **Người mua (SV ĐH Bách Khoa — Liên Chiểu):** `rescuer@loop.dn`
 - **Cửa hàng (Tiệm Bánh Mây — Hòa Khánh):** `store@loop.dn`
 - **Quản trị viên (Admin Đà Nẵng):** `admin@loop.dn`
+=======
+# HKT-INFIPN
+>>>>>>> origin/main
