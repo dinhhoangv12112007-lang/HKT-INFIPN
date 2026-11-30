@@ -61,12 +61,24 @@
 
 .cart-select-all-label {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 6px;
   font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
   user-select: none;
+  white-space: nowrap;
+}
+
+.cart-select-all-label input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  margin: 0;
+  accent-color: #0f766e;
+  cursor: pointer;
+  flex-shrink: 0;
 }
 
 .cart-toolbar-right {
@@ -148,6 +160,8 @@
 .cart-item-check input[type="checkbox"] {
   width: 17px;
   height: 17px;
+  padding: 0;
+  margin: 0;
   accent-color: #0f766e;
   cursor: pointer;
 }
@@ -247,18 +261,6 @@
   background: #fff;
 }
 
-.qty-control--sm .qty-btn {
-  width: 28px;
-  height: 28px;
-  font-size: 1rem;
-}
-
-.qty-control--sm input {
-  width: 36px;
-  height: 28px;
-  font-size: 0.88rem;
-}
-
 .qty-btn {
   width: 34px;
   height: 34px;
@@ -272,6 +274,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
 }
 
 .qty-btn:hover:not(:disabled) {
@@ -288,14 +291,29 @@
 .cart-qty-input {
   width: 44px;
   height: 34px;
+  padding: 0;
   text-align: center;
   border: none;
   border-left: 1px solid #e5e7eb;
   border-right: 1px solid #e5e7eb;
+  border-radius: 0;
   font-size: 0.9rem;
   font-weight: 600;
   outline: none;
   background: #fff;
+}
+
+.qty-control--sm .qty-btn {
+  width: 28px;
+  height: 28px;
+  font-size: 1rem;
+}
+
+.qty-control--sm input {
+  width: 36px;
+  height: 28px;
+  padding: 0;
+  font-size: 0.88rem;
 }
 
 /* ── Footer tổng tiền + thanh toán ──────────────────────────── */
@@ -341,6 +359,8 @@
 
 .cart-pay-select {
   flex: 1;
+  width: auto;
+  min-width: 0;
   padding: 8px 10px;
   border: 1.5px solid #d1d5db;
   border-radius: 10px;

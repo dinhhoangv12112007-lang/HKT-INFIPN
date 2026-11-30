@@ -830,9 +830,15 @@ function bindEvents() {
       goHome();
     }
   });
-  $('#navHomeBtn').addEventListener('click', goHome);
-
-  $$('.tab-btn[data-view]').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
+  $$('.tab-btn[data-view]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      if (btn.id === 'navHomeBtn') {
+        goHome();
+      } else {
+        switchView(btn.dataset.view);
+      }
+    })
+  );
   $$('[data-demo-role]').forEach((btn) => btn.addEventListener('click', () => demoLogin(btn.dataset.demoRole, true)));
   $$('[data-rescuer-tab]').forEach((btn) => btn.addEventListener('click', () => switchRescuerTab(btn.dataset.rescuerTab)));
 
@@ -883,11 +889,15 @@ function bindEvents() {
   });
 
   // Notifications drawer
-  $('#notifToggleBtn').addEventListener('click', () => $('#notifDrawer').classList.toggle('hidden'));
+  $('#notifToggleBtn').addEventListener('click', () => {
+    $('#cartDrawer').classList.add('hidden');
+    $('#notifDrawer').classList.toggle('hidden');
+  });
   $('#closeNotifBtn').addEventListener('click', () => $('#notifDrawer').classList.add('hidden'));
 
   // ── Giỏ hàng drawer ─────────────────────────────────────────────────────
   $('#cartToggleBtn').addEventListener('click', async () => {
+    $('#notifDrawer').classList.add('hidden');
     $('#cartDrawer').classList.toggle('hidden');
     if (!$('#cartDrawer').classList.contains('hidden')) {
       await loadCart();
@@ -909,6 +919,8 @@ function bindEvents() {
     if (e.key === 'Escape') {
       $('#authModal').classList.add('hidden');
       $('#boxModal').classList.add('hidden');
+      $('#cartDrawer').classList.add('hidden');
+      $('#notifDrawer').classList.add('hidden');
     }
   });
 

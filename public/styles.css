@@ -90,6 +90,7 @@ code {
   background: var(--bg);
   padding: 4px;
   border-radius: 12px;
+  flex-wrap: wrap;
 }
 .tab-btn {
   border: 0;
@@ -100,6 +101,7 @@ code {
   font-size: 0.88rem;
   color: var(--muted);
   cursor: pointer;
+  white-space: nowrap;
 }
 .tab-btn.active {
   background: var(--primary);
@@ -171,6 +173,7 @@ code {
   font-size: 0.9rem;
   cursor: pointer;
   font-family: inherit;
+  white-space: nowrap;
   transition: transform 0.1s ease, opacity 0.15s ease;
 }
 .btn:hover { opacity: 0.93; }
@@ -376,7 +379,7 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 0.84rem; fon
 }
 
 .map-column { position: sticky; top: 76px; }
-.danang-map { height: 420px; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; background: #e8f0eb; }
+.danang-map { height: 420px; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; background: #e8f0eb; position: relative; z-index: 1; isolation: isolate; }
 .badge-soft { background: var(--surface-soft); color: var(--primary); padding: 3px 8px; border-radius: 8px; font-size: 0.74rem; font-weight: 700; }
 
 /* Smart Match & Forms */
@@ -845,7 +848,7 @@ th { color: var(--muted); font-weight: 700; }
   position: fixed;
   bottom: 20px;
   right: 20px;
-  z-index: 120;
+  z-index: 1200;
   display: flex;
   flex-direction: column;
   gap: 8px;
