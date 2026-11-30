@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/cart.css" />
 </head>
 <body>
   <header class="topbar">
@@ -30,6 +31,10 @@
       <div class="topbar-actions">
         <button class="icon-btn" id="notifToggleBtn" title="Thông báo LOOP Match">
           🔔 <span class="notif-badge hidden" id="notifBadge">0</span>
+        </button>
+        <!-- Nút giỏ hàng -->
+        <button class="icon-btn cart-icon-btn" id="cartToggleBtn" title="Giỏ hàng của tôi">
+          🛒 <span class="notif-badge hidden" id="cartBadge">0</span>
         </button>
         <div class="user-pill" id="userPill">
           <span class="user-avatar" id="userAvatar">L</span>
@@ -62,6 +67,57 @@
     </div>
     <div id="notifList" class="notif-list"></div>
   </aside>
+
+  <!-- ==================== GIỎ HÀNG DRAWER ==================== -->
+  <aside class="cart-drawer hidden" id="cartDrawer">
+    <div class="drawer-head">
+      <h3>🛒 Giỏ hàng của tôi</h3>
+      <button class="icon-btn" id="closeCartBtn">✕</button>
+    </div>
+
+    <!-- Toolbar: chọn tất cả + xóa đã chọn -->
+    <div class="cart-toolbar" id="cartToolbar">
+      <label class="cart-select-all-label">
+        <input type="checkbox" id="cartSelectAll" /> Chọn tất cả
+      </label>
+      <div class="cart-toolbar-right">
+        <button class="btn btn-ghost btn-sm" id="cartDeleteSelectedBtn">🗑 Xóa đã chọn</button>
+        <button class="btn btn-ghost btn-sm" id="cartClearAllBtn">🗑 Xóa tất cả</button>
+      </div>
+    </div>
+
+    <!-- Danh sách sản phẩm -->
+    <div id="cartItemsList" class="cart-items-list">
+      <p class="muted" style="padding:16px">Giỏ hàng đang trống.</p>
+    </div>
+
+    <!-- Footer thanh toán -->
+    <div class="cart-footer" id="cartFooter">
+      <div class="cart-summary">
+        <div class="cart-summary-row">
+          <span>Sản phẩm đã chọn:</span>
+          <span id="cartSelectedCount">0 sản phẩm</span>
+        </div>
+        <div class="cart-summary-row">
+          <span>Tiết kiệm:</span>
+          <span id="cartSavedVnd" class="text-green">0đ</span>
+        </div>
+        <div class="cart-summary-row total-row">
+          <span>Tổng thanh toán:</span>
+          <strong id="cartTotalVnd">0đ</strong>
+        </div>
+        <div class="cart-pay-row">
+          <select id="cartPayMethod" class="cart-pay-select">
+            <option value="momo">💜 Ví MoMo</option>
+            <option value="vnpay">🔵 VNPay QR</option>
+            <option value="cash">💵 Tiền mặt tại quầy</option>
+          </select>
+          <button class="btn btn-primary" id="cartCheckoutBtn">Mua ngay (<span id="cartCheckoutCount">0</span>)</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+  <!-- ==================== END GIỎ HÀNG DRAWER ==================== -->
 
   <main class="container main-content">
     <!-- ==================== VIEW 1: FOOD RESCUER ==================== -->
