@@ -32,9 +32,10 @@
           🔔 <span class="notif-badge hidden" id="notifBadge">0</span>
         </button>
         <div class="user-pill" id="userPill">
+          <span class="user-avatar" id="userAvatar">L</span>
           <span id="userNameLabel">Đang tải...</span>
         </div>
-        <button class="btn btn-outline btn-sm" id="authModalBtn">Tài khoản</button>
+        <button class="btn btn-primary btn-sm" id="authModalBtn">Đăng nhập / Đăng ký</button>
       </div>
     </div>
   </header>
@@ -462,42 +463,226 @@
     </div>
   </div>
 
-  <!-- Auth Modal -->
-  <div class="modal-backdrop hidden" id="authModal">
-    <div class="modal-card modal-sm">
-      <button class="icon-btn modal-close" id="closeAuthModalBtn">✕</button>
-      <div class="auth-tabs">
-        <button class="subtab active" data-auth-tab="login">Đăng nhập</button>
-        <button class="subtab" data-auth-tab="register">Đăng ký</button>
+  <!-- Artistic Auth Modal -->
+  <div class="modal-backdrop auth-backdrop hidden" id="authModal">
+    <div class="auth-shell">
+      <button class="icon-btn modal-close auth-close" id="closeAuthModalBtn" aria-label="Đóng">✕</button>
+
+      <!-- Left Artistic Circular-Economy Canvas -->
+      <div class="auth-art-panel">
+        <div class="auth-orb orb-1"></div>
+        <div class="auth-orb orb-2"></div>
+        <div class="auth-orb orb-3"></div>
+
+        <div class="auth-art-top">
+          <div class="auth-brand-badge">
+            <span class="auth-logo-mark">♻</span>
+            <span>LOOP · TP. ĐÀ NẴNG</span>
+          </div>
+          <h2 class="auth-art-heading">Giữ trọn giá trị trong từng bữa ăn mỗi ngày.</h2>
+          <p class="auth-art-sub">
+            Kết nối tiệm bánh, quán cà phê dọc sông Hàn và cộng đồng sinh viên Đà Nẵng tạo nên vòng tuần hoàn thực phẩm bền vững.
+          </p>
+        </div>
+
+        <!-- Inline SVG Circular Botanical Artwork -->
+        <div class="auth-svg-stage" aria-hidden="true">
+          <svg viewBox="0 0 320 190" class="auth-illustration">
+            <defs>
+              <linearGradient id="ringGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#6ee7b7"/>
+                <stop offset="50%" stop-color="#fde68a"/>
+                <stop offset="100%" stop-color="#34d399"/>
+              </linearGradient>
+            </defs>
+            <circle cx="160" cy="95" r="74" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1.5" stroke-dasharray="5 5"/>
+            <circle cx="160" cy="95" r="56" fill="none" stroke="url(#ringGrad)" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="280 70"/>
+            <circle cx="160" cy="95" r="36" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+            <text x="160" y="92" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800" font-family="Be Vietnam Pro, sans-serif">LOOP</text>
+            <text x="160" y="108" text-anchor="middle" fill="#a7f3d0" font-size="8.5" font-weight="600" font-family="Be Vietnam Pro, sans-serif">ĐÀ NẴNG</text>
+            <!-- Floating Orbit Nodes -->
+            <g transform="translate(82,56)">
+              <rect x="-24" y="-14" width="48" height="28" rx="14" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.3)"/>
+              <text x="0" y="4" text-anchor="middle" fill="#fff" font-size="12">🥐</text>
+            </g>
+            <g transform="translate(238,56)">
+              <rect x="-24" y="-14" width="48" height="28" rx="14" fill="rgba(255,255,255,0.16)" stroke="rgba(255,255,255,0.3)"/>
+              <text x="0" y="4" text-anchor="middle" fill="#fff" font-size="12">⚡</text>
+            </g>
+            <g transform="translate(160,164)">
+              <rect x="-34" y="-13" width="68" height="26" rx="13" fill="rgba(16,185,129,0.35)" stroke="#6ee7b7"/>
+              <text x="0" y="4" text-anchor="middle" fill="#ecfdf5" font-size="9.5" font-weight="700" font-family="Be Vietnam Pro, sans-serif">ZERO WASTE</text>
+            </g>
+          </svg>
+        </div>
+
+        <div class="auth-art-bottom">
+          <div class="auth-demo-label">Trải nghiệm nhanh 1 chạm</div>
+          <div class="auth-demo-pills">
+            <button type="button" class="auth-demo-chip" data-quick-demo="rescuer">🎓 SV Bách Khoa</button>
+            <button type="button" class="auth-demo-chip" data-quick-demo="store">🥐 Tiệm Bánh Mây</button>
+            <button type="button" class="auth-demo-chip" data-quick-demo="admin">🛡️ Admin Đà Nẵng</button>
+          </div>
+        </div>
       </div>
-      <form id="loginForm" class="form-stack">
-        <label>Email <input type="email" id="loginEmail" required value="rescuer@loop.dn" /></label>
-        <label>Mật khẩu <input type="password" id="loginPassword" required value="loop2026" /></label>
-        <button type="submit" class="btn btn-primary">Đăng nhập</button>
-        <p class="muted small-note">Mật khẩu mặc định cho tài khoản demo: <code>loop2026</code></p>
-      </form>
-      <form id="registerForm" class="form-stack hidden">
-        <label>Họ tên <input type="text" id="regName" required placeholder="Nguyễn Văn A" /></label>
-        <label>Email <input type="email" id="regEmail" required placeholder="email@example.com" /></label>
-        <label>Mật khẩu <input type="password" id="regPassword" required minlength="4" /></label>
-        <label>Vai trò
-          <select id="regRole">
-            <option value="rescuer">Người mua / Food Rescuer</option>
-            <option value="store">Chủ cửa hàng / Food Provider</option>
-          </select>
-        </label>
-        <label>Quận tại Đà Nẵng
-          <select id="regDistrict">
-            <option value="Liên Chiểu">Liên Chiểu</option>
-            <option value="Hải Châu">Hải Châu</option>
-            <option value="Thanh Khê">Thanh Khê</option>
-            <option value="Sơn Trà">Sơn Trà</option>
-            <option value="Ngũ Hành Sơn">Ngũ Hành Sơn</option>
-            <option value="Cẩm Lệ">Cẩm Lệ</option>
-          </select>
-        </label>
-        <button type="submit" class="btn btn-primary">Tạo tài khoản</button>
-      </form>
+
+      <!-- Right Interactive Form Canvas -->
+      <div class="auth-form-panel">
+        <div class="auth-current-bar hidden" id="authCurrentBar">
+          <div>
+            <div class="small-note muted">Đang đăng nhập với tư cách</div>
+            <strong id="authCurrentUserText">--</strong>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="logoutBtn">Đăng xuất</button>
+        </div>
+
+        <div class="auth-segmented" role="tablist">
+          <button type="button" class="auth-seg-btn active" data-auth-tab="login">Đăng nhập</button>
+          <button type="button" class="auth-seg-btn" data-auth-tab="register">Đăng ký mới</button>
+        </div>
+
+        <div id="authErrorBanner" class="auth-error-banner hidden"></div>
+
+        <!-- Login Form -->
+        <form id="loginForm" class="auth-form-body">
+          <div class="auth-header-copy">
+            <h3>Chào mừng trở lại LOOP</h3>
+            <p class="muted">Tiếp tục hành trình giải cứu thực phẩm tại Đà Nẵng.</p>
+          </div>
+
+          <div class="art-field">
+            <label for="loginEmail">Email</label>
+            <div class="art-input-wrap">
+              <span class="art-input-icon">✉️</span>
+              <input type="email" id="loginEmail" required value="rescuer@loop.dn" placeholder="name@example.com" />
+            </div>
+          </div>
+
+          <div class="art-field">
+            <label for="loginPassword">Mật khẩu</label>
+            <div class="art-input-wrap">
+              <span class="art-input-icon">🔒</span>
+              <input type="password" id="loginPassword" required value="loop2026" placeholder="Nhập mật khẩu..." />
+              <button type="button" class="pw-toggle" data-toggle-pw="loginPassword" aria-label="Hiện/ẩn mật khẩu">👁</button>
+            </div>
+          </div>
+
+          <div class="auth-fill-row">
+            <span class="small-note muted">Điền nhanh:</span>
+            <button type="button" class="fill-chip" data-fill-email="rescuer@loop.dn">rescuer@loop.dn</button>
+            <button type="button" class="fill-chip" data-fill-email="store@loop.dn">store@loop.dn</button>
+            <button type="button" class="fill-chip" data-fill-email="admin@loop.dn">admin@loop.dn</button>
+          </div>
+
+          <button type="submit" class="btn auth-submit-btn" id="loginSubmitBtn">
+            <span>Đăng nhập vào LOOP</span>
+            <span>→</span>
+          </button>
+
+          <p class="auth-switch-hint">
+            Chưa có tài khoản? <button type="button" class="link-btn" data-auth-tab="register">Đăng ký miễn phí ngay</button>
+          </p>
+        </form>
+
+        <!-- Register Form -->
+        <form id="registerForm" class="auth-form-body hidden">
+          <div class="auth-header-copy">
+            <h3>Tham gia cộng đồng LOOP</h3>
+            <p class="muted">Chọn vai trò phù hợp để bắt đầu tại TP. Đà Nẵng.</p>
+          </div>
+
+          <div class="role-card-grid" id="regRoleCards">
+            <label class="role-choice-card selected">
+              <input type="radio" name="regRoleRadio" value="rescuer" checked />
+              <div class="role-card-icon">🌱</div>
+              <div class="role-card-title">Food Rescuer</div>
+              <div class="role-card-desc">Mua gói bất ngờ giá tốt</div>
+            </label>
+            <label class="role-choice-card">
+              <input type="radio" name="regRoleRadio" value="store" />
+              <div class="role-card-icon">🏪</div>
+              <div class="role-card-title">Food Provider</div>
+              <div class="role-card-desc">Cửa hàng đăng món bằng AI</div>
+            </label>
+          </div>
+          <input type="hidden" id="regRole" value="rescuer" />
+
+          <div class="auth-two-col">
+            <div class="art-field">
+              <label for="regName">Họ và tên</label>
+              <div class="art-input-wrap">
+                <span class="art-input-icon">👤</span>
+                <input type="text" id="regName" required placeholder="Nguyễn Minh Anh" />
+              </div>
+            </div>
+            <div class="art-field">
+              <label for="regPhone">Số điện thoại</label>
+              <div class="art-input-wrap">
+                <span class="art-input-icon">📱</span>
+                <input type="tel" id="regPhone" placeholder="0905 xxx xxx" />
+              </div>
+            </div>
+          </div>
+
+          <div class="auth-two-col">
+            <div class="art-field">
+              <label for="regEmail">Email</label>
+              <div class="art-input-wrap">
+                <span class="art-input-icon">✉️</span>
+                <input type="email" id="regEmail" required placeholder="ban@example.com" />
+              </div>
+            </div>
+            <div class="art-field">
+              <label for="regDistrict">Khu vực Đà Nẵng</label>
+              <div class="art-input-wrap">
+                <span class="art-input-icon">📍</span>
+                <select id="regDistrict">
+                  <option value="Liên Chiểu">Q. Liên Chiểu</option>
+                  <option value="Hải Châu">Q. Hải Châu</option>
+                  <option value="Thanh Khê">Q. Thanh Khê</option>
+                  <option value="Sơn Trà">Q. Sơn Trà</option>
+                  <option value="Ngũ Hành Sơn">Q. Ngũ Hành Sơn</option>
+                  <option value="Cẩm Lệ">Q. Cẩm Lệ</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="auth-two-col">
+            <div class="art-field">
+              <label for="regPassword">Mật khẩu</label>
+              <div class="art-input-wrap">
+                <span class="art-input-icon">🔒</span>
+                <input type="password" id="regPassword" required minlength="4" placeholder="Ít nhất 6 ký tự" />
+                <button type="button" class="pw-toggle" data-toggle-pw="regPassword" aria-label="Hiện/ẩn mật khẩu">👁</button>
+              </div>
+            </div>
+            <div class="art-field">
+              <label for="regPasswordConfirm">Xác nhận mật khẩu</label>
+              <div class="art-input-wrap">
+                <span class="art-input-icon">🛡️</span>
+                <input type="password" id="regPasswordConfirm" required minlength="4" placeholder="Nhập lại mật khẩu" />
+              </div>
+            </div>
+          </div>
+
+          <div class="pw-strength-wrap">
+            <div class="pw-strength-bars" id="pwStrengthBars">
+              <span></span><span></span><span></span><span></span>
+            </div>
+            <span class="small-note muted" id="pwStrengthText">Độ mạnh mật khẩu: Chưa nhập</span>
+          </div>
+
+          <button type="submit" class="btn auth-submit-btn" id="registerSubmitBtn">
+            <span>Tạo tài khoản LOOP</span>
+            <span>✨</span>
+          </button>
+
+          <p class="auth-switch-hint">
+            Đã có tài khoản? <button type="button" class="link-btn" data-auth-tab="login">Đăng nhập ngay</button>
+          </p>
+        </form>
+      </div>
     </div>
   </div>
 

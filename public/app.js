@@ -86,9 +86,61 @@ async function demoLogin(role, switchTab = true) {
 }
 
 function updateUserHeader() {
-  if (!state.user) return;
+  const avatarEl = $('#userAvatar');
+  const currentBar = $('#authCurrentBar');
+  const currentText = $('#authCurrentUserText');
+  if (!state.user) {
+    $('#userNameLabel').textContent = 'Chưa đăng nhập';
+    if (avatarEl) avatarEl.textContent = '?';
+    if (currentBar) currentBar.classList.add('hidden');
+    return;
+  }
   const roleLabel = { rescuer: 'Người mua', store: 'Cửa hàng', admin: 'Admin' }[state.user.role] || state.user.role;
   $('#userNameLabel').textContent = `${state.user.name} (${roleLabel})`;
+  if (avatarEl) avatarEl.textContent = (state.user.name || 'L').trim().charAt(0).toUpperCase();
+  if (currentBar && currentText) {
+    currentBar.classList.remove('hidden');
+    currentText.textContent = `${state.user.name} · ${state.user.email} (${roleLabel})`;
+  }
+}
+
+function setAuthTab(mode) {
+  $$('[data-auth-tab]').forEach((b) => {
+    if (b.classList.contains('auth-seg-btn')) {
+      b.classList.toggle('active', b.dataset.authTab === mode);
+    }
+  });
+  $('#loginForm').classList.toggle('hidden', mode !== 'login');
+  $('#registerForm').classList.toggle('hidden', mode !== 'register');
+  showAuthError('');
+}
+
+function showAuthError(msg) {
+  const banner = $('#authErrorBanner');
+  if (!banner) return;
+  if (!msg) {
+    banner.classList.add('hidden');
+    banner.textContent = '';
+  } else {
+    banner.textContent = msg;
+    banner.classList.remove('hidden');
+  }
+}
+
+function evaluatePasswordStrength(pw) {
+  let score = 0;
+  if (pw.length >= 6) score++;
+  if (/[A-Z]/.test(pw) || /[0-9]/.test(pw)) score++;
+  if (/[a-z]/.test(pw) && /[0-9]/.test(pw)) score++;
+  if (pw.length >= 10 || /[^A-Za-z0-9]/.test(pw)) score++;
+  if (pw.length > 0 && score === 0) score = 1;
+  const labels = ['Chưa nhập', 'Yếu (nên ≥ 6 ký tự)', 'Trung bình', 'Tốt', 'Rất mạnh'];
+  const bars = $('#pwStrengthBars');
+  const txt = $('#pwStrengthText');
+  if (bars && txt) {
+    bars.className = `pw-strength-bars ${score > 0 ? `lvl-${score}` : ''}`;
+    txt.textContent = `Độ mạnh mật khẩu: ${labels[score]}`;
+  }
 }
 
 async function switchView(view) {
@@ -755,20 +807,72 @@ function bindEvents() {
 
   // Modals
   $('#closeBoxModalBtn').addEventListener('click', () => $('#boxModal').classList.add('hidden'));
-  $('#authModalBtn').addEventListener('click', () => $('#authModal').classList.remove('hidden'));
+  $('#authModalBtn').addEventListener('click', () => {
+    showAuthError('');
+    $('#authModal').classList.remove('hidden');
+  });
   $('#closeAuthModalBtn').addEventListener('click', () => $('#authModal').classList.add('hidden'));
+  $('#authModal').addEventListener('click', (e) => {
+    if (e.target === $('#authModal')) $('#authModal').classList.add('hidden');
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      $('#authModal').classList.add('hidden');
+      $('#boxModal').classList.add('hidden');
+    }
+  });
 
   $$('[data-auth-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const mode = btn.dataset.authTab;
-      $$('[data-auth-tab]').forEach((b) => b.classList.toggle('active', b === btn));
-      $('#loginForm').classList.toggle('hidden', mode !== 'login');
-      $('#registerForm').classList.toggle('hidden', mode !== 'register');
+    btn.addEventListener('click', () => setAuthTab(btn.dataset.authTab));
+  });
+
+  $$('[data-quick-demo]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      await demoLogin(btn.dataset.quickDemo, true);
+      $('#authModal').classList.add('hidden');
     });
+  });
+
+  $$('[data-fill-email]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      $('#loginEmail').value = btn.dataset.fillEmail;
+      $('#loginPassword').value = 'loop2026';
+      showAuthError('');
+    });
+  });
+
+  $$('[data-toggle-pw]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const inp = document.getElementById(btn.dataset.togglePw);
+      if (!inp) return;
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+      btn.textContent = inp.type === 'password' ? '👁' : '🙈';
+    });
+  });
+
+  $$('input[name="regRoleRadio"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      $('#regRole').value = radio.value;
+      $$('#regRoleCards .role-choice-card').forEach((card) => {
+        card.classList.toggle('selected', card.querySelector('input').checked);
+      });
+    });
+  });
+
+  $('#regPassword').addEventListener('input', (e) => evaluatePasswordStrength(e.target.value));
+
+  $('#logoutBtn').addEventListener('click', () => {
+    state.token = '';
+    state.user = null;
+    localStorage.removeItem('loop_token');
+    updateUserHeader();
+    setAuthTab('login');
+    toast('Đã đăng xuất. Bạn có thể đăng nhập hoặc đăng ký tài khoản mới.');
   });
 
   $('#loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    showAuthError('');
     try {
       const data = await api('/api/auth/login', {
         method: 'POST',
@@ -782,19 +886,27 @@ function bindEvents() {
       toast(`Xin chào ${data.user.name}!`);
       await switchView(data.user.role);
     } catch (err) {
-      toast(err.message, true);
+      showAuthError(err.message);
     }
   });
 
   $('#registerForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    showAuthError('');
+    const pw = $('#regPassword').value;
+    const pwConfirm = $('#regPasswordConfirm').value;
+    if (pw !== pwConfirm) {
+      showAuthError('Mật khẩu xác nhận chưa khớp. Vui lòng kiểm tra lại.');
+      return;
+    }
     try {
       const data = await api('/api/auth/register', {
         method: 'POST',
         body: {
           name: $('#regName').value,
+          phone: $('#regPhone').value,
           email: $('#regEmail').value,
-          password: $('#regPassword').value,
+          password: pw,
           role: $('#regRole').value,
           district: $('#regDistrict').value
         }
@@ -804,10 +916,10 @@ function bindEvents() {
       localStorage.setItem('loop_token', state.token);
       updateUserHeader();
       $('#authModal').classList.add('hidden');
-      toast('Đăng ký thành công!');
+      toast('Đăng ký thành công! Chào mừng bạn đến với LOOP Đà Nẵng.');
       await switchView(data.user.role);
     } catch (err) {
-      toast(err.message, true);
+      showAuthError(err.message);
     }
   });
 
