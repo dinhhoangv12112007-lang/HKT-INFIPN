@@ -168,3 +168,43 @@ test('Full LOOP Đà Nẵng end-to-end flow: AI Post -> Smart Match -> Order QR 
   assert.equal(adminOverview.status, 200);
   assert.ok(adminOverview.data.totals.verifiedStores >= 6);
 });
+
+test('Auth register & login flow with district, phone, and duplicate/invalid checks', async () => {
+  const reg = await req('/api/auth/register', {
+    method: 'POST',
+    body: {
+      name: 'Lê Thảo My',
+      email: 'thaomy@danang.vn',
+      password: 'MyPassword123',
+      role: 'rescuer',
+      district: 'Sơn Trà',
+      phone: '0905112233'
+    }
+  });
+  assert.equal(reg.status, 201);
+  assert.ok(reg.data.token);
+  assert.equal(reg.data.user.district, 'Sơn Trà');
+  assert.equal(reg.data.user.phone, '0905112233');
+
+  // Duplicate email rejected
+  const dup = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Dup', email: 'thaomy@danang.vn', password: 'MyPassword123' }
+  });
+  assert.equal(dup.status, 409);
+
+  // Valid login succeeds
+  const okLogin = await req('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'thaomy@danang.vn', password: 'MyPassword123' }
+  });
+  assert.equal(okLogin.status, 200);
+  assert.equal(okLogin.data.user.email, 'thaomy@danang.vn');
+
+  // Wrong password rejected
+  const badLogin = await req('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'thaomy@danang.vn', password: 'wrong' }
+  });
+  assert.equal(badLogin.status, 401);
+});
