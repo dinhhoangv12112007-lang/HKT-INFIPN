@@ -145,7 +145,7 @@ function evaluatePasswordStrength(pw) {
 
 async function switchView(view) {
   state.activeView = view;
-  $$('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  $$('.tab-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${view}`));
 
   // If user switches to a view requiring higher/different role, auto demo-login cleanly when using demo accounts
@@ -808,9 +808,31 @@ async function loadAdminWorkspace() {
     </table>`;
 }
 
+async function goHome() {
+  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#authModal'].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.classList.add('hidden');
+  });
+
+  if (state.activeView !== 'rescuer') {
+    await switchView('rescuer');
+  }
+  switchRescuerTab('explore');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 /* ==================== EVENT WIRING ==================== */
 function bindEvents() {
-  $$('.tab-btn').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
+  $('#brandHome').addEventListener('click', goHome);
+  $('#brandHome').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      goHome();
+    }
+  });
+  $('#navHomeBtn').addEventListener('click', goHome);
+
+  $$('.tab-btn[data-view]').forEach((btn) => btn.addEventListener('click', () => switchView(btn.dataset.view)));
   $$('[data-demo-role]').forEach((btn) => btn.addEventListener('click', () => demoLogin(btn.dataset.demoRole, true)));
   $$('[data-rescuer-tab]').forEach((btn) => btn.addEventListener('click', () => switchRescuerTab(btn.dataset.rescuerTab)));
 
