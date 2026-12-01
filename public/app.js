@@ -155,6 +155,23 @@ async function restorePendingPurchaseAction() {
   }
 }
 
+function renderAvatarEl(el, user, fallbackChar = '?') {
+  if (!el) return;
+  const initial = user ? (user.name || 'L').trim().charAt(0).toUpperCase() || 'L' : fallbackChar;
+  el.textContent = '';
+  if (user?.avatar) {
+    const img = document.createElement('img');
+    img.src = user.avatar;
+    img.alt = user.name || 'Avatar';
+    img.addEventListener('error', () => {
+      el.textContent = initial;
+    });
+    el.appendChild(img);
+    return;
+  }
+  el.textContent = initial;
+}
+
 function updateUserHeader() {
   const avatarEl = $('#userAvatar');
   const caretEl = $('#userPillCaret');
@@ -164,7 +181,7 @@ function updateUserHeader() {
   const currentText = $('#authCurrentUserText');
   if (!state.user) {
     $('#userNameLabel').textContent = 'Chưa đăng nhập';
-    if (avatarEl) avatarEl.textContent = '?';
+    renderAvatarEl(avatarEl, null, '?');
     if (caretEl) caretEl.classList.add('hidden');
     if (authBtn) authBtn.classList.remove('hidden');
     if (dropdownEl) dropdownEl.classList.add('hidden');
@@ -173,7 +190,7 @@ function updateUserHeader() {
   }
   const roleLabel = { rescuer: 'Người mua', store: 'Cửa hàng', admin: 'Admin' }[state.user.role] || state.user.role;
   $('#userNameLabel').textContent = `${state.user.name} (${roleLabel})`;
-  if (avatarEl) avatarEl.textContent = (state.user.name || 'L').trim().charAt(0).toUpperCase();
+  renderAvatarEl(avatarEl, state.user, 'L');
   if (caretEl) caretEl.classList.remove('hidden');
   if (authBtn) authBtn.classList.add('hidden');
   if ($('#userDropdownName')) $('#userDropdownName').textContent = state.user.name;
@@ -208,6 +225,9 @@ function logoutUser() {
   if (userPill) userPill.setAttribute('aria-expanded', 'false');
   updateUserHeader();
   setAuthTab('login');
+  if (state.activeView === 'profile') {
+    switchView('rescuer');
+  }
   toast('Đã đăng xuất. Bạn có thể đăng nhập hoặc đăng ký tài khoản mới.');
 }
 
@@ -386,6 +406,48 @@ async function switchView(view) {
   if (view === 'rescuer') await loadRescuerWorkspace();
   if (view === 'store') await loadStoreWorkspace();
   if (view === 'admin') await loadAdminWorkspace();
+  if (view === 'profile') await loadProfileWorkspace();
+}
+
+function renderProfileView(user) {
+  if (!user) return;
+  const roleLabel = { rescuer: 'Người mua', store: 'Cửa hàng', admin: 'Quản trị viên' }[user.role] || user.role;
+  renderAvatarEl($('#profileAvatarPreview'), user, 'L');
+  if ($('#profileDisplayName')) $('#profileDisplayName').textContent = user.name || '--';
+  if ($('#profileDisplayEmail')) $('#profileDisplayEmail').textContent = user.email || '--';
+  if ($('#profileRoleBadge')) $('#profileRoleBadge').textContent = roleLabel;
+  if ($('#profilePhoneText')) $('#profilePhoneText').textContent = user.phone || 'Chưa cập nhật';
+  if ($('#profilePhoneStatus')) $('#profilePhoneStatus').textContent = 'Chưa xác minh';
+  if ($('#profileRoleText')) $('#profileRoleText').textContent = roleLabel;
+  if ($('#profileDistrictText')) $('#profileDistrictText').textContent = user.district || 'Đà Nẵng';
+  if ($('#profileCreatedAt')) {
+    const dt = user.createdAt ? new Date(user.createdAt.replace(' ', 'T') + 'Z') : null;
+    $('#profileCreatedAt').textContent = dt && !Number.isNaN(dt.getTime()) ? dt.toLocaleDateString('vi-VN') : (user.createdAt || '--');
+  }
+  if ($('#profileNameInput')) $('#profileNameInput').value = user.name || '';
+  if ($('#profileEmailInput')) $('#profileEmailInput').value = user.email || '';
+}
+
+async function loadProfileWorkspace() {
+  const feedback = $('#profileFeedback');
+  if (feedback) {
+    feedback.classList.add('hidden');
+    feedback.textContent = '';
+  }
+  if (!state.token) {
+    toast('Vui lòng đăng nhập để xem hồ sơ cá nhân.', true);
+    $('#authModal')?.classList.remove('hidden');
+    await switchView('rescuer');
+    return;
+  }
+  try {
+    const { user } = await api('/api/auth/profile');
+    state.user = user;
+    updateUserHeader();
+    renderProfileView(user);
+  } catch (err) {
+    toast(err.message || 'Không thể tải hồ sơ cá nhân.', true);
+  }
 }
 
 /* ==================== PUBLIC STATS & NOTIFICATIONS ==================== */
@@ -1184,6 +1246,78 @@ function bindEvents() {
     const menu = $('#userDropdown');
     const isHidden = menu.classList.toggle('hidden');
     $('#userPill').setAttribute('aria-expanded', String(!isHidden));
+  });
+
+  $('#headerProfileBtn')?.addEventListener('click', async () => {
+    $('#userDropdown')?.classList.add('hidden');
+    $('#userPill')?.setAttribute('aria-expanded', 'false');
+    await switchView('profile');
+  });
+
+  $('#profileBackHomeBtn')?.addEventListener('click', async () => {
+    await switchView('rescuer');
+  });
+
+  $('#profileLogoutBtn')?.addEventListener('click', () => {
+    logoutUser();
+  });
+
+  $('#profileAvatarUploadBtn')?.addEventListener('click', () => {
+    $('#profileAvatarInput')?.click();
+  });
+
+  $('#profileAvatarInput')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const feedback = $('#profileFeedback');
+    if (feedback) {
+      feedback.classList.add('hidden');
+      feedback.textContent = '';
+    }
+    try {
+      const fd = new FormData();
+      fd.append('avatar', file);
+      const data = await api('/api/auth/profile/avatar', { method: 'POST', body: fd });
+      state.user = data.user;
+      updateUserHeader();
+      renderProfileView(data.user);
+      toast('Đã cập nhật ảnh đại diện!');
+    } catch (err) {
+      if (feedback) {
+        feedback.textContent = err.message || 'Không thể tải ảnh đại diện.';
+        feedback.classList.remove('hidden');
+      }
+      toast(err.message || 'Không thể tải ảnh đại diện.', true);
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  $('#profileEditForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const feedback = $('#profileFeedback');
+    if (feedback) {
+      feedback.classList.add('hidden');
+      feedback.textContent = '';
+    }
+    const name = $('#profileNameInput')?.value.trim();
+    const email = $('#profileEmailInput')?.value.trim();
+    try {
+      const data = await api('/api/auth/profile', {
+        method: 'PATCH',
+        body: { name, email }
+      });
+      state.user = data.user;
+      updateUserHeader();
+      renderProfileView(data.user);
+      toast('Đã lưu thông tin hồ sơ!');
+    } catch (err) {
+      if (feedback) {
+        feedback.textContent = err.message || 'Không thể cập nhật hồ sơ.';
+        feedback.classList.remove('hidden');
+      }
+      toast(err.message || 'Không thể cập nhật hồ sơ.', true);
+    }
   });
 
   $$('[data-user-view]').forEach((btn) => {

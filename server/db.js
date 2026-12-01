@@ -22,6 +22,7 @@ export function initSchema() {
       lat REAL NOT NULL DEFAULT 16.0678,
       lng REAL NOT NULL DEFAULT 108.2208,
       phone TEXT DEFAULT '',
+      avatar TEXT DEFAULT '',
       createdAt TEXT NOT NULL DEFAULT (datetime('now'))
     );
 

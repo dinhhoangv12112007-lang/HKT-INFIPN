@@ -50,6 +50,7 @@
               <span class="badge user-role-badge" id="userDropdownRole">--</span>
             </div>
             <div class="user-dropdown-divider"></div>
+            <button type="button" class="user-dropdown-item" id="headerProfileBtn" role="menuitem">👤 Hồ sơ cá nhân</button>
             <button type="button" class="user-dropdown-item" data-user-view="rescuer" role="menuitem">🏠 Trang chủ (Khám phá)</button>
             <button type="button" class="user-dropdown-item" data-user-view="store" role="menuitem">🏪 Cửa hàng (Provider)</button>
             <button type="button" class="user-dropdown-item" data-user-view="admin" role="menuitem">🛡️ Quản trị viên</button>
@@ -524,6 +525,83 @@
         <div class="card">
           <h3>🧾 Giám sát gói &amp; Giao dịch gần đây</h3>
           <div id="adminOrdersTable" class="table-wrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: PROFILE ==================== -->
+    <section id="view-profile" class="view-section hidden">
+      <div class="profile-shell">
+        <div class="section-head">
+          <div>
+            <h2>👤 Hồ sơ cá nhân</h2>
+            <p class="muted small-note">Quản lý thông tin tài khoản LOOP Đà Nẵng của bạn</p>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="btn btn-outline btn-sm" id="profileBackHomeBtn">← Quay về trang chủ</button>
+            <button type="button" class="btn btn-outline btn-sm" id="profileLogoutBtn">🚪 Đăng xuất</button>
+          </div>
+        </div>
+
+        <div class="card profile-header-card">
+          <div class="profile-identity">
+            <div class="profile-avatar-lg" id="profileAvatarPreview">L</div>
+            <div>
+              <h3 id="profileDisplayName">--</h3>
+              <div class="small-note muted" id="profileDisplayEmail">--</div>
+              <div class="row-actions" style="margin-top:6px;">
+                <span class="badge user-role-badge" id="profileRoleBadge">--</span>
+              </div>
+            </div>
+          </div>
+          <div class="profile-avatar-actions">
+            <input type="file" id="profileAvatarInput" accept="image/jpeg,image/png,image/webp" class="hidden" />
+            <button type="button" class="btn btn-primary btn-sm" id="profileAvatarUploadBtn">📷 Đổi ảnh đại diện</button>
+            <span class="small-note muted">JPEG, PNG, WebP · Tối đa 2MB</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>📋 Thông tin tài khoản</h3>
+          <div class="profile-info-grid">
+            <div class="profile-info-item">
+              <div class="profile-info-label">Số điện thoại</div>
+              <div class="profile-info-val">
+                <span id="profilePhoneText">Chưa cập nhật</span>
+                <span class="badge-unverified" id="profilePhoneStatus">Chưa xác minh</span>
+              </div>
+            </div>
+            <div class="profile-info-item">
+              <div class="profile-info-label">Vai trò</div>
+              <div class="profile-info-val" id="profileRoleText">--</div>
+            </div>
+            <div class="profile-info-item">
+              <div class="profile-info-label">Ngày đăng ký</div>
+              <div class="profile-info-val" id="profileCreatedAt">--</div>
+            </div>
+            <div class="profile-info-item">
+              <div class="profile-info-label">Khu vực</div>
+              <div class="profile-info-val" id="profileDistrictText">--</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>✏️ Chỉnh sửa thông tin</h3>
+          <div class="auth-error hidden" id="profileFeedback" role="alert"></div>
+          <form id="profileEditForm" class="form-grid" style="margin-top:10px;">
+            <label>
+              Họ và tên
+              <input type="text" id="profileNameInput" required maxlength="100" placeholder="Nhập họ và tên" />
+            </label>
+            <label>
+              Email
+              <input type="email" id="profileEmailInput" required maxlength="254" placeholder="email@example.com" />
+            </label>
+            <div class="full-span row-actions">
+              <button type="submit" class="btn btn-primary btn-sm" id="profileSaveBtn">💾 Lưu thay đổi</button>
+            </div>
+          </form>
         </div>
       </div>
     </section>
