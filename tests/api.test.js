@@ -184,7 +184,7 @@ test('Auth register & login flow with district, phone, and duplicate/invalid che
   assert.equal(reg.status, 201);
   assert.ok(reg.data.token);
   assert.equal(reg.data.user.district, 'Sơn Trà');
-  assert.equal(reg.data.user.phone, '0905112233');
+  assert.equal(reg.data.user.phone, '+84905112233');
 
   // Duplicate email rejected
   const dup = await req('/api/auth/register', {
@@ -192,6 +192,42 @@ test('Auth register & login flow with district, phone, and duplicate/invalid che
     body: { name: 'Dup', email: 'thaomy@danang.vn', password: 'MyPassword123' }
   });
   assert.equal(dup.status, 409);
+
+  // Duplicate phone rejected
+  const dupPhone = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Dup Phone', email: 'other@danang.vn', password: 'MyPassword123', phone: '+84905112233' }
+  });
+  assert.equal(dupPhone.status, 409);
+
+  // Invalid phone rejected
+  const badPhone = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Bad Phone', email: 'badphone@danang.vn', password: 'MyPassword123', phone: '123' }
+  });
+  assert.equal(badPhone.status, 400);
+
+  // Short password rejected
+  const shortPw = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Short Pw', email: 'shortpw@danang.vn', password: '12345' }
+  });
+  assert.equal(shortPw.status, 400);
+
+  // Multiple accounts without phone allowed (stored as NULL)
+  const noPhone1 = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'No Phone 1', email: 'nophone1@danang.vn', password: 'MyPassword123' }
+  });
+  assert.equal(noPhone1.status, 201);
+  assert.equal(noPhone1.data.user.phone, null);
+
+  const noPhone2 = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'No Phone 2', email: 'nophone2@danang.vn', password: 'MyPassword123' }
+  });
+  assert.equal(noPhone2.status, 201);
+  assert.equal(noPhone2.data.user.phone, null);
 
   // Valid login succeeds
   const okLogin = await req('/api/auth/login', {

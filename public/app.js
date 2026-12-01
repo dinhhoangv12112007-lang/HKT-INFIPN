@@ -1,6 +1,8 @@
 const state = {
   token: localStorage.getItem('loop_token') || '',
   user: null,
+  demoAuthEnabled: true,
+  regPhoneCountry: 'VN',
   activeView: 'rescuer',
   rescuerTab: 'explore',
   boxes: [],
@@ -54,7 +56,22 @@ async function api(url, opts = {}) {
 }
 
 /* ==================== AUTH & ROLE SWITCHING ==================== */
+function applyDemoAuthVisibility() {
+  const show = Boolean(state.demoAuthEnabled);
+  $$('.demo-strip, .auth-art-bottom, .auth-fill-row').forEach((el) => {
+    el.classList.toggle('hidden', !show);
+  });
+}
+
 async function ensureSession() {
+  try {
+    const health = await api('/api/health');
+    state.demoAuthEnabled = health.demoAuthEnabled !== false;
+  } catch {
+    state.demoAuthEnabled = true;
+  }
+  applyDemoAuthVisibility();
+
   if (state.token) {
     try {
       const data = await api('/api/auth/me');
@@ -66,11 +83,17 @@ async function ensureSession() {
       localStorage.removeItem('loop_token');
     }
   }
-  // Default into demo student rescuer session for seamless first-visit experience
-  await demoLogin('rescuer', false);
+  // Default into demo student rescuer session only when demo auth is enabled
+  if (state.demoAuthEnabled) {
+    await demoLogin('rescuer', false);
+  } else {
+    state.user = null;
+    updateUserHeader();
+  }
 }
 
 async function demoLogin(role, switchTab = true) {
+  if (!state.demoAuthEnabled) return;
   const data = await api('/api/auth/demo-login', {
     method: 'POST',
     body: { role }
@@ -87,21 +110,57 @@ async function demoLogin(role, switchTab = true) {
 
 function updateUserHeader() {
   const avatarEl = $('#userAvatar');
+  const caretEl = $('#userPillCaret');
+  const authBtn = $('#authModalBtn');
+  const dropdownEl = $('#userDropdown');
   const currentBar = $('#authCurrentBar');
   const currentText = $('#authCurrentUserText');
   if (!state.user) {
     $('#userNameLabel').textContent = 'Chưa đăng nhập';
     if (avatarEl) avatarEl.textContent = '?';
+    if (caretEl) caretEl.classList.add('hidden');
+    if (authBtn) authBtn.classList.remove('hidden');
+    if (dropdownEl) dropdownEl.classList.add('hidden');
     if (currentBar) currentBar.classList.add('hidden');
     return;
   }
   const roleLabel = { rescuer: 'Người mua', store: 'Cửa hàng', admin: 'Admin' }[state.user.role] || state.user.role;
   $('#userNameLabel').textContent = `${state.user.name} (${roleLabel})`;
   if (avatarEl) avatarEl.textContent = (state.user.name || 'L').trim().charAt(0).toUpperCase();
+  if (caretEl) caretEl.classList.remove('hidden');
+  if (authBtn) authBtn.classList.add('hidden');
+  if ($('#userDropdownName')) $('#userDropdownName').textContent = state.user.name;
+  if ($('#userDropdownEmail')) $('#userDropdownEmail').textContent = state.user.email;
+  if ($('#userDropdownRole')) $('#userDropdownRole').textContent = roleLabel;
   if (currentBar && currentText) {
     currentBar.classList.remove('hidden');
     currentText.textContent = `${state.user.name} · ${state.user.email} (${roleLabel})`;
   }
+}
+
+function logoutUser() {
+  state.token = '';
+  state.user = null;
+  state.notifications = [];
+  state.cart = { items: [], selectedTotal: 0, selectedSaved: 0, count: 0 };
+  localStorage.removeItem('loop_token');
+  const notifBadge = $('#notifBadge');
+  if (notifBadge) {
+    notifBadge.textContent = '0';
+    notifBadge.classList.add('hidden');
+  }
+  const cartBadge = $('#cartBadge');
+  if (cartBadge) {
+    cartBadge.textContent = '0';
+    cartBadge.classList.add('hidden');
+  }
+  const userDropdown = $('#userDropdown');
+  if (userDropdown) userDropdown.classList.add('hidden');
+  const userPill = $('#userPill');
+  if (userPill) userPill.setAttribute('aria-expanded', 'false');
+  updateUserHeader();
+  setAuthTab('login');
+  toast('Đã đăng xuất. Bạn có thể đăng nhập hoặc đăng ký tài khoản mới.');
 }
 
 function setAuthTab(mode) {
@@ -143,16 +202,137 @@ function evaluatePasswordStrength(pw) {
   }
 }
 
+function initPhoneCountrySelector() {
+  const lib = window.libphonenumber;
+  const listEl = $('#phoneCountryList');
+  const btnEl = $('#phoneCountryBtn');
+  const menuEl = $('#phoneCountryMenu');
+  const searchEl = $('#phoneCountrySearch');
+  if (!lib || !listEl || !btnEl || !menuEl) return;
+
+  let displayNames = null;
+  try {
+    displayNames = new Intl.DisplayNames(['vi'], { type: 'region' });
+  } catch {
+    displayNames = null;
+  }
+
+  const countries = lib.getCountries().map((code) => {
+    let name = code;
+    try {
+      name = displayNames?.of(code) || code;
+    } catch {
+      name = code;
+    }
+    return {
+      code,
+      name,
+      callingCode: `+${lib.getCountryCallingCode(code)}`
+    };
+  });
+
+  countries.sort((a, b) => {
+    if (a.code === 'VN') return -1;
+    if (b.code === 'VN') return 1;
+    return a.name.localeCompare(b.name, 'vi');
+  });
+
+  function selectCountry(c) {
+    state.regPhoneCountry = c.code;
+    const flagEl = $('#phoneCountryFlag');
+    if (flagEl) flagEl.className = `fi fi-${c.code.toLowerCase()}`;
+    const codeEl = $('#phoneCountryCode');
+    if (codeEl) codeEl.textContent = c.callingCode;
+    menuEl.classList.add('hidden');
+    btnEl.setAttribute('aria-expanded', 'false');
+    validateRegisterPhoneInstant(false);
+  }
+
+  function renderList(filter = '') {
+    const q = filter.trim().toLowerCase();
+    const filtered = q
+      ? countries.filter((c) =>
+          c.name.toLowerCase().includes(q) ||
+          c.code.toLowerCase().includes(q) ||
+          c.callingCode.includes(q)
+        )
+      : countries;
+
+    listEl.innerHTML = filtered
+      .map(
+        (c) => `
+        <button type="button" class="phone-country-item ${c.code === state.regPhoneCountry ? 'active' : ''}" data-country="${esc(c.code)}">
+          <span class="fi fi-${esc(c.code.toLowerCase())}"></span>
+          <span class="cname">${esc(c.name)}</span>
+          <span class="ccode">${esc(c.callingCode)}</span>
+        </button>`
+      )
+      .join('');
+
+    listEl.querySelectorAll('.phone-country-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        const found = countries.find((c) => c.code === item.dataset.country);
+        if (found) selectCountry(found);
+      });
+    });
+  }
+
+  renderList('');
+
+  btnEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const hidden = menuEl.classList.toggle('hidden');
+    btnEl.setAttribute('aria-expanded', String(!hidden));
+    if (!hidden && searchEl) {
+      searchEl.value = '';
+      renderList('');
+      searchEl.focus();
+    }
+  });
+
+  searchEl?.addEventListener('input', (e) => renderList(e.target.value));
+}
+
+function validateRegisterPhoneInstant(strict = false) {
+  const input = $('#regPhone');
+  const hint = $('#regPhoneHint');
+  if (!input || !hint) return true;
+  const raw = input.value.trim();
+  if (!raw) {
+    hint.className = 'small-note muted';
+    hint.textContent = 'Không bắt buộc · Chuẩn quốc tế E.164 (mặc định Việt Nam +84)';
+    return true;
+  }
+  const lib = window.libphonenumber;
+  if (!lib || !lib.parsePhoneNumberFromString) return true;
+  const parsed = lib.parsePhoneNumberFromString(raw, state.regPhoneCountry || 'VN');
+  if (parsed && parsed.isValid()) {
+    hint.className = 'small-note muted';
+    hint.textContent = `Hợp lệ: ${parsed.number}`;
+    return true;
+  }
+  if (strict || raw.length >= 6) {
+    hint.className = 'small-note error-text';
+    hint.textContent = 'Số điện thoại chưa hợp lệ theo quốc gia đã chọn.';
+  } else {
+    hint.className = 'small-note muted';
+    hint.textContent = 'Đang nhập theo chuẩn E.164...';
+  }
+  return false;
+}
+
 async function switchView(view) {
   state.activeView = view;
   $$('.tab-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${view}`));
 
-  // If user switches to a view requiring higher/different role, auto demo-login cleanly when using demo accounts
-  if (view === 'store' && state.user?.role === 'rescuer') {
-    await demoLogin('store', false);
-  } else if (view === 'admin' && state.user?.role !== 'admin') {
-    await demoLogin('admin', false);
+  // If user switches to a view requiring higher/different role, auto demo-login cleanly when demo auth is enabled
+  if (state.demoAuthEnabled) {
+    if (view === 'store' && state.user?.role === 'rescuer') {
+      await demoLogin('store', false);
+    } else if (view === 'admin' && state.user?.role !== 'admin') {
+      await demoLogin('admin', false);
+    }
   }
 
   if (view === 'rescuer') await loadRescuerWorkspace();
@@ -921,6 +1101,51 @@ function bindEvents() {
       $('#boxModal').classList.add('hidden');
       $('#cartDrawer').classList.add('hidden');
       $('#notifDrawer').classList.add('hidden');
+      $('#userDropdown')?.classList.add('hidden');
+      $('#phoneCountryMenu')?.classList.add('hidden');
+    }
+  });
+
+  // Header user pill & dropdown
+  $('#userPill')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!state.user) {
+      showAuthError('');
+      $('#authModal').classList.remove('hidden');
+      return;
+    }
+    const menu = $('#userDropdown');
+    const isHidden = menu.classList.toggle('hidden');
+    $('#userPill').setAttribute('aria-expanded', String(!isHidden));
+  });
+
+  $$('[data-user-view]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      $('#userDropdown')?.classList.add('hidden');
+      $('#userPill')?.setAttribute('aria-expanded', 'false');
+      await switchView(btn.dataset.userView);
+    });
+  });
+
+  $('#headerAccountBtn')?.addEventListener('click', () => {
+    $('#userDropdown')?.classList.add('hidden');
+    $('#userPill')?.setAttribute('aria-expanded', 'false');
+    showAuthError('');
+    $('#authModal').classList.remove('hidden');
+  });
+
+  $('#headerLogoutBtn')?.addEventListener('click', () => {
+    logoutUser();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#userMenuWrap')) {
+      $('#userDropdown')?.classList.add('hidden');
+      $('#userPill')?.setAttribute('aria-expanded', 'false');
+    }
+    if (!e.target.closest('#phoneCountryWrap')) {
+      $('#phoneCountryMenu')?.classList.add('hidden');
+      $('#phoneCountryBtn')?.setAttribute('aria-expanded', 'false');
     }
   });
 
@@ -962,14 +1187,12 @@ function bindEvents() {
   });
 
   $('#regPassword').addEventListener('input', (e) => evaluatePasswordStrength(e.target.value));
+  initPhoneCountrySelector();
+  $('#regPhone')?.addEventListener('input', () => validateRegisterPhoneInstant(false));
+  $('#regPhone')?.addEventListener('blur', () => validateRegisterPhoneInstant(true));
 
   $('#logoutBtn').addEventListener('click', () => {
-    state.token = '';
-    state.user = null;
-    localStorage.removeItem('loop_token');
-    updateUserHeader();
-    setAuthTab('login');
-    toast('Đã đăng xuất. Bạn có thể đăng nhập hoặc đăng ký tài khoản mới.');
+    logoutUser();
   });
 
   $('#loginForm').addEventListener('submit', async (e) => {
@@ -997,8 +1220,16 @@ function bindEvents() {
     showAuthError('');
     const pw = $('#regPassword').value;
     const pwConfirm = $('#regPasswordConfirm').value;
+    if (pw.length < 6) {
+      showAuthError('Mật khẩu phải có ít nhất 6 ký tự.');
+      return;
+    }
     if (pw !== pwConfirm) {
       showAuthError('Mật khẩu xác nhận chưa khớp. Vui lòng kiểm tra lại.');
+      return;
+    }
+    if (!validateRegisterPhoneInstant(true)) {
+      showAuthError('Số điện thoại chưa đúng định dạng quốc gia đã chọn.');
       return;
     }
     try {
@@ -1007,6 +1238,7 @@ function bindEvents() {
         body: {
           name: $('#regName').value,
           phone: $('#regPhone').value,
+          phoneCountry: state.regPhoneCountry,
           email: $('#regEmail').value,
           password: pw,
           role: $('#regRole').value,

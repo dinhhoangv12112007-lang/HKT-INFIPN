@@ -120,6 +120,16 @@ export function initSchema() {
       createdAt TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  try {
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone_unique
+      ON users(phone)
+      WHERE phone IS NOT NULL AND phone != '';
+    `);
+  } catch (err) {
+    console.warn('[LOOP DB] Không thể tạo unique index cho users.phone:', err.message);
+  }
 }
 
 export function seedIfEmpty() {

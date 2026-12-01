@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="/vendor/flag-icons/css/flag-icons.min.css" />
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/cart.css" />
 </head>
@@ -36,9 +37,26 @@
         <button class="icon-btn cart-icon-btn" id="cartToggleBtn" title="Giỏ hàng của tôi">
           🛒 <span class="notif-badge hidden" id="cartBadge">0</span>
         </button>
-        <div class="user-pill" id="userPill">
-          <span class="user-avatar" id="userAvatar">L</span>
-          <span id="userNameLabel">Đang tải...</span>
+        <div class="user-menu-wrap" id="userMenuWrap">
+          <button type="button" class="user-pill" id="userPill" aria-expanded="false" aria-haspopup="true">
+            <span class="user-avatar" id="userAvatar">L</span>
+            <span id="userNameLabel">Đang tải...</span>
+            <span class="user-pill-caret hidden" id="userPillCaret">▾</span>
+          </button>
+          <div class="user-dropdown hidden" id="userDropdown" role="menu">
+            <div class="user-dropdown-head">
+              <strong id="userDropdownName">--</strong>
+              <div class="small-note muted" id="userDropdownEmail">--</div>
+              <span class="badge user-role-badge" id="userDropdownRole">--</span>
+            </div>
+            <div class="user-dropdown-divider"></div>
+            <button type="button" class="user-dropdown-item" data-user-view="rescuer" role="menuitem">🏠 Trang chủ (Khám phá)</button>
+            <button type="button" class="user-dropdown-item" data-user-view="store" role="menuitem">🏪 Cửa hàng (Provider)</button>
+            <button type="button" class="user-dropdown-item" data-user-view="admin" role="menuitem">🛡️ Quản trị viên</button>
+            <div class="user-dropdown-divider"></div>
+            <button type="button" class="user-dropdown-item" id="headerAccountBtn" role="menuitem">🔑 Chuyển tài khoản</button>
+            <button type="button" class="user-dropdown-item danger" id="headerLogoutBtn" role="menuitem">🚪 Đăng xuất</button>
+          </div>
         </div>
         <button class="btn btn-primary btn-sm" id="authModalBtn">Đăng nhập / Đăng ký</button>
       </div>
@@ -610,7 +628,7 @@
             <label for="loginEmail">Email</label>
             <div class="art-input-wrap">
               <span class="art-input-icon">✉️</span>
-              <input type="email" id="loginEmail" required value="rescuer@loop.dn" placeholder="name@example.com" />
+              <input type="email" id="loginEmail" required placeholder="name@example.com" autocomplete="email" />
             </div>
           </div>
 
@@ -618,7 +636,7 @@
             <label for="loginPassword">Mật khẩu</label>
             <div class="art-input-wrap">
               <span class="art-input-icon">🔒</span>
-              <input type="password" id="loginPassword" required value="loop2026" placeholder="Nhập mật khẩu..." />
+              <input type="password" id="loginPassword" required placeholder="Nhập mật khẩu..." autocomplete="current-password" />
               <button type="button" class="pw-toggle" data-toggle-pw="loginPassword" aria-label="Hiện/ẩn mật khẩu">👁</button>
             </div>
           </div>
@@ -668,15 +686,28 @@
               <label for="regName">Họ và tên</label>
               <div class="art-input-wrap">
                 <span class="art-input-icon">👤</span>
-                <input type="text" id="regName" required placeholder="Nguyễn Minh Anh" />
+                <input type="text" id="regName" required placeholder="Nguyễn Minh Anh" autocomplete="name" />
               </div>
             </div>
             <div class="art-field">
-              <label for="regPhone">Số điện thoại</label>
-              <div class="art-input-wrap">
-                <span class="art-input-icon">📱</span>
-                <input type="tel" id="regPhone" placeholder="0905 xxx xxx" />
+              <label for="regPhone">Số điện thoại <span class="muted">(tuỳ chọn)</span></label>
+              <div class="phone-input-group">
+                <div class="phone-country-wrap" id="phoneCountryWrap">
+                  <button type="button" class="phone-country-btn" id="phoneCountryBtn" aria-expanded="false" aria-haspopup="listbox">
+                    <span class="fi fi-vn" id="phoneCountryFlag"></span>
+                    <span id="phoneCountryCode">+84</span>
+                    <span class="caret">▾</span>
+                  </button>
+                  <div class="phone-country-menu hidden" id="phoneCountryMenu" role="listbox">
+                    <input type="text" class="phone-country-search" id="phoneCountrySearch" placeholder="Tìm quốc gia hoặc mã vùng..." />
+                    <div class="phone-country-list" id="phoneCountryList"></div>
+                  </div>
+                </div>
+                <div class="art-input-wrap phone-number-wrap">
+                  <input type="tel" id="regPhone" placeholder="905 123 456" autocomplete="tel" />
+                </div>
               </div>
+              <div class="small-note muted" id="regPhoneHint">Chuẩn quốc tế E.164 (mặc định Việt Nam +84)</div>
             </div>
           </div>
 
@@ -709,7 +740,7 @@
               <label for="regPassword">Mật khẩu</label>
               <div class="art-input-wrap">
                 <span class="art-input-icon">🔒</span>
-                <input type="password" id="regPassword" required minlength="4" placeholder="Ít nhất 6 ký tự" />
+                <input type="password" id="regPassword" required minlength="6" placeholder="Ít nhất 6 ký tự" autocomplete="new-password" />
                 <button type="button" class="pw-toggle" data-toggle-pw="regPassword" aria-label="Hiện/ẩn mật khẩu">👁</button>
               </div>
             </div>
@@ -717,7 +748,8 @@
               <label for="regPasswordConfirm">Xác nhận mật khẩu</label>
               <div class="art-input-wrap">
                 <span class="art-input-icon">🛡️</span>
-                <input type="password" id="regPasswordConfirm" required minlength="4" placeholder="Nhập lại mật khẩu" />
+                <input type="password" id="regPasswordConfirm" required minlength="6" placeholder="Nhập lại mật khẩu" autocomplete="new-password" />
+                <button type="button" class="pw-toggle" data-toggle-pw="regPasswordConfirm" aria-label="Hiện/ẩn mật khẩu">👁</button>
               </div>
             </div>
           </div>
@@ -745,6 +777,7 @@
   <div id="toastContainer" class="toast-container"></div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="/vendor/libphonenumber-js.min.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

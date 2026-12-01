@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
+import { config } from '../config.js';
 import { db } from '../db.js';
 import { requireAuth, sanitizeUser, signToken } from '../middleware/auth.js';
 
@@ -15,32 +17,69 @@ const DANANG_AREAS = {
 };
 
 authRouter.post('/register', (req, res) => {
-  const { email, password, name, role = 'rescuer', district = 'Hải Châu', phone = '' } = req.body || {};
+  const {
+    email,
+    password,
+    name,
+    role = 'rescuer',
+    district = 'Hải Châu',
+    phone = '',
+    phoneCountry = 'VN'
+  } = req.body || {};
   if (!email || !password || !name) {
     return res.status(400).json({ error: 'Vui lòng nhập đầy đủ họ tên, email và mật khẩu.' });
+  }
+  if (String(password).length < 6) {
+    return res.status(400).json({ error: 'Mật khẩu phải có ít nhất 6 ký tự.' });
   }
   if (!['rescuer', 'store'].includes(role)) {
     return res.status(400).json({ error: 'Vai trò đăng ký chỉ hỗ trợ Người mua (rescuer) hoặc Cửa hàng (store).' });
   }
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(String(email).trim().toLowerCase());
+
+  const normalizedEmail = String(email).trim().toLowerCase();
+  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(normalizedEmail);
   if (existing) {
     return res.status(409).json({ error: 'Email này đã được đăng ký.' });
   }
+
+  let normalizedPhone = null;
+  const rawPhone = phone === null || phone === undefined ? '' : String(phone).trim();
+  if (rawPhone) {
+    const country = String(phoneCountry || 'VN').trim().toUpperCase();
+    const parsed = parsePhoneNumberFromString(rawPhone, country);
+    if (!parsed || !parsed.isValid()) {
+      return res.status(400).json({ error: 'Số điện thoại không hợp lệ theo quốc gia đã chọn.' });
+    }
+    normalizedPhone = parsed.number;
+    const dupPhone = db.prepare('SELECT id FROM users WHERE phone = ?').get(normalizedPhone);
+    if (dupPhone) {
+      return res.status(409).json({ error: 'Số điện thoại này đã được sử dụng.' });
+    }
+  }
+
   const area = DANANG_AREAS[district] || DANANG_AREAS['Hải Châu'];
   const passwordHash = bcrypt.hashSync(String(password), 8);
-  const result = db.prepare(`
-    INSERT INTO users (email, passwordHash, name, role, district, lat, lng, phone)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    String(email).trim().toLowerCase(),
-    passwordHash,
-    String(name).trim(),
-    role,
-    district,
-    area.lat,
-    area.lng,
-    String(phone || '')
-  );
+  let result;
+  try {
+    result = db.prepare(`
+      INSERT INTO users (email, passwordHash, name, role, district, lat, lng, phone)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      normalizedEmail,
+      passwordHash,
+      String(name).trim(),
+      role,
+      district,
+      area.lat,
+      area.lng,
+      normalizedPhone
+    );
+  } catch (err) {
+    if (String(err.message || '').includes('UNIQUE')) {
+      return res.status(409).json({ error: 'Email hoặc số điện thoại này đã tồn tại.' });
+    }
+    throw err;
+  }
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid);
   if (role === 'rescuer') {
@@ -73,6 +112,9 @@ authRouter.post('/login', (req, res) => {
 
 // Quick demo-account switcher for pitching / testing 3 roles
 authRouter.post('/demo-login', (req, res) => {
+  if (!config.demoAuthEnabled) {
+    return res.status(403).json({ error: 'Chức năng đăng nhập demo đã tắt ở môi trường này.' });
+  }
   const { role = 'rescuer' } = req.body || {};
   const emailByRole = {
     rescuer: 'rescuer@loop.dn',
