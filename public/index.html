@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/vendor/flag-icons/css/flag-icons.min.css" />
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/cart.css" />
+  <link rel="stylesheet" href="/category-panel.css" />
 </head>
 <body>
   <header class="topbar">
@@ -216,11 +217,12 @@
           <div class="full-span">
             <span class="field-lbl">Loại gói ưu tiên</span>
             <div class="checkbox-row" id="smCategoriesGroup">
-              <label class="chk"><input type="checkbox" value="Bakery Box" checked /> Bakery Box</label>
-              <label class="chk"><input type="checkbox" value="Lunch Box" checked /> Lunch Box</label>
+              <label class="chk"><input type="checkbox" value="Bakery Box" checked /> Bánh ngọt</label>
+              <label class="chk"><input type="checkbox" value="Lunch Box" checked /> Cơm</label>
+              <label class="chk"><input type="checkbox" value="Noodle Box" /> Mỳ</label>
+              <label class="chk"><input type="checkbox" value="Cafe Box" /> Nước uống</label>
               <label class="chk"><input type="checkbox" value="Healthy Box" /> Healthy Box</label>
-              <label class="chk"><input type="checkbox" value="Mixed Box" checked /> Mixed Box</label>
-              <label class="chk"><input type="checkbox" value="Cafe Box" /> Cafe Box</label>
+              <label class="chk"><input type="checkbox" value="Mixed Box" checked /> Box Tổng hợp</label>
             </div>
           </div>
           <label>
@@ -252,13 +254,20 @@
       <div id="rescuer-tab-explore">
         <div class="filters-bar card">
           <input type="text" id="filterSearch" placeholder="Tìm bánh, cơm trưa, salad, tên quán..." />
-          <select id="filterCategory">
-            <option value="all">Tất cả loại Box</option>
-            <option value="Bakery Box">Bakery Box</option>
-            <option value="Lunch Box">Lunch Box</option>
-            <option value="Healthy Box">Healthy Box</option>
-            <option value="Mixed Box">Mixed Box</option>
-            <option value="Cafe Box">Cafe Box</option>
+          <button type="button" class="cat-trigger" id="catTrigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="catPanel">
+            <img class="cat-trigger-icon" id="catTriggerIcon" src="/assets/box-cat-all.svg" alt="" />
+            <span class="cat-trigger-label" id="catTriggerLabel">Tất cả Box</span>
+            <span class="cat-trigger-count" id="catTriggerCount">0</span>
+            <svg class="cat-trigger-arrow" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 8l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <select id="filterCategory" class="hidden" aria-hidden="true" tabindex="-1">
+            <option value="all">Tất cả Box</option>
+            <option value="Noodle Box">Mỳ</option>
+            <option value="Lunch Box">Cơm</option>
+            <option value="Cafe Box">Nước uống</option>
+            <option value="Bakery Box">Bánh ngọt</option>
+            <option value="Mixed Box">Box Tổng hợp</option>
+            <option value="Healthy Box">Healthy</option>
           </select>
           <select id="filterDistrict">
             <option value="all">Tất cả quận Đà Nẵng</option>
@@ -283,9 +292,16 @@
         </div>
 
         <div class="explore-layout">
-          <div>
+          <section class="listing-section" aria-labelledby="listingTitle">
+            <header class="listing-head">
+              <div class="listing-head-main">
+                <span class="listing-eyebrow">Surprise Box cuối ngày</span>
+                <h3 id="listingTitle">Gói đang mở bán quanh bạn <span class="listing-count" id="listingCount">0</span></h3>
+              </div>
+              <div class="listing-filters" id="listingFilters" aria-label="Bộ lọc đang áp dụng"></div>
+            </header>
             <div id="boxesGrid" class="boxes-grid"></div>
-          </div>
+          </section>
           <div class="map-column">
             <div class="card map-card">
               <div class="card-head compact">
@@ -412,11 +428,12 @@
               <label class="full-span">Tên Surprise Box <input type="text" id="pubTitle" required placeholder="Bakery Surprise Box — Bánh Tươi Cuối Ngày" /></label>
               <label>Danh mục
                 <select id="pubCategory">
-                  <option value="Bakery Box">Bakery Box</option>
-                  <option value="Lunch Box">Lunch Box</option>
+                  <option value="Bakery Box">Bánh ngọt (Bakery Box)</option>
+                  <option value="Lunch Box">Cơm (Lunch Box)</option>
+                  <option value="Noodle Box">Mỳ (Noodle Box)</option>
+                  <option value="Cafe Box">Nước uống (Cafe Box)</option>
                   <option value="Healthy Box">Healthy Box</option>
-                  <option value="Mixed Box">Mixed Box</option>
-                  <option value="Cafe Box">Cafe Box</option>
+                  <option value="Mixed Box">Box Tổng hợp (Mixed Box)</option>
                 </select>
               </label>
               <label>Khối lượng ước tính (kg/gói) <input type="number" id="pubWeightKg" step="0.05" value="0.6" required /></label>
@@ -864,6 +881,24 @@
   </div>
 
   <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Wide Category Showcase Panel (nội dung do app.js dựng từ BOX_CATEGORIES) -->
+  <div id="catPanel" class="cat-overlay hidden" aria-hidden="true">
+    <div class="cat-panel" role="dialog" aria-modal="true" aria-labelledby="catPanelTitle">
+      <header class="cat-panel-head">
+        <svg class="cat-wave" viewBox="0 0 880 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 62c60-26 120 26 180 0s120-26 180 0 120 26 180 0 120-26 180 0 120 26 160 0v28H0z" fill="#fff" opacity=".35"/><path d="M0 74c77-20 143 20 220 0s143-20 220 0 143 20 220 0 143-20 220 0v16H0z" fill="#FFFDF8" opacity=".7"/></svg>
+        <div class="cat-panel-title">
+          <h2 id="catPanelTitle">Hôm nay bạn muốn giải cứu món gì?</h2>
+          <div class="cat-stickers">
+            <span class="cat-sticker s1">🌿 Tươi ngon trong ngày</span>
+            <span class="cat-sticker s2">🏷️ Giảm tới 60%</span>
+          </div>
+        </div>
+        <button type="button" class="cat-close" id="catPanelClose" aria-label="Đóng">×</button>
+      </header>
+      <div class="cat-grid" id="catGrid" role="listbox" aria-label="Loại Box"></div>
+    </div>
+  </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="/vendor/libphonenumber-js.min.js"></script>

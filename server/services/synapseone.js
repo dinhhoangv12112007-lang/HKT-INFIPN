@@ -135,6 +135,12 @@ function buildLocalAiFallback({ imageFilename, hintText, originalPrice, quantity
     description =
       'Gồm 3–4 loại bánh nướng trong ngày (bánh mì, bánh ngọt, pastry tùy mẻ cuối ngày) còn thơm ngon, thích hợp ăn tối hoặc bữa sáng hôm sau.';
     suggestedAllergens = ['Bột mì (Gluten)', 'Trứng', 'Sữa/Bơ'];
+  } else if (/noodle|ramen|udon|hu tieu|hủ tiếu|\bbun\b|\bpho\b|\bmi\b|mì|bún|phở|mỳ|\bmy\b/.test(text)) {
+    category = 'Noodle Box';
+    title = 'Noodle Rescue Box — Mỳ, Bún, Phở Cuối Ca';
+    description =
+      'Các phần mỳ, bún, phở hoặc hủ tiếu nấu trong ngày còn dư cuối ca, đóng gói gọn gàng, ăn ngon nhất khi dùng sớm trong buổi tối.';
+    suggestedAllergens = ['Bột mì (Gluten)', 'Đậu nành / nước dùng (cần xác nhận)'];
   } else if (/com|bun|mi|lunch|trua|suat|ga|thit|pho|rice|meal/.test(text)) {
     category = 'Lunch Box';
     title = 'Lunch Rescue Box — Suất Ăn Chế Biến Trong Ngày';
@@ -200,7 +206,7 @@ export async function generateBoxWithAI(input) {
   const orig = Number(originalPrice) > 0 ? Number(originalPrice) : 100000;
   const prompt = [
     'Tạo 1 JSON gói thực phẩm dư thừa tại Đà Nẵng (không markdown, không suy đoán hạn dùng/an toàn).',
-    'category chỉ chọn: "Bakery Box" | "Lunch Box" | "Healthy Box" | "Mixed Box" | "Cafe Box".',
+    'category chỉ chọn: "Bakery Box" | "Lunch Box" | "Healthy Box" | "Mixed Box" | "Cafe Box" | "Noodle Box" (Noodle Box = mỳ/bún/phở/hủ tiếu; Lunch Box = cơm; Cafe Box = nước uống).',
     `Input: store="${storeName}", hint="${hintText}", originalPrice=${orig}, qty=${quantity}, pickupEnd="${pickupEnd}", storage="${storageNote}", allergens="${allergens}".`,
     'Schema: {"title":"...","category":"Bakery Box","description":"Mô tả ngắn 1-2 câu","suggestedPrice":40000,"suggestedAllergens":["..."],"missingFields":["..."]}'
   ].join('\n');
@@ -229,7 +235,7 @@ export async function generateBoxWithAI(input) {
     };
   }
 
-  const allowedCategories = ['Bakery Box', 'Lunch Box', 'Healthy Box', 'Mixed Box', 'Cafe Box'];
+  const allowedCategories = ['Bakery Box', 'Lunch Box', 'Healthy Box', 'Mixed Box', 'Cafe Box', 'Noodle Box'];
   const safeCategory = allowedCategories.includes(parsed.category) ? parsed.category : fallback.category;
   const parsedPrice = Number(parsed.suggestedPrice);
   const safePrice =

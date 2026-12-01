@@ -320,7 +320,7 @@ rescuerRouter.post('/orders', requireAuth, async (req, res) => {
         );
 
         resultOrder = db.prepare(`
-          SELECT o.*, fb.title AS boxTitle, fb.category AS boxCategory, s.name AS storeName, s.address AS storeAddress, s.district AS storeDistrict
+          SELECT o.*, fb.title AS boxTitle, fb.imageUrl AS boxImageUrl, fb.category AS boxCategory, s.name AS storeName, s.address AS storeAddress, s.district AS storeDistrict
           FROM orders o
           JOIN food_boxes fb ON fb.id = o.boxId
           JOIN stores s ON s.id = o.storeId
@@ -400,7 +400,7 @@ rescuerRouter.post('/orders/:id/cancel', requireAuth, (req, res) => {
 
 rescuerRouter.get('/orders/mine', requireAuth, async (req, res) => {
   const rows = db.prepare(`
-    SELECT o.*, fb.title AS boxTitle, fb.category AS boxCategory, fb.allergens, fb.storageCondition,
+    SELECT o.*, fb.title AS boxTitle, fb.imageUrl AS boxImageUrl, fb.category AS boxCategory, fb.allergens, fb.storageCondition,
       s.name AS storeName, s.address AS storeAddress, s.district AS storeDistrict
     FROM orders o
     JOIN food_boxes fb ON fb.id = o.boxId

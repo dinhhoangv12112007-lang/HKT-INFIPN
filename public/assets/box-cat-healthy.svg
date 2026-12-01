@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Healthy">
+  <path d="M22 50c-8-13-2-27 11-31-1 11 1 22-5 31z" fill="#35B58A"/>
+  <path d="M38 47c-2-17 8-27 21-28-4 11-5 21-13 28z" fill="#3FA97F"/>
+  <path d="M58 49c3-13 13-21 25-20-4 9-8 16-17 21z" fill="#7CCB5B"/>
+  <path d="M30 22c3 8 3 17-2 27" stroke="#2F8F6B" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".7"/>
+  <path d="M54 22c-4 8-7 16-10 25" stroke="#2F8F6B" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".7"/>
+  <circle cx="33" cy="46" r="8" fill="#E8553D"/>
+  <circle cx="30" cy="43" r="2.2" fill="#fff" opacity=".6"/>
+  <ellipse cx="53" cy="46" rx="9" ry="6.200" fill="#FFF8E8" stroke="#F1E3C2" stroke-width="1"/>
+  <circle cx="53" cy="46" r="3.400" fill="#F4A21F"/>
+  <path d="M64 42c6-3 13 1 12 7H63c-1-3 0-6 1-7z" fill="#9BD46A"/>
+  <circle cx="69" cy="46" r="2.400" fill="#8B5A2B"/>
+  <path d="M12 50h72c0 20-16 34-36 34S12 70 12 50z" fill="#FFFFFF" stroke="#2F8F6B" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M10 50h76" stroke="#2F8F6B" stroke-width="4" stroke-linecap="round"/>
+  <path d="M24 63c8 5 40 5 48 0" stroke="#9DE8C9" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <circle cx="36" cy="72" r="2.200" fill="#9DE8C9"/><circle cx="48" cy="75" r="2.200" fill="#9DE8C9"/><circle cx="60" cy="72" r="2.200" fill="#9DE8C9"/>
+  <rect x="34" y="83" width="28" height="6" rx="3" fill="#2F8F6B"/>
+  <path d="M82 12l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#2F62F0"/>
+  <circle cx="13" cy="30" r="3" fill="#F4B860"/>
+</svg>

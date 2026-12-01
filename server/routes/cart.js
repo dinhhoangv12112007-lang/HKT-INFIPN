@@ -261,7 +261,7 @@ cartRouter.post('/checkout', requireAuth, (req, res) => {
       db.prepare('DELETE FROM cart_items WHERE id = ? AND userId = ?').run(item.id, req.user.id);
 
       const order = db.prepare(`
-        SELECT o.*, fb.title AS boxTitle, s.name AS storeName, s.district AS storeDistrict
+        SELECT o.*, fb.title AS boxTitle, fb.imageUrl AS boxImageUrl, s.name AS storeName, s.district AS storeDistrict
         FROM orders o
         JOIN food_boxes fb ON fb.id = o.boxId
         JOIN stores     s  ON s.id  = o.storeId

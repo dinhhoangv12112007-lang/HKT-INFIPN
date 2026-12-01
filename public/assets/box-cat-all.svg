@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Tất cả Box">
+  <path d="M14 38l34-14 34 14v34L48 86 14 72z" fill="#F4B860"/>
+  <path d="M14 38l34 14v34L14 72z" fill="#E59B3A"/>
+  <path d="M82 38L48 52v34l34-14z" fill="#F7CD86"/>
+  <path d="M14 38l34-14 34 14-34 14z" fill="#FFE2A8"/>
+  <path d="M41 29.500l34 14v10l-34-14z" fill="#E8553D"/>
+  <path d="M48 52v34" stroke="#E8553D" stroke-width="9"/>
+  <path d="M48 52L14 38" stroke="#E8553D" stroke-width="0"/>
+  <path d="M48 24c-9-14-24-8-16 0 5 5 16 0 16 0zM48 24c9-14 24-8 16 0-5 5-16 0-16 0z" fill="#E8553D" stroke="#C93E29" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="48" cy="24" r="4" fill="#C93E29"/>
+  <path d="M80 12l2.500 6 6 2.500-6 2.500L80 29l-2.500-6-6-2.500 6-2.500z" fill="#2F62F0"/>
+  <path d="M16 14l1.600 4 4 1.600-4 1.600L16 25l-1.600-3.800-4-1.600 4-1.600z" fill="#35B58A"/>
+  <circle cx="86" cy="52" r="2.500" fill="#E8553D"/>
+</svg>
