@@ -815,10 +815,27 @@ async function loadMyOrders() {
             <div class="small-note"><strong>Mã đơn:</strong> <code>${esc(o.orderCode)}</code> · <strong>QR:</strong> <code>${esc(o.qrToken)}</code></div>
             <div class="small-note muted">🏪 ${esc(o.storeName)} (${esc(o.storeDistrict)})</div>
             <div class="small-note muted">🕒 Nhận: ${esc(o.pickupWindow)} · SL: ${o.quantity} · Tổng: <b>${fmtVnd(o.totalVnd)}</b> (Tiết kiệm ${fmtVnd(o.savedVnd)})</div>
+            ${o.cancelMinutesLeft > 0 ? `<div class="small-note muted" style="margin-top:6px">Còn ${o.cancelMinutesLeft} phút để hủy</div>
+            <button class="btn btn-ghost" type="button" data-cancel-order="${o.id}">Hủy đơn hàng</button>` : ''}
           </div>
         </div>`;
       })
       .join('');
+    list.querySelectorAll('[data-cancel-order]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Bạn chắc chắn muốn hủy đơn hàng này?')) return;
+        btn.disabled = true;
+        try {
+          await api(`/api/orders/${btn.dataset.cancelOrder}/cancel`, { method: 'POST' });
+          toast('Đã hủy đơn hàng.');
+          await loadMyOrders();
+          loadStoresAndBoxes();
+        } catch (err) {
+          toast(err.message, true);
+          btn.disabled = false;
+        }
+      });
+    });
   } catch {}
 }
 
