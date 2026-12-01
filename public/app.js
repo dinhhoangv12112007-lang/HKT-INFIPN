@@ -778,9 +778,8 @@ async function openBoxModal(boxId, opts = {}) {
         });
         buyNowIdemKey = null;
         $('#boxModal').classList.add('hidden');
-        toast(`✅ Đặt thành công ${order.orderCode}! Mã QR đã sẵn sàng.`);
         await loadRescuerWorkspace();
-        switchRescuerTab('orders');
+        await showOrderSuccessModal([order]);
       } catch (err) {
         toast(err.message, true);
       }
@@ -790,6 +789,42 @@ async function openBoxModal(boxId, opts = {}) {
   } catch (err) {
     toast(err.message, true);
   }
+}
+
+/* ==================== ORDER SUCCESS MODAL ==================== */
+async function showOrderSuccessModal(placedOrders) {
+  // Lấy QR từ /api/orders/mine (cùng cách tạo QR phía server cho mọi đơn)
+  const { orders: mine = [] } = await api('/api/orders/mine');
+  const list = placedOrders.map((p) => mine.find((m) => m.orderCode === p.orderCode) || p);
+  const cashNote = list.some((o) => o.paymentMethod === 'cash')
+    ? '<div class="safety-banner"><strong>⏱️ Quý khách có thể hủy đơn trong vòng 1 giờ sau khi đặt.</strong></div>'
+    : '';
+  const blocks = list.map((o) => `
+    <div class="order-card">
+      <img class="order-qr" src="${o.qrDataUrl || ''}" alt="QR ${esc(o.orderCode)}" />
+      <div style="flex:1">
+        <h4 style="margin:6px 0 4px">${esc(o.boxTitle)}</h4>
+        <div class="small-note"><strong>Mã đơn:</strong> <code>${esc(o.orderCode)}</code></div>
+        <div class="small-note muted">📍 ${esc(o.storeAddress || '')}</div>
+        <div class="small-note muted">🕒 Khung giờ nhận: ${esc(o.pickupWindow)}</div>
+        <div class="small-note muted">SL: ${o.quantity} · Tổng: <b>${fmtVnd(o.totalVnd)}</b></div>
+      </div>
+    </div>`).join('');
+
+  $('#orderSuccessBody').innerHTML = `
+    <h2 style="margin:0 0 12px">Đặt hàng thành công</h2>
+    ${blocks}
+    ${cashNote}
+    <div class="modal-action-btns">
+      <button class="btn btn-secondary btn-action" id="orderSuccessCloseBtn">Đóng</button>
+      <button class="btn btn-primary btn-action" id="orderSuccessViewBtn">Xem đơn hàng</button>
+    </div>`;
+  $('#orderSuccessCloseBtn').addEventListener('click', () => $('#orderSuccessModal').classList.add('hidden'));
+  $('#orderSuccessViewBtn').addEventListener('click', () => {
+    $('#orderSuccessModal').classList.add('hidden');
+    switchRescuerTab('orders');
+  });
+  $('#orderSuccessModal').classList.remove('hidden');
 }
 
 async function loadMyOrders() {
@@ -814,6 +849,7 @@ async function loadMyOrders() {
             <h4 style="margin:6px 0 4px">${esc(o.boxTitle)}</h4>
             <div class="small-note"><strong>Mã đơn:</strong> <code>${esc(o.orderCode)}</code> · <strong>QR:</strong> <code>${esc(o.qrToken)}</code></div>
             <div class="small-note muted">🏪 ${esc(o.storeName)} (${esc(o.storeDistrict)})</div>
+            <div class="small-note muted">💳 Thanh toán: ${({ momo: '💜 Ví MoMo (Mô phỏng)', vnpay: '🔵 VNPay QR (Mô phỏng)', cash: '💵 Tiền mặt tại quầy' }[o.paymentMethod] || esc(o.paymentMethod))}</div>
             <div class="small-note muted">🕒 Nhận: ${esc(o.pickupWindow)} · SL: ${o.quantity} · Tổng: <b>${fmtVnd(o.totalVnd)}</b> (Tiết kiệm ${fmtVnd(o.savedVnd)})</div>
             ${o.cancelMinutesLeft > 0 ? `<div class="small-note muted" style="margin-top:6px">Còn ${o.cancelMinutesLeft} phút để hủy</div>
             <button class="btn btn-ghost" type="button" data-cancel-order="${o.id}">Hủy đơn hàng</button>` : ''}
@@ -1875,17 +1911,16 @@ function bindCartEvents() {
       cartCheckoutSig = sig;
     }
     try {
-      const { orders, message } = await api('/api/cart/checkout', {
+      const { orders } = await api('/api/cart/checkout', {
         method: 'POST',
         headers: { 'Idempotency-Key': cartCheckoutIdemKey },
         body: { paymentMethod }
       });
       cartCheckoutIdemKey = null;
       $('#cartDrawer').classList.add('hidden');
-      toast(`🎉 ${message}`);
       await loadCart();
       await loadRescuerWorkspace();
-      switchRescuerTab('orders');
+      await showOrderSuccessModal(orders);
     } catch (err) {
       toast(err.message, true);
     }
