@@ -347,6 +347,57 @@ rescuerRouter.post('/orders', requireAuth, async (req, res) => {
   }
 });
 
+const CANCEL_WINDOW_MIN = 60;
+
+// Số phút còn lại để hủy; 0 nếu đơn không đủ điều kiện (reserved + cash + <= 60 phút).
+function cancelMinutesLeft(order) {
+  if (order.status !== 'reserved' || order.paymentMethod !== 'cash') return 0;
+  const createdMs = Date.parse(`${String(order.createdAt).replace(' ', 'T')}Z`);
+  if (Number.isNaN(createdMs)) return 0;
+  const leftMs = CANCEL_WINDOW_MIN * 60000 - (Date.now() - createdMs);
+  return leftMs > 0 ? Math.ceil(leftMs / 60000) : 0;
+}
+
+rescuerRouter.post('/orders/:id/cancel', requireAuth, (req, res) => {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const order = db.prepare('SELECT * FROM orders WHERE id = ? AND userId = ?').get(req.params.id, req.user.id);
+    if (!order) {
+      db.exec('ROLLBACK');
+      return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+    }
+    if (order.status !== 'reserved') {
+      db.exec('ROLLBACK');
+      return res.status(409).json({ error: 'Chỉ hủy được đơn đang chờ nhận.' });
+    }
+    if (order.paymentMethod !== 'cash') {
+      db.exec('ROLLBACK');
+      return res.status(400).json({ error: 'Chỉ hủy được đơn thanh toán tại quầy.' });
+    }
+    if (cancelMinutesLeft(order) <= 0) {
+      db.exec('ROLLBACK');
+      return res.status(400).json({ error: 'Đã quá 60 phút, không thể hủy đơn.' });
+    }
+    // Điều kiện status='reserved' chặn hủy hai lần.
+    const upd = db.prepare("UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'reserved'").run(order.id);
+    if (upd.changes === 0) {
+      db.exec('ROLLBACK');
+      return res.status(409).json({ error: 'Đơn đã được xử lý.' });
+    }
+    db.prepare(`
+      UPDATE food_boxes
+      SET quantityLeft = quantityLeft + ?,
+          status = CASE WHEN status = 'sold_out' THEN 'active' ELSE status END
+      WHERE id = ?
+    `).run(order.quantity, order.boxId);
+    db.exec('COMMIT');
+    return res.json({ ok: true, message: 'Đã hủy đơn hàng.' });
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch {}
+    throw err;
+  }
+});
+
 rescuerRouter.get('/orders/mine', requireAuth, async (req, res) => {
   const rows = db.prepare(`
     SELECT o.*, fb.title AS boxTitle, fb.category AS boxCategory, fb.allergens, fb.storageCondition,
@@ -361,6 +412,7 @@ rescuerRouter.get('/orders/mine', requireAuth, async (req, res) => {
   const orders = await Promise.all(
     rows.map(async (o) => ({
       ...o,
+      cancelMinutesLeft: cancelMinutesLeft(o),
       qrDataUrl: await QRCode.toDataURL(
         JSON.stringify({ orderCode: o.orderCode, qrToken: o.qrToken }),
         { width: 180, margin: 1 }
