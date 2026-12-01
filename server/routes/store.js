@@ -55,7 +55,7 @@ storeRouter.get('/dashboard', requireRole('store', 'admin'), (req, res) => {
   `).all(activeStore.id);
 
   const orders = db.prepare(`
-    SELECT o.*, fb.title AS boxTitle, u.name AS customerName, u.phone AS customerPhone
+    SELECT o.*, fb.title AS boxTitle, fb.imageUrl AS boxImageUrl, u.name AS customerName, u.phone AS customerPhone
     FROM orders o
     JOIN food_boxes fb ON fb.id = o.boxId
     JOIN users u ON u.id = o.userId

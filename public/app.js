@@ -532,6 +532,142 @@ async function loadSmartMatchProfile() {
   } catch {}
 }
 
+/* ---- Wide Category Showcase Panel ---- */
+// value = mã danh mục lưu trong DB / server; label = nhãn hiển thị cho người dùng.
+const BOX_CATEGORIES = [
+  { value: 'all', label: 'Tất cả Box', desc: 'Mọi gói đang mở bán gần bạn', img: 'box-cat-all.svg', tone: 'all' },
+  { value: 'Noodle Box', label: 'Mỳ', desc: 'Mỳ trộn, bún, phở, hủ tiếu', img: 'box-cat-noodle.svg', tone: 'noodle' },
+  { value: 'Lunch Box', label: 'Cơm', desc: 'Cơm văn phòng, bento, kimbap', img: 'box-cat-rice.svg', tone: 'rice' },
+  { value: 'Cafe Box', label: 'Nước uống', desc: 'Trà sữa, cà phê, nước ép', img: 'box-cat-drink.svg', tone: 'drink' },
+  { value: 'Bakery Box', label: 'Bánh ngọt', desc: 'Croissant, bánh mì, bánh kem', img: 'box-cat-bakery.svg', tone: 'bakery' },
+  { value: 'Mixed Box', label: 'Box Tổng hợp', desc: 'Combo nhiều món bất ngờ', img: 'box-cat-mixed.svg', tone: 'mixed' },
+  { value: 'Healthy Box', label: 'Healthy', desc: 'Salad, trái cây, món thanh đạm', img: 'box-cat-healthy.svg', tone: 'healthy' }
+];
+const CAT_FALLBACK_IMG = {
+  'Noodle Box': '/assets/box-cat-noodle.svg',
+  'Lunch Box': '/assets/lunch-box.svg',
+  'Cafe Box': '/assets/cafe-box.svg',
+  'Bakery Box': '/assets/bakery-box.svg',
+  'Mixed Box': '/assets/mixed-box.svg',
+  'Healthy Box': '/assets/healthy-box.svg'
+};
+// Thẻ <img> cho ảnh món ăn: lazy-load + fallback SVG theo loại nếu ảnh lỗi.
+function foodImg(src, category, alt, cls = '') {
+  const fb = CAT_FALLBACK_IMG[category] || '/assets/mixed-box.svg';
+  return `<img class="${cls}" src="${esc(src || fb)}" alt="${esc(alt || '')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${esc(fb)}'" />`;
+}
+const catInfo = (value) => BOX_CATEGORIES.find((c) => c.value === value);
+const catLabel = (value) => catInfo(value)?.label || value;
+const catImgSrc = (c) => `/assets/${c.img}`;
+let catPanelOpener = null;
+
+function categoryCount(value) {
+  const list = state.allBoxes || [];
+  return value === 'all' ? list.length : list.filter((b) => b.category === value).length;
+}
+
+function updateCategoryUI() {
+  const cur = catInfo($('#filterCategory').value) || BOX_CATEGORIES[0];
+  $('#catTriggerIcon').src = catImgSrc(cur);
+  $('#catTriggerLabel').textContent = cur.label;
+  $('#catTriggerCount').textContent = categoryCount(cur.value);
+  $$('#catGrid .cat-card').forEach((card) => {
+    card.querySelector('.cat-badge').textContent = `${categoryCount(card.dataset.cat)} gói`;
+  });
+}
+
+function renderCategoryGrid() {
+  const selected = $('#filterCategory').value;
+  $('#catGrid').innerHTML = BOX_CATEGORIES.map((c) => `
+    <button type="button" class="cat-card${c.value === 'all' ? ' cat-card--all' : ''}${c.value === selected ? ' is-selected' : ''}"
+      role="option" aria-selected="${c.value === selected}" data-cat="${esc(c.value)}" data-tone="${c.tone}">
+      <span class="cat-art"><img src="${catImgSrc(c)}" alt="" /></span>
+      <span class="cat-card-text">
+        <span class="cat-card-name">${esc(c.label)}</span>
+        <span class="cat-card-desc">${esc(c.desc)}</span>
+      </span>
+      <span class="cat-badge">${categoryCount(c.value)} gói</span>
+      <span class="cat-check" aria-hidden="true">✓</span>
+    </button>`).join('');
+}
+
+function openCategoryPanel() {
+  catPanelOpener = document.activeElement;
+  renderCategoryGrid();
+  const overlay = $('#catPanel');
+  overlay.classList.remove('hidden', 'is-closing');
+  overlay.setAttribute('aria-hidden', 'false');
+  $('#catTrigger').setAttribute('aria-expanded', 'true');
+  ($('#catGrid .is-selected') || $('#catGrid .cat-card')).focus();
+}
+
+function closeCategoryPanel() {
+  const overlay = $('#catPanel');
+  if (overlay.classList.contains('hidden')) return;
+  $('#catTrigger').setAttribute('aria-expanded', 'false');
+  overlay.setAttribute('aria-hidden', 'true');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const finish = () => {
+    overlay.classList.add('hidden');
+    overlay.classList.remove('is-closing');
+    if (catPanelOpener && document.contains(catPanelOpener)) catPanelOpener.focus();
+  };
+  if (reduce) return finish();
+  overlay.classList.add('is-closing');
+  setTimeout(finish, 200);
+}
+
+function selectCategory(card) {
+  if (card.dataset.picking) return;
+  card.dataset.picking = '1';
+  $$('#catGrid .cat-card').forEach((c) => {
+    c.classList.toggle('is-selected', c === card);
+    c.setAttribute('aria-selected', String(c === card));
+  });
+  // Giữ ~180ms cho người dùng thấy rõ thẻ vừa được chọn, rồi đóng và lọc.
+  setTimeout(() => {
+    delete card.dataset.picking;
+    const sel = $('#filterCategory');
+    sel.value = card.dataset.cat;
+    sel.dispatchEvent(new Event('change'));
+    closeCategoryPanel();
+  }, 180);
+}
+
+function bindCategoryPanel() {
+  $('#catTrigger').addEventListener('click', openCategoryPanel);
+  $('#catPanelClose').addEventListener('click', closeCategoryPanel);
+  $('#catPanel').addEventListener('click', (e) => {
+    if (e.target === $('#catPanel')) return closeCategoryPanel();
+    const card = e.target.closest('.cat-card');
+    if (card) selectCategory(card);
+  });
+  document.addEventListener('keydown', (e) => {
+    if ($('#catPanel').classList.contains('hidden')) return;
+    if (e.key === 'Escape') return closeCategoryPanel();
+    if (e.key === 'Tab') {
+      const items = $$('#catPanel button');
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    } else if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+      const cards = $$('#catGrid .cat-card');
+      const i = cards.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      // Thẻ 0 ("Tất cả Box") chiếm nguyên 1 hàng; các thẻ còn lại xếp theo số cột thực tế (3 cột laptop, 2 cột điện thoại).
+      const cols = getComputedStyle($('#catGrid')).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+      let next = i;
+      if (e.key === 'ArrowRight') next = i + 1;
+      else if (e.key === 'ArrowLeft') next = i - 1;
+      else if (e.key === 'ArrowDown') next = i === 0 ? 1 : i + cols;
+      else if (e.key === 'ArrowUp') next = i - cols < 1 ? 0 : i - cols;
+      cards[Math.min(cards.length - 1, Math.max(0, next))].focus();
+    }
+  });
+}
+
 async function loadStoresAndBoxes() {
   const params = new URLSearchParams();
   const q = $('#filterSearch').value.trim();
@@ -540,7 +676,7 @@ async function loadStoresAndBoxes() {
   const maxPrice = $('#filterMaxPrice').value;
   const sort = $('#filterSort').value;
   if (q) params.set('search', q);
-  if (cat !== 'all') params.set('category', cat);
+  // Không gửi category lên server: lấy đủ gói để đếm số lượng từng loại, rồi lọc phía client.
   if (dist !== 'all') params.set('district', dist);
   if (maxPrice) params.set('maxPrice', maxPrice);
   params.set('sort', sort);
@@ -549,44 +685,80 @@ async function loadStoresAndBoxes() {
     api(`/api/boxes?${params.toString()}`),
     api(`/api/stores?lat=${state.smartProfile?.lat || 16.0738}&lng=${state.smartProfile?.lng || 108.1499}`)
   ]);
-  state.boxes = boxesRes.boxes;
+  state.allBoxes = boxesRes.boxes;
+  state.boxes = cat === 'all' ? boxesRes.boxes : boxesRes.boxes.filter((b) => b.category === cat);
   state.stores = storesRes.stores;
+  updateCategoryUI();
   renderBoxes();
   renderDanangMap();
 }
 
+function renderListingHeader() {
+  const count = $('#listingCount');
+  if (!count) return;
+  count.textContent = state.boxes.length;
+  const chips = [];
+  const cat = $('#filterCategory').value;
+  const q = $('#filterSearch').value.trim();
+  const dist = $('#filterDistrict').value;
+  const maxPrice = $('#filterMaxPrice').value;
+  if (cat !== 'all') chips.push(catLabel(cat));
+  if (dist !== 'all') chips.push(`Q. ${dist}`);
+  if (maxPrice) chips.push(`≤ ${fmtVnd(Number(maxPrice))}`);
+  if (q) chips.push(`“${q}”`);
+  const sortSel = $('#filterSort');
+  chips.push(sortSel.options[sortSel.selectedIndex]?.text || '');
+  $('#listingFilters').innerHTML = chips.filter(Boolean).map((c) => `<span class="listing-chip">${esc(c)}</span>`).join('');
+}
+
 function renderBoxes() {
   const grid = $('#boxesGrid');
+  renderListingHeader();
   if (state.boxes.length === 0) {
-    grid.innerHTML = '<div class="card full-span"><p class="muted">Không có Surprise Box nào khớp bộ lọc hiện tại. Hãy thử mở rộng khoảng cách hoặc mức giá.</p></div>';
+    grid.innerHTML = '<div class="card full-span listing-empty"><p class="muted">Không có Surprise Box nào khớp bộ lọc hiện tại. Hãy thử mở rộng khoảng cách hoặc mức giá.</p></div>';
     return;
   }
   grid.innerHTML = state.boxes
     .map((b) => {
       const pct = Math.round((1 - b.rescuePrice / b.originalPrice) * 100);
+      const total = Math.max(b.quantityTotal || b.quantityLeft, b.quantityLeft, 1);
+      const stockPct = Math.round((b.quantityLeft / total) * 100);
+      const low = b.quantityLeft <= 2;
       return `
-      <article class="box-card">
+      <article class="box-card${low ? ' is-low' : ''}">
         <div class="box-img-wrap">
-          <img src="${esc(b.imageUrl || '/assets/bakery-box.svg')}" alt="${esc(b.title)}" />
-          <span class="badge-match">⚡ ${b.matchScore ?? 85}% Match</span>
-          <span class="badge-cat">${esc(b.category)}</span>
-          <span class="badge-stock">Còn ${b.quantityLeft} gói</span>
+          ${foodImg(b.imageUrl, b.category, b.title)}
+          <div class="box-badges">
+            <span class="badge-cat">${esc(catLabel(b.category))}</span>
+            <span class="badge-match">⚡ ${b.matchScore ?? 85}% Match</span>
+          </div>
+          <span class="discount-tag">-${pct}%</span>
         </div>
         <div class="box-body">
-          <div class="box-store">🏪 ${esc(b.storeName)} · ${esc(b.storeDistrict)}</div>
+          <div class="box-store">
+            <span class="box-store-name">🏪 ${esc(b.storeName)}</span>
+            <span class="box-store-dist">📍 ${b.distanceKm ?? '--'} km · ${esc(b.storeDistrict)}</span>
+          </div>
           <h4 class="box-title">${esc(b.title)}</h4>
           <div class="box-meta-row">
-            <span>📍 ${b.distanceKm ?? '--'} km</span>
-            <span>🕒 ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</span>
+            <span class="box-pickup">🕒 Nhận ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</span>
           </div>
-          <div class="small-note muted">Dị ứng: ${esc(b.allergens || 'Xem tại quầy')}</div>
+          <div class="small-note muted box-allergen">Dị ứng: ${esc(b.allergens || 'Xem tại quầy')}</div>
+          <div class="stock-meter" aria-label="Còn ${b.quantityLeft} trên ${total} gói">
+            <div class="stock-head">
+              <span>Còn <b>${b.quantityLeft}</b>/${total} gói</span>
+              ${low ? '<span class="stock-warn">🔥 Sắp hết</span>' : ''}
+            </div>
+            <div class="stock-track"><div class="stock-fill" style="width:${stockPct}%"></div></div>
+          </div>
+        </div>
+        <footer class="box-foot">
           <div class="price-row">
             <span class="price-now">${fmtVnd(b.rescuePrice)}</span>
             <span class="price-orig">${fmtVnd(b.originalPrice)}</span>
-            <span class="discount-tag">-${pct}%</span>
           </div>
-          <button class="btn btn-primary btn-sm" data-open-box="${b.id}">Xem &amp; Đặt giữ gói</button>
-        </div>
+          <button class="btn btn-primary btn-sm btn-pill" data-open-box="${b.id}">Xem &amp; Đặt giữ</button>
+        </footer>
       </article>`;
     })
     .join('');
@@ -652,12 +824,20 @@ async function openBoxModal(boxId, opts = {}) {
     const breakdown = box.matchBreakdown || {};
     const body = $('#boxModalBody');
     body.innerHTML = `
-      <img src="${esc(box.imageUrl || '/assets/bakery-box.svg')}" alt="${esc(box.title)}" style="width:100%;height:190px;object-fit:cover;border-radius:12px" />
+      <div class="modal-hero-img">
+        ${foodImg(box.imageUrl, box.category, box.title)}
+        <span class="discount-tag">-${Math.round((1 - box.rescuePrice / box.originalPrice) * 100)}%</span>
+      </div>
       <div style="margin-top:12px">
-        <span class="pill-green">${esc(box.category)} · ${box.matchScore ?? 85}% Smart Match</span>
+        <span class="pill-green">${esc(catLabel(box.category))} · ${box.matchScore ?? 85}% Smart Match</span>
         <h2 style="margin:4px 0">${esc(box.title)}</h2>
-        <p class="muted" style="margin:0 0 10px">🏪 ${esc(box.storeName)} — ${esc(box.storeAddress)} (${box.distanceKm} km)</p>
+        <p class="muted" style="margin:0 0 10px">🏪 <strong>${esc(box.storeName)}</strong> — ${esc(box.storeAddress)} (${box.distanceKm} km)</p>
         <p>${esc(box.description)}</p>
+        <div class="modal-price-row">
+          <span class="price-now">${fmtVnd(box.rescuePrice)}</span>
+          <span class="price-orig">${fmtVnd(box.originalPrice)}</span>
+          <span class="muted small-note">· Còn ${box.quantityLeft}/${box.quantityTotal} gói</span>
+        </div>
         <div class="safety-banner">
           <div><strong>🕒 Khung giờ nhận:</strong> ${esc(box.pickupStart)} – ${esc(box.pickupEnd)}</div>
           <div><strong>⏳ Khuyến nghị dùng:</strong> ${esc(box.expiryNote)}</div>
@@ -803,7 +983,7 @@ async function showOrderSuccessModal(placedOrders) {
     <div class="order-card">
       <img class="order-qr" src="${o.qrDataUrl || ''}" alt="QR ${esc(o.orderCode)}" />
       <div style="flex:1">
-        <h4 style="margin:6px 0 4px">${esc(o.boxTitle)}</h4>
+        <div class="order-box-head">${foodImg(o.boxImageUrl, o.boxCategory, o.boxTitle, 'order-thumb')}<h4 style="margin:6px 0 4px">${esc(o.boxTitle)}</h4></div>
         <div class="small-note"><strong>Mã đơn:</strong> <code>${esc(o.orderCode)}</code></div>
         <div class="small-note muted">📍 ${esc(o.storeAddress || '')}</div>
         <div class="small-note muted">🕒 Khung giờ nhận: ${esc(o.pickupWindow)}</div>
@@ -846,7 +1026,7 @@ async function loadMyOrders() {
           <img class="order-qr" src="${o.qrDataUrl}" alt="QR ${esc(o.orderCode)}" />
           <div style="flex:1">
             <span class="status-pill status-${esc(o.status)}">${statusText}</span>
-            <h4 style="margin:6px 0 4px">${esc(o.boxTitle)}</h4>
+            <div class="order-box-head">${foodImg(o.boxImageUrl, o.boxCategory, o.boxTitle, 'order-thumb')}<h4 style="margin:6px 0 4px">${esc(o.boxTitle)}</h4></div>
             <div class="small-note"><strong>Mã đơn:</strong> <code>${esc(o.orderCode)}</code> · <strong>QR:</strong> <code>${esc(o.qrToken)}</code></div>
             <div class="small-note muted">🏪 ${esc(o.storeName)} (${esc(o.storeDistrict)})</div>
             <div class="small-note muted">💳 Thanh toán: ${({ momo: '💜 Ví MoMo (Mô phỏng)', vnpay: '🔵 VNPay QR (Mô phỏng)', cash: '💵 Tiền mặt tại quầy' }[o.paymentMethod] || esc(o.paymentMethod))}</div>
@@ -973,7 +1153,8 @@ async function loadStoreWorkspace(selectedId) {
           .map(
             (o) => `
           <div class="compact-item">
-            <div>
+            ${foodImg(o.boxImageUrl, '', o.boxTitle, 'compact-thumb')}
+            <div style="flex:1">
               <strong>${esc(o.orderCode)}</strong> · ${esc(o.boxTitle)}<br>
               <span class="muted">${esc(o.customerName)} · ${o.quantity} gói · ${fmtVnd(o.totalVnd)}</span>
             </div>
@@ -1001,9 +1182,10 @@ async function loadStoreWorkspace(selectedId) {
           .map(
             (b) => `
           <div class="compact-item">
-            <div>
+            ${foodImg(b.imageUrl, b.category, b.title, 'compact-thumb')}
+            <div style="flex:1">
               <strong>${esc(b.title)}</strong><br>
-              <span class="muted">${esc(b.category)} · ${fmtVnd(b.rescuePrice)} · Còn ${b.quantityLeft}/${b.quantityTotal} · ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</span>
+              <span class="muted">${esc(catLabel(b.category))} · ${fmtVnd(b.rescuePrice)} · Còn ${b.quantityLeft}/${b.quantityTotal} · ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</span>
             </div>
             <button class="btn btn-outline btn-sm" data-toggle-box="${b.id}" data-next-status="${b.status === 'active' ? 'paused' : 'active'}">
               ${b.status === 'active' ? 'Tạm ẩn' : 'Mở lại'}
@@ -1151,7 +1333,7 @@ async function loadAdminWorkspace() {
   // Orders table
   $('#adminOrdersTable').innerHTML = `
     <table>
-      <thead><tr><th>Mã đơn</th><th>Cửa hàng</th><th>Người mua</th><th>Giá trị</th><th>Trạng thái</th></tr></thead>
+      <thead><tr><th>Mã đơn</th><th>Gói</th><th>Cửa hàng</th><th>Người mua</th><th>Giá trị</th><th>Trạng thái</th></tr></thead>
       <tbody>
         ${ordersRes.orders
           .slice(0, 12)
@@ -1159,6 +1341,7 @@ async function loadAdminWorkspace() {
             (o) => `
           <tr>
             <td><code>${esc(o.orderCode)}</code></td>
+            <td><div class="admin-box-cell">${foodImg(o.boxImageUrl, '', o.boxTitle, 'compact-thumb')}<span>${esc(o.boxTitle)}</span></div></td>
             <td>${esc(o.storeName)}</td>
             <td>${esc(o.customerName)}</td>
             <td>${fmtVnd(o.totalVnd)}</td>
@@ -1747,7 +1930,7 @@ function renderCartItems(data) {
           ${item.selected ? 'checked' : ''}
           ${isUnavailable ? 'disabled' : ''} />
       </label>
-      <img class="cart-item-img" src="${esc(item.imageUrl || '/assets/bakery-box.svg')}" alt="${esc(item.title)}" />
+      ${foodImg(item.imageUrl, item.category, item.title, 'cart-item-img')}
       <div class="cart-item-info">
         <div class="cart-item-store">🏪 ${esc(item.storeName)} · ${esc(item.storeDistrict)}</div>
         <div class="cart-item-title">${esc(item.title)}</div>
@@ -1931,6 +2114,7 @@ function bindCartEvents() {
 (async function boot() {
   bindEvents();
   bindCartEvents();
+  bindCategoryPanel();
   await ensureSession();
   await loadRescuerWorkspace();
   await loadCart(); // Load giỏ hàng lúc khởi động để hiển thị badge

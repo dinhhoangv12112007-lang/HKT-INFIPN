@@ -1,0 +1,218 @@
+{
+  "categories": {
+    "Bakery Box": [
+      {
+        "file": "food/bakery/bakery-cookie-dessert-plate-01.png",
+        "name": "Đĩa bánh quy giòn kèm kem",
+        "description": "Đĩa gỗ với bánh quy giòn phủ đường bột, ba bát kem sô-cô-la, vani và kem chip sô-cô-la.",
+        "tags": ["bánh quy", "kem", "tráng miệng"]
+      },
+      {
+        "file": "food/bakery/bakery-macaron-tin-01.png",
+        "name": "Hộp thiếc bánh macaron và bánh quy",
+        "description": "Hộp thiếc tròn đựng macaron và bánh quy phủ sô-cô-la trắng và sọc sô-cô-la đen.",
+        "tags": ["macaron", "bánh quy", "quà tặng"]
+      },
+      {
+        "file": "food/bakery/bakery-pastry-kraft-box-01.png",
+        "name": "Hộp bánh pastry tổng hợp",
+        "description": "Hộp giấy kraft đựng croissant, bánh cuộn, bánh tart trái cây và bánh ngọt phủ mứt.",
+        "tags": ["croissant", "pastry", "tổng hợp"]
+      },
+      {
+        "file": "food/bakery/bakery-lan-box-pastry-01.png",
+        "name": "Hộp bánh Lan Box Bakery",
+        "description": "Hộp giấy hai ngăn đựng croissant, bánh pastry nhân sô-cô-la và bánh ngọt phủ đường.",
+        "tags": ["croissant", "pastry", "hộp giấy"]
+      },
+      {
+        "file": "food/bakery/bakery-brownie-strawberry-01.png",
+        "name": "Brownie trang trí dâu tây",
+        "description": "Sáu miếng brownie sô-cô-la trong hộp trắng, trang trí kem và dâu tây.",
+        "tags": ["brownie", "sô-cô-la", "dâu tây"]
+      },
+      {
+        "file": "food/bakery/bakery-mixed-pastry-tray-01.png",
+        "name": "Khay bánh ngọt nhiều ô",
+        "description": "Khay nhựa trong chia nhiều ô, đựng bánh ngọt, croissant và bánh phủ sốt cam, mứt.",
+        "tags": ["bánh ngọt", "croissant", "khay"]
+      }
+    ],
+    "Lunch Box": [
+      {
+        "file": "food/lunch/lunch-box-com-chien-3-ngan-01.png",
+        "name": "Hộp cơm chiên và rau trộn",
+        "description": "Hộp nhựa đen ba ngăn gồm cơm chiên, rau xà lách, cà rốt và đậu hũ chiên.",
+        "tags": ["cơm chiên", "rau", "hộp nhựa"]
+      },
+      {
+        "file": "food/lunch/lunch-box-dia-thit-trung-01.png",
+        "name": "Đĩa thịt, trứng và rau",
+        "description": "Đĩa sứ có trứng hấp, chả, thịt nướng, dưa chuột và mì xào. Đây là đĩa, không phải hộp.",
+        "tags": ["thịt nướng", "trứng", "đĩa"]
+      },
+      {
+        "file": "food/lunch/lunch-box-bento-nhieu-mon-01.png",
+        "name": "Bento nhiều món",
+        "description": "Hai hộp bento có cơm trắng, trứng, cá và rau, kèm hộp súp và hộp đồ hấp nhỏ.",
+        "tags": ["bento", "cơm", "nhiều món"]
+      },
+      {
+        "file": "food/lunch/lunch-box-com-ga-sot-01.png",
+        "name": "Cơm gà sốt",
+        "description": "Hộp nhựa đen gồm cơm trắng, trứng cuộn, cà rốt xào và gà sốt cà chua, dưa leo.",
+        "tags": ["gà sốt", "cơm trắng", "hộp nhựa"]
+      },
+      {
+        "file": "food/lunch/lunch-box-com-ga-chien-01.png",
+        "name": "Cơm gà chiên và rau",
+        "description": "Hai hộp cơm có gà chiên xù, cơm chiên, rau xà lách và cà rốt, người đứng cầm hộp.",
+        "tags": ["gà chiên", "cơm", "rau"]
+      },
+      {
+        "file": "food/lunch/lunch-box-com-tonkatsu-01.png",
+        "name": "Cơm cốt lết chiên",
+        "description": "Nhiều hộp cơm trắng kèm cốt lết chiên xù, xà lách, cà chua và chanh.",
+        "tags": ["tonkatsu", "cốt lết", "cơm"]
+      },
+      {
+        "file": "food/lunch/lunch-box-com-thit-kho-trung-01.png",
+        "name": "Cơm thịt kho trứng",
+        "description": "Hộp inox đựng cơm trắng, thịt kho nước dừa, trứng luộc và hành lá.",
+        "tags": ["thịt kho", "trứng", "hộp inox"]
+      },
+      {
+        "file": "food/lunch/lunch-box-com-go-canh-01.png",
+        "name": "Cơm hộp gỗ với canh rau",
+        "description": "Hộp gỗ có cơm trắng và chả chiên, kèm hộp thủy tinh đựng canh rau nấu thịt. Ảnh có chữ chú thích ở góc dưới, cần xem lại.",
+        "tags": ["cơm", "canh", "hộp gỗ"]
+      }
+    ],
+    "Healthy Box": [
+      {
+        "file": "food/healthy/healthy-box-ga-rau-khay-01.png",
+        "name": "Khay gà nướng và rau củ",
+        "description": "Nhiều khay nhôm đựng ức gà nướng, bông cải xanh, bí, cà rốt và salad, kèm sốt riêng.",
+        "tags": ["ức gà", "rau củ", "khay nhôm"]
+      },
+      {
+        "file": "food/healthy/healthy-box-ga-trai-cay-01.png",
+        "name": "Hộp gà, rau củ và trái cây",
+        "description": "Hộp giấy đựng ức gà, bông cải xanh, đậu gà, đậu đỏ, ngô và trái cây tươi.",
+        "tags": ["ức gà", "trái cây", "đậu"]
+      },
+      {
+        "file": "food/healthy/healthy-box-salad-ga-ngo-01.png",
+        "name": "Salad gà và ngô",
+        "description": "Hộp nhựa đen có chia ngăn, gồm salad rau, ngô, khoai tây luộc và ức gà nướng. Ảnh có chữ \"Có thể cấp phép\" ở góc dưới bên trái, cần cắt bỏ.",
+        "tags": ["salad", "ức gà", "ngô"]
+      },
+      {
+        "file": "food/healthy/healthy-box-ca-sot-banh-mi-den-01.png",
+        "name": "Cá sốt với bánh mì đen",
+        "description": "Hộp nhựa đen gồm cá phủ sốt cam, bánh mì đen, cà chua bi, ngô và salad xà lách.",
+        "tags": ["cá", "bánh mì đen", "salad"]
+      },
+      {
+        "file": "food/healthy/healthy-box-xien-ga-nhieu-hop-01.png",
+        "name": "Xiên gà nướng và salad",
+        "description": "Nhiều hộp giấy bạc đựng xiên gà nướng, rau mầm, bánh mì đen và sốt kèm. Ảnh ghép nhiều hộp.",
+        "tags": ["xiên gà", "salad", "nhiều hộp"]
+      },
+      {
+        "file": "food/healthy/healthy-box-sandwich-ga-01.png",
+        "name": "Hộp sandwich và rau củ",
+        "description": "Ba hộp có sandwich nguyên cám, trái cây, rau củ thái que và hummus. Ảnh ghép ba ảnh, cần cắt tách nếu dùng.",
+        "tags": ["sandwich", "rau củ", "ảnh ghép"]
+      },
+      {
+        "file": "food/healthy/healthy-box-ca-hoi-mang-tay-01.png",
+        "name": "Cá áp chảo với măng tây",
+        "description": "Hộp giấy đựng cá áp chảo, măng tây, chanh, salad, đậu đỏ và trứng ốp la.",
+        "tags": ["cá", "măng tây", "salad"]
+      }
+    ],
+    "Mixed Box": [
+      {
+        "file": "food/mixed/mixed-box-banh-quy-cupcake-01.png",
+        "name": "Hộp bánh quy và cupcake",
+        "description": "Hộp giấy trắng đựng bánh quy red velvet, cupcake rắc kẹo màu, bánh quy bơ và bánh phủ kem.",
+        "tags": ["bánh quy", "cupcake", "kẹo màu"]
+      },
+      {
+        "file": "food/mixed/mixed-box-brownie-nhieu-vi-01.png",
+        "name": "Hộp brownie nhiều vị",
+        "description": "Hộp giấy cam đựng chín miếng brownie phủ sô-cô-la trắng, hạnh nhân, bơ đậu phộng và socola.",
+        "tags": ["brownie", "sô-cô-la", "nhiều vị"]
+      },
+      {
+        "file": "food/mixed/mixed-box-hat-dinh-duong-01.png",
+        "name": "Khay hạt dinh dưỡng",
+        "description": "Khay nhựa trong chia sáu ngăn, đựng hạt điều, hạnh nhân, hạt dẻ, hạt óc chó và trái cây sấy. Ảnh có watermark thương hiệu và chữ \"5 ngày trước\" ở góc dưới, cần cắt bỏ.",
+        "tags": ["hạt", "khay", "ăn vặt"]
+      },
+      {
+        "file": "food/mixed/mixed-box-sandwich-canape-01.png",
+        "name": "Hộp sandwich và canapé",
+        "description": "Hộp giấy có cửa sổ, đựng sandwich, bánh mì kẹp và canapé trang trí rau thơm.",
+        "tags": ["sandwich", "canapé", "tiệc"]
+      },
+      {
+        "file": "food/mixed/mixed-box-banh-ngot-nhieu-vi-01.png",
+        "name": "Hộp bánh ngọt nhiều vị",
+        "description": "Hộp giấy nâu đựng sáu miếng bánh ngọt nhiều vị, phủ sốt màu, trái cây và bơ đậu phộng.",
+        "tags": ["bánh ngọt", "nhiều vị", "hộp giấy"]
+      },
+      {
+        "file": "food/mixed/mixed-box-bento-sushi-01.png",
+        "name": "Bento sushi và đồ ăn Nhật",
+        "description": "Hộp bento đỏ gồm sushi cuộn, cá nướng, rau củ và nước chấm.",
+        "tags": ["sushi", "bento", "Nhật"]
+      }
+    ],
+    "Cafe Box": [
+      {
+        "file": "food/cafe/cafe-box-ca-phe-da-banh-trung-01.png",
+        "name": "Cà phê đá và bánh trứng",
+        "description": "Ly cà phê đá có nắp, kèm bánh trứng nướng vàng. Ảnh có logo thương hiệu trên ly, cần cân nhắc khi dùng.",
+        "tags": ["cà phê đá", "bánh trứng"]
+      },
+      {
+        "file": "food/cafe/cafe-box-combo-banh-mi-ca-phe-01.png",
+        "name": "Combo bánh mì và cà phê sữa",
+        "description": "Ảnh quảng cáo combo sáng có ly cà phê sữa đá, bánh mì và croissant. Có chữ giá 55K và logo thương hiệu.",
+        "tags": ["combo", "bánh mì", "croissant"]
+      },
+      {
+        "file": "food/cafe/cafe-box-combo-banh-mi-thit-01.png",
+        "name": "Combo bánh mì thịt và cà phê sữa",
+        "description": "Ảnh quảng cáo combo có bánh mì thịt, ly cà phê sữa và dụng cụ ăn trên khay gỗ. Có chữ giá 119K và logo thương hiệu.",
+        "tags": ["combo", "bánh mì thịt", "cà phê sữa"]
+      },
+      {
+        "file": "food/cafe/cafe-box-combo-ca-phe-pate-01.png",
+        "name": "Combo phin cà phê và bánh mì pate",
+        "description": "Ảnh quảng cáo combo sáng có ly phin cà phê và bánh mì pate. Có chữ giá 39K và logo thương hiệu.",
+        "tags": ["combo", "phin", "bánh mì pate"]
+      },
+      {
+        "file": "food/cafe/cafe-box-hop-qua-ca-phe-01.png",
+        "name": "Hộp quà cà phê và hạt",
+        "description": "Hộp gỗ đựng cà phê, hạt dinh dưỡng, bánh và gia vị trang trí. Có nhãn sản phẩm trên hộp.",
+        "tags": ["hộp quà", "cà phê", "hạt"]
+      },
+      {
+        "file": "food/cafe/cafe-box-combo-banh-mi-kem-trung-01.png",
+        "name": "Combo bánh mì kem trứng và cà phê",
+        "description": "Ảnh quảng cáo combo có ly cà phê đá và kem trứng béo ngậy kèm bánh mì nướng. Có chữ giá 35K và logo thương hiệu.",
+        "tags": ["combo", "kem trứng", "bánh mì"]
+      },
+      {
+        "file": "food/cafe/cafe-box-croissant-ca-phe-01.png",
+        "name": "Croissant và cà phê",
+        "description": "Ảnh quảng cáo có croissant trên đĩa trắng và hai ly đồ uống. Có chữ khuyến mãi giảm 40% và logo thương hiệu.",
+        "tags": ["croissant", "cà phê", "khuyến mãi"]
+      }
+    ]
+  }
+}

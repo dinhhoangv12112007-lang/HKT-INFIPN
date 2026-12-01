@@ -96,7 +96,7 @@ adminRouter.patch('/boxes/:boxId/status', (req, res) => {
 
 adminRouter.get('/orders', (_req, res) => {
   const orders = db.prepare(`
-    SELECT o.*, fb.title AS boxTitle, s.name AS storeName, s.district AS storeDistrict, u.name AS customerName
+    SELECT o.*, fb.title AS boxTitle, fb.imageUrl AS boxImageUrl, s.name AS storeName, s.district AS storeDistrict, u.name AS customerName
     FROM orders o
     JOIN food_boxes fb ON fb.id = o.boxId
     JOIN stores s ON s.id = o.storeId

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import bcrypt from 'bcryptjs';
 import { config } from './config.js';
+import { FOOD_STORES, FOOD_PRODUCTS } from './foodCatalog.js';
 
 fs.mkdirSync(path.dirname(config.dbPath), { recursive: true });
 fs.mkdirSync(config.uploadsDir, { recursive: true });
@@ -46,7 +47,7 @@ export function initSchema() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       storeId INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
-      category TEXT NOT NULL CHECK(category IN ('Bakery Box', 'Lunch Box', 'Healthy Box', 'Mixed Box', 'Cafe Box')),
+      category TEXT NOT NULL CHECK(category IN ('Bakery Box', 'Lunch Box', 'Healthy Box', 'Mixed Box', 'Cafe Box', 'Noodle Box')),
       description TEXT NOT NULL,
       originalPrice INTEGER NOT NULL,
       rescuePrice INTEGER NOT NULL,
@@ -142,6 +143,40 @@ export function initSchema() {
   } catch (err) {
     console.warn('[LOOP DB] Không thể tạo unique index cho users.phone:', err.message);
   }
+
+  migrateFoodBoxCategoryCheck();
+}
+
+// CSDL cũ có CHECK(category) thiếu 'Noodle Box': dựng lại bảng food_boxes (SQLite không sửa được CHECK).
+function migrateFoodBoxCategoryCheck() {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'food_boxes'").get();
+  if (!row || row.sql.includes('Noodle Box')) return;
+
+  const newSql = row.sql
+    .replace(/CREATE TABLE\s+(IF NOT EXISTS\s+)?"?food_boxes"?/i, 'CREATE TABLE food_boxes__new')
+    .replace(/CHECK\s*\(\s*category\s+IN\s*\(([^)]*)\)\s*\)/i, (_m, list) => `CHECK(category IN (${list.trim()}, 'Cafe Box', 'Noodle Box'))`);
+  if (!newSql.includes('Noodle Box')) {
+    console.warn('[LOOP DB] Không nhận diện được CHECK(category) của food_boxes, bỏ qua migration.');
+    return;
+  }
+  // Nếu list cũ đã có 'Cafe Box' thì loại bản trùng.
+  const fixedSql = newSql.replace(/'Cafe Box',\s*('Cafe Box')/, '$1');
+
+  db.exec('PRAGMA foreign_keys = OFF;');
+  try {
+    db.exec('BEGIN;');
+    db.exec(fixedSql);
+    const cols = db.prepare('PRAGMA table_info(food_boxes)').all().map((c) => `"${c.name}"`).join(', ');
+    db.exec(`INSERT INTO food_boxes__new (${cols}) SELECT ${cols} FROM food_boxes;`);
+    db.exec('DROP TABLE food_boxes;');
+    db.exec('ALTER TABLE food_boxes__new RENAME TO food_boxes;');
+    db.exec('COMMIT;');
+  } catch (err) {
+    try { db.exec('ROLLBACK;'); } catch {}
+    console.warn('[LOOP DB] Migration food_boxes.category thất bại:', err.message);
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
 }
 
 export function extractIdempotencyKey(req) {
@@ -182,8 +217,55 @@ export function saveIdempotencyKey(userId, endpoint, key, statusCode, payload) {
 
 export function seedIfEmpty() {
   const userCount = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
-  if (userCount > 0) return;
+  if (userCount === 0) seedBaseData();
+  // Chạy cả với DB cũ: bổ sung cửa hàng/sản phẩm từ foodCatalog nếu còn thiếu.
+  syncFoodCatalog();
+}
 
+// Đồng bộ bộ sản phẩm ảnh thật (server/foodCatalog.js) vào DB. Idempotent, nhận diện sản phẩm theo imageUrl:
+// - Có sẵn (cùng imageUrl): không đụng tới (giữ tồn kho đã bán).
+// - Có gói seed cũ trùng `legacyTitle`: cập nhật tại chỗ (giữ id và lịch sử đơn).
+// - Chưa có: thêm mới.
+export function syncFoodCatalog() {
+  const ownerId = (email) => db.prepare('SELECT id FROM users WHERE email = ?').get(email)?.id ?? null;
+  const storeIds = {};
+  for (const s of FOOD_STORES) {
+    let row = db.prepare('SELECT id FROM stores WHERE name = ?').get(s.name);
+    if (!row) {
+      const info = db.prepare(`
+        INSERT INTO stores (ownerUserId, name, category, district, address, lat, lng, phone, description, verified, rating)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+      `).run(ownerId(s.owner), s.name, s.category, s.district, s.address, s.lat, s.lng, s.phone, s.description, s.rating);
+      row = { id: Number(info.lastInsertRowid) };
+    }
+    storeIds[s.key] = row.id;
+  }
+
+  const fields = [
+    'title', 'category', 'description', 'originalPrice', 'rescuePrice', 'quantityTotal', 'quantityLeft', 'weightKg',
+    'pickupStart', 'pickupEnd', 'expiryNote', 'storageCondition', 'allergens', 'dietaryTags', 'imageUrl', 'aiGenerated', 'status'
+  ];
+  const values = (p) => [
+    p.title, p.category, p.description, p.originalPrice, p.rescuePrice, p.quantityTotal, p.quantityLeft, p.weightKg,
+    p.pickup[0], p.pickup[1], p.expiryNote, p.storageCondition, p.allergens, JSON.stringify(p.dietaryTags), p.img, 0, 'active'
+  ];
+  const insertBox = db.prepare(`INSERT INTO food_boxes (storeId, ${fields.join(', ')}) VALUES (?, ${fields.map(() => '?').join(', ')})`);
+  const updateBox = db.prepare(`UPDATE food_boxes SET ${fields.map((f) => `${f} = ?`).join(', ')} WHERE id = ?`);
+
+  for (const p of FOOD_PRODUCTS) {
+    if (db.prepare('SELECT id FROM food_boxes WHERE imageUrl = ?').get(p.img)) continue;
+    const legacy = p.legacyTitle ? db.prepare('SELECT id FROM food_boxes WHERE title = ? ORDER BY id LIMIT 1').get(p.legacyTitle) : null;
+    if (legacy) {
+      updateBox.run(...values(p), legacy.id);
+      continue;
+    }
+    const storeId = typeof p.store === 'number' ? p.store : storeIds[p.store];
+    if (!storeId || !db.prepare('SELECT id FROM stores WHERE id = ?').get(storeId)) continue;
+    insertBox.run(storeId, ...values(p));
+  }
+}
+
+function seedBaseData() {
   const passwordHash = bcrypt.hashSync('loop2026', 8);
 
   const insertUser = db.prepare(`
@@ -351,148 +433,8 @@ export function seedIfEmpty() {
     4.6
   );
 
-  // Seed Surprise Boxes
-  const insertBox = db.prepare(`
-    INSERT INTO food_boxes (
-      storeId, title, category, description, originalPrice, rescuePrice,
-      quantityTotal, quantityLeft, weightKg, pickupStart, pickupEnd,
-      expiryNote, storageCondition, allergens, dietaryTags, imageUrl, aiGenerated, status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')
-  `);
-
-  insertBox.run(
-    1,
-    'Bakery Surprise Box — Bánh Ngọt & Croissant Cuối Ngày',
-    'Bakery Box',
-    'Gói bất ngờ gồm 3–4 chiếc bánh nướng trong ngày (croissant bơ Pháp, bánh mì bơ tỏi hoặc su kem). Đóng gói kín, phù hợp ăn tối hoặc bữa sáng hôm sau.',
-    100000,
-    35000,
-    8,
-    5,
-    0.65,
-    '17:30',
-    '20:30',
-    'Nên sử dụng trong vòng 18 giờ kể từ khi nhận',
-    'Nhiệt độ phòng thoáng mát hoặc ngăn mát tủ lạnh',
-    'Bột mì (Gluten), Trứng, Sữa/Bơ',
-    JSON.stringify(['sweet', 'pastry']),
-    '/assets/bakery-box.svg',
-    1
-  );
-  insertBox.run(
-    1,
-    'Combo Bánh Mì Ngũ Cốc & Sandwich Sinh Viên',
-    'Mixed Box',
-    'Tuyển chọn 2 bánh mì kẹp nguội + 1 bánh mì hoa cúc mini còn mới cuối buổi chiều, tiết kiệm cho sinh viên khu vực Hòa Khánh.',
-    80000,
-    29000,
-    6,
-    4,
-    0.55,
-    '18:00',
-    '21:00',
-    'Tiêu thụ tốt nhất trong tối nay',
-    'Ngăn mát 4–8°C nếu để qua đêm',
-    'Bột mì, Mè, Trứng',
-    JSON.stringify(['quick-meal']),
-    '/assets/mixed-box.svg',
-    1
-  );
-  insertBox.run(
-    2,
-    'Sông Hàn Pastry & Muffin Mystery Box',
-    'Bakery Box',
-    'Hộp 3 món bánh ngọt Âu (muffin việt quất, tart trứng, bánh chuối óc chó) còn dư sau khung giờ chiều tại quán cafe Bạch Đằng.',
-    120000,
-    45000,
-    6,
-    3,
-    0.6,
-    '17:00',
-    '20:00',
-    'Sử dụng trong vòng 24 giờ',
-    'Ngăn mát tủ lạnh',
-    'Bột mì, Trứng, Sữa, Có thể chứa hạt óc chó',
-    JSON.stringify(['pastry', 'cafe']),
-    '/assets/bakery-box.svg',
-    1
-  );
-  insertBox.run(
-    3,
-    'Lunch Box Cơm Văn Phòng & Bánh Mặn Thanh Khê',
-    'Lunch Box',
-    'Gồm 2 phần ăn trưa chế biến mới trong ngày hoặc bánh mì chà bông + súp kem nấm còn dư sau giờ cao điểm trưa.',
-    95000,
-    39000,
-    10,
-    6,
-    0.8,
-    '13:30',
-    '15:30',
-    'Sử dụng ngay trong ngày trước 19:00',
-    'Giữ nóng hoặc làm nóng lại bằng lò vi sóng',
-    'Bột mì, Đậu nành, Gia vị',
-    JSON.stringify(['hot-meal']),
-    '/assets/lunch-box.svg',
-    0
-  );
-  insertBox.run(
-    4,
-    'Healthy Salad & Granola Bowl Box',
-    'Healthy Box',
-    '1–2 phần salad rau hữu cơ Đà Lạt kèm sốt mè rang, trái cây cắt sẵn và granola ít đường còn dư trong ngày.',
-    130000,
-    49000,
-    5,
-    4,
-    0.55,
-    '16:30',
-    '19:30',
-    'Sử dụng trong tối hôm nay để giữ độ giòn tươi',
-    'Bảo quản ngăn mát 2–6°C',
-    'Mè rang, Yến mạch, Có thể chứa đậu phộng',
-    JSON.stringify(['vegetarian', 'low-sugar', 'healthy']),
-    '/assets/healthy-box.svg',
-    1
-  );
-  insertBox.run(
-    5,
-    'Mỹ An Sweet Treat Box (Gần ĐH Kinh Tế)',
-    'Bakery Box',
-    'Hộp bất ngờ gồm tiramisu mini, choux cream và bánh bông lan cuộn trà xanh còn nguyên vẹn cuối ngày.',
-    110000,
-    38000,
-    7,
-    5,
-    0.5,
-    '18:00',
-    '21:00',
-    'Sử dụng trong vòng 24 giờ',
-    'Bắt buộc giữ lạnh 2–6°C',
-    'Sữa, Trứng, Bột mì, Gelatin',
-    JSON.stringify(['pastry', 'vegetarian']),
-    '/assets/bakery-box.svg',
-    1
-  );
-  insertBox.run(
-    6,
-    'Hòa Xuân Sourdough & Bagel Rescue Box',
-    'Mixed Box',
-    '1 ổ bánh mì men tự nhiên sourdough + 2 chiếc bagel mè đen nướng sáng nay, thích hợp cho gia đình.',
-    140000,
-    52000,
-    5,
-    3,
-    0.9,
-    '17:00',
-    '20:00',
-    'Dùng trong 2 ngày nếu bảo quản kín',
-    'Nhiệt độ phòng hoặc ngăn đông nếu bảo quản lâu',
-    'Bột mì (Gluten), Mè',
-    JSON.stringify(['vegetarian', 'artisan']),
-    '/assets/mixed-box.svg',
-    0
-  );
+  // Seed Surprise Boxes: bộ sản phẩm thật từ public/assets/food (xem server/foodCatalog.js)
+  syncFoodCatalog();
 
   // Smart Match profile for student rescuer near ĐH Bách Khoa
   db.prepare(`
@@ -534,17 +476,25 @@ export function seedIfEmpty() {
   );
 
   // Seed historical completed orders so LOOP Impact & Business Intelligence have meaningful data
+  // Tổng tiền / tiết kiệm / kg tính từ đúng gói trong catalog (7 gói đầu = id 1..7).
+  const boxAt = (i) => db.prepare('SELECT * FROM food_boxes WHERE imageUrl = ?').get(FOOD_PRODUCTS[i].img);
   const historical = [
-    ['LP-DN-2601', 1, 1, uRescuer, 2, 70000, 130000, 1.3, 'momo', 'picked_up', 'QR-DN-2601-A1', '17:30–20:30', '-6 days', "datetime('now', '-6 days', '+2 hours')"],
-    ['LP-DN-2602', 2, 1, uRescuer, 1, 29000, 51000, 0.55, 'vnpay', 'picked_up', 'QR-DN-2602-B2', '18:00–21:00', '-5 days', "datetime('now', '-5 days', '+1 hours')"],
-    ['LP-DN-2603', 3, 2, uRescuer, 1, 45000, 75000, 0.6, 'momo', 'picked_up', 'QR-DN-2603-C3', '17:00–20:00', '-4 days', "datetime('now', '-4 days', '+1 hours')"],
-    ['LP-DN-2604', 4, 3, uRescuer, 1, 39000, 56000, 0.8, 'cash', 'picked_up', 'QR-DN-2604-D4', '13:30–15:30', '-3 days', "datetime('now', '-3 days', '+1 hours')"],
-    ['LP-DN-2605', 5, 4, uRescuer, 1, 49000, 81000, 0.55, 'momo', 'picked_up', 'QR-DN-2605-E5', '16:30–19:30', '-2 days', "datetime('now', '-2 days', '+1 hours')"],
-    ['LP-DN-2606', 6, 5, uRescuer, 1, 38000, 72000, 0.5, 'vnpay', 'picked_up', 'QR-DN-2606-F6', '18:00–21:00', '-1 days', "datetime('now', '-1 days', '+2 hours')"],
-    ['LP-DN-2607', 1, 1, uRescuer2, 2, 70000, 130000, 1.3, 'momo', 'picked_up', 'QR-DN-2607-G7', '17:30–20:30', '-2 days', "datetime('now', '-2 days', '+1 hours')"],
-    ['LP-DN-2608', 3, 2, uRescuer2, 1, 45000, 75000, 0.6, 'vnpay', 'picked_up', 'QR-DN-2608-H8', '17:00–20:00', '-1 days', "datetime('now', '-1 days', '+1 hours')"],
-    ['LP-DN-2609', 1, 1, uRescuer, 1, 35000, 65000, 0.65, 'momo', 'reserved', 'QR-DN-2609-J9', '17:30–20:30', '-1 hours', null]
-  ];
+    ['LP-DN-2601', 0, uRescuer, 2, 'momo', 'picked_up', 'QR-DN-2601-A1', '-6 days', "datetime('now', '-6 days', '+2 hours')"],
+    ['LP-DN-2602', 1, uRescuer, 1, 'vnpay', 'picked_up', 'QR-DN-2602-B2', '-5 days', "datetime('now', '-5 days', '+1 hours')"],
+    ['LP-DN-2603', 2, uRescuer, 1, 'momo', 'picked_up', 'QR-DN-2603-C3', '-4 days', "datetime('now', '-4 days', '+1 hours')"],
+    ['LP-DN-2604', 3, uRescuer, 1, 'cash', 'picked_up', 'QR-DN-2604-D4', '-3 days', "datetime('now', '-3 days', '+1 hours')"],
+    ['LP-DN-2605', 4, uRescuer, 1, 'momo', 'picked_up', 'QR-DN-2605-E5', '-2 days', "datetime('now', '-2 days', '+1 hours')"],
+    ['LP-DN-2606', 5, uRescuer, 1, 'vnpay', 'picked_up', 'QR-DN-2606-F6', '-1 days', "datetime('now', '-1 days', '+2 hours')"],
+    ['LP-DN-2607', 0, uRescuer2, 2, 'momo', 'picked_up', 'QR-DN-2607-G7', '-2 days', "datetime('now', '-2 days', '+1 hours')"],
+    ['LP-DN-2608', 2, uRescuer2, 1, 'vnpay', 'picked_up', 'QR-DN-2608-H8', '-1 days', "datetime('now', '-1 days', '+1 hours')"],
+    ['LP-DN-2609', 0, uRescuer, 1, 'momo', 'reserved', 'QR-DN-2609-J9', '-1 hours', null]
+  ].map(([code, idx, userId, qty, method, status, qr, createdOffset, pickedExpr]) => {
+    const b = boxAt(idx);
+    return [
+      code, b.id, b.storeId, userId, qty, b.rescuePrice * qty, (b.originalPrice - b.rescuePrice) * qty,
+      Math.round(b.weightKg * qty * 100) / 100, method, status, qr, `${b.pickupStart}–${b.pickupEnd}`, createdOffset, pickedExpr
+    ];
+  });
 
   for (const row of historical) {
     db.prepare(`
@@ -561,9 +511,9 @@ export function seedIfEmpty() {
     VALUES (?, 'smart_match', ?, ?, ?, ?)
   `).run(
     uRescuer,
-    'LOOP Match! Bakery Surprise Box phù hợp 96%',
-    'Tiệm Bánh Mây — Hòa Khánh (cách ~0.3 km) vừa mở bán gói 35.000đ, nhận 17:30–20:30 — đúng ngân sách 40.000đ của bạn!',
-    1,
+    'LOOP Match! Bento Cơm Chiên & Gà Teriyaki phù hợp 96%',
+    'Seoul Bento — Hòa Khánh (cách ~0.3 km) vừa mở bán gói 32.000đ, nhận 19:00–21:00 — đúng ngân sách 40.000đ của bạn!',
+    db.prepare('SELECT id FROM food_boxes WHERE imageUrl = ?').get(FOOD_PRODUCTS.find((p) => p.img.includes('com-chien-3-ngan')).img).id,
     96
   );
 
@@ -572,8 +522,8 @@ export function seedIfEmpty() {
     VALUES (?, 'smart_match', ?, ?, ?, ?)
   `).run(
     uRescuer,
-    'LOOP Match! Combo Bánh Mì Sinh Viên 29.000đ',
-    'Gói Mixed Box tại Liên Chiểu phù hợp khung giờ 18:00–21:00 và mức giá tiết kiệm.',
+    'LOOP Match! Hộp Sandwich & Canapé 69.000đ',
+    'Gói Box Tổng hợp tại Tiệm Bánh Mây (Liên Chiểu) phù hợp khung giờ 18:00–21:00, giảm 54%.',
     2,
     91
   );
