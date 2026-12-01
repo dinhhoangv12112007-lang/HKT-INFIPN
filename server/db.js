@@ -46,7 +46,7 @@ export function initSchema() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       storeId INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
       title TEXT NOT NULL,
-      category TEXT NOT NULL CHECK(category IN ('Bakery Box', 'Lunch Box', 'Healthy Box', 'Mixed Box')),
+      category TEXT NOT NULL CHECK(category IN ('Bakery Box', 'Lunch Box', 'Healthy Box', 'Mixed Box', 'Cafe Box')),
       description TEXT NOT NULL,
       originalPrice INTEGER NOT NULL,
       rescuePrice INTEGER NOT NULL,
