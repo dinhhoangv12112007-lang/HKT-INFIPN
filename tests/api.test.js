@@ -32,8 +32,8 @@ after(async () => {
   try { fs.unlinkSync(tmpDb); } catch {}
 });
 
-async function req(urlPath, { method = 'GET', token, body } = {}) {
-  const headers = {};
+async function req(urlPath, { method = 'GET', token, body, headers: extraHeaders } = {}) {
+  const headers = { ...(extraHeaders || {}) };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${baseUrl}${urlPath}`, {
@@ -243,4 +243,153 @@ test('Auth register & login flow with district, phone, and duplicate/invalid che
     body: { email: 'thaomy@danang.vn', password: 'wrong' }
   });
   assert.equal(badLogin.status, 401);
+});
+
+test('Purchase security: Guest 401, server-side price/userId, atomic stock, idempotency, anti-IDOR', async () => {
+  // 1. Guest -> 401 on cart & order endpoints
+  assert.equal((await req('/api/cart')).status, 401);
+  assert.equal((await req('/api/cart/add', { method: 'POST', body: { boxId: 1, quantity: 1 } })).status, 401);
+  assert.equal((await req('/api/cart/checkout', { method: 'POST', body: { paymentMethod: 'momo' } })).status, 401);
+  assert.equal((await req('/api/orders', { method: 'POST', body: { boxId: 1, quantity: 1 } })).status, 401);
+  assert.equal((await req('/api/orders/mine')).status, 401);
+
+  // Setup users A, B and store
+  const storeLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'store' } });
+  const storeToken = storeLogin.data.token;
+  const userALogin = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Buyer A', email: 'buyera@danang.vn', password: 'Password123' }
+  });
+  const userBLogin = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Buyer B', email: 'buyerb@danang.vn', password: 'Password123' }
+  });
+  assert.equal(userALogin.status, 201);
+  assert.equal(userBLogin.status, 201);
+  const tokenA = userALogin.data.token;
+  const userAId = userALogin.data.user.id;
+  const tokenB = userBLogin.data.token;
+  const userBId = userBLogin.data.user.id;
+
+  // Publish box with stock = 1, rescuePrice = 40000
+  const pub1 = await req('/api/store/boxes', {
+    method: 'POST',
+    token: storeToken,
+    body: {
+      storeId: 1,
+      title: 'Sec Test Box Stock 1',
+      category: 'Bakery Box',
+      description: 'Test atomic stock',
+      originalPrice: 90000,
+      rescuePrice: 40000,
+      quantityTotal: 1,
+      pickupStart: '17:00',
+      pickupEnd: '20:00',
+      expiryNote: 'Trong ngày',
+      storageCondition: 'Nhiệt độ phòng'
+    }
+  });
+  assert.equal(pub1.status, 201);
+  const box1Id = pub1.data.box.id;
+
+  // 2. Concurrent requests exceeding stock -> only 1 succeeds
+  const [c1, c2] = await Promise.all([
+    req('/api/orders', {
+      method: 'POST',
+      token: tokenA,
+      body: { boxId: box1Id, quantity: 1, paymentMethod: 'momo', rescuePrice: 1, totalVnd: 1, userId: userBId }
+    }),
+    req('/api/orders', {
+      method: 'POST',
+      token: tokenB,
+      body: { boxId: box1Id, quantity: 1, paymentMethod: 'momo' }
+    })
+  ]);
+  const statuses = [c1.status, c2.status].sort((a, b) => a - b);
+  assert.deepEqual(statuses, [201, 409]);
+
+  // 3. Verify tampered price/userId was ignored on the winning order
+  const winner = c1.status === 201 ? c1 : c2;
+  assert.equal(winner.data.order.totalVnd, 40000);
+  assert.equal(winner.data.order.userId, c1.status === 201 ? userAId : userBId);
+
+  // Out-of-stock box rejected on /api/cart/add, invalid qty rejected
+  const addSoldOut = await req('/api/cart/add', { method: 'POST', token: tokenA, body: { boxId: box1Id, quantity: 1 } });
+  assert.ok([404, 409].includes(addSoldOut.status));
+
+  // Publish box2 with stock = 3 for idempotency & cart/IDOR tests
+  const pub2 = await req('/api/store/boxes', {
+    method: 'POST',
+    token: storeToken,
+    body: {
+      storeId: 1,
+      title: 'Sec Test Box Stock 3',
+      category: 'Lunch Box',
+      description: 'Test idempotency and cart',
+      originalPrice: 80000,
+      rescuePrice: 35000,
+      quantityTotal: 3,
+      pickupStart: '17:00',
+      pickupEnd: '20:00',
+      expiryNote: 'Trong ngày',
+      storageCondition: 'Bảo quản mát'
+    }
+  });
+  assert.equal(pub2.status, 201);
+  const box2Id = pub2.data.box.id;
+
+  assert.equal((await req('/api/cart/add', { method: 'POST', token: tokenA, body: { boxId: box2Id, quantity: 0 } })).status, 400);
+  assert.equal((await req('/api/cart/add', { method: 'POST', token: tokenA, body: { boxId: box2Id, quantity: 1.5 } })).status, 400);
+
+  // 4. Idempotency on POST /api/orders -> sending twice creates only 1 order
+  const idemKey1 = `test-order-${Date.now()}`;
+  const o1 = await req('/api/orders', {
+    method: 'POST',
+    token: tokenA,
+    headers: { 'Idempotency-Key': idemKey1 },
+    body: { boxId: box2Id, quantity: 1, paymentMethod: 'vnpay' }
+  });
+  const o2 = await req('/api/orders', {
+    method: 'POST',
+    token: tokenA,
+    headers: { 'Idempotency-Key': idemKey1 },
+    body: { boxId: box2Id, quantity: 1, paymentMethod: 'vnpay' }
+  });
+  assert.equal(o1.status, 201);
+  assert.equal(o2.status, 201);
+  assert.equal(o1.data.order.orderCode, o2.data.order.orderCode);
+
+  // 5. Anti-IDOR: User A's cart item cannot be modified/deleted/checked out by User B
+  const addA = await req('/api/cart/add', { method: 'POST', token: tokenA, body: { boxId: box2Id, quantity: 1 } });
+  assert.equal(addA.status, 201);
+  const cartItemAId = addA.data.item.id;
+
+  assert.equal((await req(`/api/cart/${cartItemAId}`, { method: 'PATCH', token: tokenB, body: { quantity: 2 } })).status, 404);
+  assert.equal((await req(`/api/cart/${cartItemAId}`, { method: 'DELETE', token: tokenB })).status, 404);
+  assert.equal((await req('/api/cart/checkout', { method: 'POST', token: tokenB, body: { paymentMethod: 'momo', itemIds: [cartItemAId] } })).status, 400);
+
+  // Cart checkout idempotency
+  const idemCart = `test-cart-${Date.now()}`;
+  const chk1 = await req('/api/cart/checkout', {
+    method: 'POST',
+    token: tokenA,
+    headers: { 'Idempotency-Key': idemCart },
+    body: { paymentMethod: 'cash', userId: userBId, totalVnd: 1 }
+  });
+  const chk2 = await req('/api/cart/checkout', {
+    method: 'POST',
+    token: tokenA,
+    headers: { 'Idempotency-Key': idemCart },
+    body: { paymentMethod: 'cash' }
+  });
+  assert.equal(chk1.status, 201);
+  assert.equal(chk2.status, 201);
+  assert.equal(chk1.data.orders[0].orderCode, chk2.data.orders[0].orderCode);
+  assert.equal(chk1.data.orders[0].totalVnd, 35000);
+  assert.equal(chk1.data.orders[0].userId, userAId);
+
+  // User B's /api/orders/mine does not contain User A's orders
+  const ordersB = await req('/api/orders/mine', { token: tokenB });
+  assert.equal(ordersB.status, 200);
+  assert.ok(ordersB.data.orders.every((o) => o.userId === userBId));
 });

@@ -10,6 +10,7 @@ const state = {
   orders: [],
   notifications: [],
   smartProfile: null,
+  pendingPurchaseAction: null,
   selectedSampleImg: '/assets/bakery-box.svg',
   aiImageUrl: '/assets/bakery-box.svg',
   aiGeneratedUsed: false,
@@ -104,7 +105,53 @@ async function demoLogin(role, switchTab = true) {
   updateUserHeader();
   if (switchTab) {
     await switchView(role);
+    await loadCart();
     toast(`Đã chuyển sang tài khoản: ${data.user.name}`);
+    await restorePendingPurchaseAction();
+  }
+}
+
+function createIdempotencyKey() {
+  return (typeof crypto !== 'undefined' && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function requireLoginForAction(productId, quantity, action) {
+  if (state.token && state.user) return true;
+  state.pendingPurchaseAction = { productId, quantity, action };
+  $('#boxModal').classList.add('hidden');
+  showAuthError('');
+  $('#authModal').classList.remove('hidden');
+  toast('Vui lòng đăng nhập để tiếp tục mua hàng.');
+  return false;
+}
+
+async function restorePendingPurchaseAction() {
+  const pending = state.pendingPurchaseAction;
+  if (!pending || !state.token || !state.user) return;
+  state.pendingPurchaseAction = null;
+  const { productId, quantity, action } = pending;
+  try {
+    const { box } = await api(`/api/boxes/${productId}`);
+    if (!box || box.status !== 'active' || box.quantityLeft <= 0) {
+      toast(`Sản phẩm "${box?.title || '#' + productId}" đã hết hàng hoặc ngừng bán.`, true);
+      return;
+    }
+    if (box.quantityLeft < quantity) {
+      toast(`Sản phẩm "${box.title}" chỉ còn ${box.quantityLeft} gói, không đủ ${quantity} gói bạn chọn.`, true);
+      return;
+    }
+    if (action === 'add_to_cart') {
+      await api('/api/cart/add', { method: 'POST', body: { boxId: box.id, quantity } });
+      toast(`🛒 Đã thêm "${box.title}" vào giỏ hàng!`);
+      await loadCart();
+    } else if (action === 'buy_now') {
+      await openBoxModal(box.id, { initialQty: quantity, showBuyNow: true });
+      toast('Đã khôi phục thao tác mua. Vui lòng kiểm tra và xác nhận đặt hàng.');
+    }
+  } catch (err) {
+    toast(err.message || 'Không thể khôi phục thao tác trước đó.', true);
   }
 }
 
@@ -142,6 +189,7 @@ function logoutUser() {
   state.token = '';
   state.user = null;
   state.notifications = [];
+  state.pendingPurchaseAction = null;
   state.cart = { items: [], selectedTotal: 0, selectedSaved: 0, count: 0 };
   localStorage.removeItem('loop_token');
   const notifBadge = $('#notifBadge');
@@ -536,7 +584,7 @@ function renderDanangMap() {
   setTimeout(() => state.map.invalidateSize(), 150);
 }
 
-async function openBoxModal(boxId) {
+async function openBoxModal(boxId, opts = {}) {
   try {
     const { box } = await api(`/api/boxes/${boxId}`);
     const breakdown = box.matchBreakdown || {};
@@ -607,20 +655,25 @@ async function openBoxModal(boxId) {
 
     // ── Điều chỉnh số lượng ─────────────────────────────────────────────────
     const qtyInput = $('#orderQty');
+    if (opts.initialQty) {
+      qtyInput.value = Math.max(1, Math.min(Number(opts.initialQty) || 1, box.quantityLeft));
+    }
     function updateModalPrice() {
       const q = Math.max(1, Math.min(Number(qtyInput.value) || 1, box.quantityLeft));
       qtyInput.value = q;
       $('#modalTotalPrice').textContent = fmtVnd(box.rescuePrice * q);
       $('#modalSavedLabel').textContent = ` · Tiết kiệm ${fmtVnd((box.originalPrice - box.rescuePrice) * q)}`;
     }
+    updateModalPrice();
     $('#qtyDecBtn').addEventListener('click', () => { qtyInput.value = Math.max(1, Number(qtyInput.value) - 1); updateModalPrice(); });
     $('#qtyIncBtn').addEventListener('click', () => { qtyInput.value = Math.min(box.quantityLeft, Number(qtyInput.value) + 1); updateModalPrice(); });
     qtyInput.addEventListener('input', updateModalPrice);
 
     // ── Thêm vào giỏ hàng ──────────────────────────────────────────────────
     $('#modalAddCartBtn').addEventListener('click', async () => {
+      const qty = Math.max(1, Number(qtyInput.value) || 1);
+      if (!requireLoginForAction(box.id, qty, 'add_to_cart')) return;
       try {
-        const qty = Math.max(1, Number(qtyInput.value) || 1);
         await api('/api/cart/add', { method: 'POST', body: { boxId: box.id, quantity: qty } });
         toast(`🛒 Đã thêm "${box.title}" vào giỏ hàng!`);
         $('#boxModal').classList.add('hidden');
@@ -631,8 +684,16 @@ async function openBoxModal(boxId) {
     });
 
     // ── Mua ngay ───────────────────────────────────────────────────────────
-    let buyNowMode = false;
+    let buyNowMode = Boolean(opts.showBuyNow);
+    let buyNowIdemKey = null;
+    let buyNowSig = '';
+    if (buyNowMode) {
+      $('#modalPayBlock').classList.remove('hidden');
+      $('#modalBuyNowBtn').textContent = '✅ Xác nhận đặt & Nhận mã QR';
+    }
     $('#modalBuyNowBtn').addEventListener('click', async () => {
+      const qty = Math.max(1, Number(qtyInput.value) || 1);
+      if (!requireLoginForAction(box.id, qty, 'buy_now')) return;
       if (!buyNowMode) {
         // Lần đầu bấm: hiện ô thanh toán
         buyNowMode = true;
@@ -642,12 +703,18 @@ async function openBoxModal(boxId) {
       }
       // Lần hai bấm: đặt hàng
       try {
-        const qty = Math.max(1, Number(qtyInput.value) || 1);
         const paymentMethod = $('#orderPay').value;
+        const sig = `${box.id}:${qty}:${paymentMethod}`;
+        if (!buyNowIdemKey || buyNowSig !== sig) {
+          buyNowIdemKey = createIdempotencyKey();
+          buyNowSig = sig;
+        }
         const { order } = await api('/api/orders', {
           method: 'POST',
+          headers: { 'Idempotency-Key': buyNowIdemKey },
           body: { boxId: box.id, quantity: qty, paymentMethod }
         });
+        buyNowIdemKey = null;
         $('#boxModal').classList.add('hidden');
         toast(`✅ Đặt thành công ${order.orderCode}! Mã QR đã sẵn sàng.`);
         await loadRescuerWorkspace();
@@ -1209,7 +1276,9 @@ function bindEvents() {
       updateUserHeader();
       $('#authModal').classList.add('hidden');
       toast(`Xin chào ${data.user.name}!`);
-      await switchView(data.user.role);
+      await switchView(state.pendingPurchaseAction ? 'rescuer' : data.user.role);
+      await loadCart();
+      await restorePendingPurchaseAction();
     } catch (err) {
       showAuthError(err.message);
     }
@@ -1251,7 +1320,9 @@ function bindEvents() {
       updateUserHeader();
       $('#authModal').classList.add('hidden');
       toast('Đăng ký thành công! Chào mừng bạn đến với LOOP Đà Nẵng.');
-      await switchView(data.user.role);
+      await switchView(state.pendingPurchaseAction ? 'rescuer' : data.user.role);
+      await loadCart();
+      await restorePendingPurchaseAction();
     } catch (err) {
       showAuthError(err.message);
     }
@@ -1635,15 +1706,30 @@ function bindCartEvents() {
   });
 
   // Thanh toán giỏ hàng (các item đang chọn)
+  let cartCheckoutIdemKey = null;
+  let cartCheckoutSig = '';
   $('#cartCheckoutBtn').addEventListener('click', async () => {
+    if (!state.token || !state.user) {
+      showAuthError('');
+      $('#authModal').classList.remove('hidden');
+      toast('Vui lòng đăng nhập để thanh toán.');
+      return;
+    }
     const selected = (state.cart.items || []).filter(i => i.selected && i.status === 'active');
     if (selected.length === 0) { toast('Vui lòng chọn ít nhất 1 sản phẩm để thanh toán.', true); return; }
     const paymentMethod = $('#cartPayMethod').value;
+    const sig = `${paymentMethod}:${selected.map(i => `${i.id}x${i.quantity}`).join(',')}`;
+    if (!cartCheckoutIdemKey || cartCheckoutSig !== sig) {
+      cartCheckoutIdemKey = createIdempotencyKey();
+      cartCheckoutSig = sig;
+    }
     try {
       const { orders, message } = await api('/api/cart/checkout', {
         method: 'POST',
+        headers: { 'Idempotency-Key': cartCheckoutIdemKey },
         body: { paymentMethod }
       });
+      cartCheckoutIdemKey = null;
       $('#cartDrawer').classList.add('hidden');
       toast(`🎉 ${message}`);
       await loadCart();

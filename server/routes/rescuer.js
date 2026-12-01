@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import QRCode from 'qrcode';
-import { db } from '../db.js';
+import { db, extractIdempotencyKey, claimIdempotencyKey, saveIdempotencyKey } from '../db.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { computeSmartMatch, haversineKm } from '../services/smartMatch.js';
 import { safeJsonArray } from '../services/matchNotifier.js';
@@ -237,82 +237,111 @@ rescuerRouter.put('/smart-match/profile', requireAuth, (req, res) => {
 
 rescuerRouter.post('/orders', requireAuth, async (req, res) => {
   const { boxId, quantity = 1, paymentMethod = 'momo' } = req.body || {};
-  const qty = Math.max(1, Math.min(5, Number(quantity || 1)));
+  const qty = Number(quantity);
   if (!boxId) {
     return res.status(400).json({ error: 'Thiếu mã gói thực phẩm (boxId).' });
+  }
+  if (!Number.isInteger(qty) || qty < 1 || qty > 5) {
+    return res.status(400).json({ error: 'Số lượng đặt phải là số nguyên từ 1 đến 5.' });
   }
   if (!['momo', 'vnpay', 'cash'].includes(paymentMethod)) {
     return res.status(400).json({ error: 'Phương thức thanh toán không hợp lệ.' });
   }
 
+  const idemKey = extractIdempotencyKey(req);
+  const endpoint = 'POST /api/orders';
   const lock = await acquireBoxLock(boxId, `user-${req.user.id}`);
   try {
-    const box = db.prepare('SELECT * FROM food_boxes WHERE id = ?').get(boxId);
-    if (!box || box.status !== 'active') {
-      return res.status(404).json({ error: 'Gói thực phẩm không còn mở bán.' });
-    }
-    if (box.quantityLeft < qty) {
-      return res.status(409).json({ error: `Chỉ còn ${box.quantityLeft} gói tại cửa hàng.` });
-    }
-
-    const totalVnd = box.rescuePrice * qty;
-    const savedVnd = Math.max(0, (box.originalPrice - box.rescuePrice) * qty);
-    const weightKg = Number((box.weightKg * qty).toFixed(2));
-    const suffix = crypto.randomBytes(2).toString('hex').toUpperCase();
-    const orderCode = `LP-DN-${Date.now().toString().slice(-4)}-${suffix}`;
-    const qrToken = `QR-${orderCode}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-    const pickupWindow = `${box.pickupStart}–${box.pickupEnd}`;
+    let resultOrder = null;
+    let replayBody = null;
+    let replayStatus = 201;
 
     db.exec('BEGIN IMMEDIATE');
     try {
-      const freshBox = db.prepare('SELECT quantityLeft FROM food_boxes WHERE id = ?').get(boxId);
-      if (!freshBox || freshBox.quantityLeft < qty) {
+      const idem = claimIdempotencyKey(req.user.id, endpoint, idemKey);
+      if (idem.status === 'duplicate') {
         db.exec('ROLLBACK');
-        return res.status(409).json({ error: 'Gói vừa được đặt hết, vui lòng chọn gói khác.' });
+        if (idem.existing?.statusCode > 0 && idem.existing.responseJson) {
+          replayStatus = idem.existing.statusCode;
+          replayBody = JSON.parse(idem.existing.responseJson);
+        } else {
+          return res.status(409).json({ error: 'Yêu cầu đặt hàng đang được xử lý hoặc bị trùng lặp.' });
+        }
+      } else {
+        const box = db.prepare('SELECT * FROM food_boxes WHERE id = ?').get(boxId);
+        if (!box || (box.status !== 'active' && box.status !== 'sold_out')) {
+          db.exec('ROLLBACK');
+          return res.status(404).json({ error: 'Gói thực phẩm không còn mở bán.' });
+        }
+        if (box.status === 'sold_out') {
+          db.exec('ROLLBACK');
+          return res.status(409).json({ error: 'Gói vừa được đặt hết, vui lòng chọn gói khác.' });
+        }
+
+        const updateRes = db.prepare(`
+          UPDATE food_boxes
+          SET quantityLeft = quantityLeft - ?,
+              status = CASE WHEN quantityLeft - ? = 0 THEN 'sold_out' ELSE status END
+          WHERE id = ? AND status = 'active' AND quantityLeft >= ?
+        `).run(qty, qty, boxId, qty);
+
+        if (updateRes.changes === 0) {
+          db.exec('ROLLBACK');
+          return res.status(409).json({
+            error: box.quantityLeft > 0
+              ? `Chỉ còn ${box.quantityLeft} gói tại cửa hàng.`
+              : 'Gói vừa được đặt hết, vui lòng chọn gói khác.'
+          });
+        }
+
+        const totalVnd = box.rescuePrice * qty;
+        const savedVnd = Math.max(0, (box.originalPrice - box.rescuePrice) * qty);
+        const weightKg = Number((box.weightKg * qty).toFixed(2));
+        const suffix = crypto.randomBytes(2).toString('hex').toUpperCase();
+        const orderCode = `LP-DN-${Date.now().toString().slice(-4)}-${suffix}`;
+        const qrToken = `QR-${orderCode}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+        const pickupWindow = `${box.pickupStart}–${box.pickupEnd}`;
+
+        const info = db.prepare(`
+          INSERT INTO orders (
+            orderCode, boxId, storeId, userId, quantity, totalVnd, savedVnd, weightKg,
+            paymentMethod, paymentStatus, status, qrToken, pickupWindow
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', 'reserved', ?, ?)
+        `).run(orderCode, box.id, box.storeId, req.user.id, qty, totalVnd, savedVnd, weightKg, paymentMethod, qrToken, pickupWindow);
+
+        db.prepare(`
+          INSERT INTO notifications (userId, type, title, body, boxId)
+          VALUES (?, 'order', ?, ?, ?)
+        `).run(
+          req.user.id,
+          `Đặt thành công ${orderCode}`,
+          `Hãy mang mã QR đến cửa hàng trong khung ${pickupWindow} để nhận gói thực phẩm của bạn.`,
+          box.id
+        );
+
+        resultOrder = db.prepare(`
+          SELECT o.*, fb.title AS boxTitle, fb.category AS boxCategory, s.name AS storeName, s.address AS storeAddress, s.district AS storeDistrict
+          FROM orders o
+          JOIN food_boxes fb ON fb.id = o.boxId
+          JOIN stores s ON s.id = o.storeId
+          WHERE o.id = ?
+        `).get(info.lastInsertRowid);
+
+        saveIdempotencyKey(req.user.id, endpoint, idemKey, 201, { order: resultOrder });
+        db.exec('COMMIT');
       }
-      const nextLeft = freshBox.quantityLeft - qty;
-      db.prepare(`
-        UPDATE food_boxes
-        SET quantityLeft = ?, status = CASE WHEN ? = 0 THEN 'sold_out' ELSE status END
-        WHERE id = ?
-      `).run(nextLeft, nextLeft, boxId);
-
-      const info = db.prepare(`
-        INSERT INTO orders (
-          orderCode, boxId, storeId, userId, quantity, totalVnd, savedVnd, weightKg,
-          paymentMethod, paymentStatus, status, qrToken, pickupWindow
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', 'reserved', ?, ?)
-      `).run(orderCode, box.id, box.storeId, req.user.id, qty, totalVnd, savedVnd, weightKg, paymentMethod, qrToken, pickupWindow);
-
-      db.prepare(`
-        INSERT INTO notifications (userId, type, title, body, boxId)
-        VALUES (?, 'order', ?, ?, ?)
-      `).run(
-        req.user.id,
-        `Đặt thành công ${orderCode}`,
-        `Hãy mang mã QR đến cửa hàng trong khung ${pickupWindow} để nhận gói thực phẩm của bạn.`,
-        box.id
-      );
-      db.exec('COMMIT');
-
-      const order = db.prepare(`
-        SELECT o.*, fb.title AS boxTitle, fb.category AS boxCategory, s.name AS storeName, s.address AS storeAddress, s.district AS storeDistrict
-        FROM orders o
-        JOIN food_boxes fb ON fb.id = o.boxId
-        JOIN stores s ON s.id = o.storeId
-        WHERE o.id = ?
-      `).get(info.lastInsertRowid);
-
-      const qrDataUrl = await QRCode.toDataURL(
-        JSON.stringify({ orderCode: order.orderCode, qrToken: order.qrToken }),
-        { width: 220, margin: 1 }
-      );
-
-      return res.status(201).json({ order: { ...order, qrDataUrl } });
     } catch (err) {
       try { db.exec('ROLLBACK'); } catch {}
       throw err;
     }
+
+    const finalOrder = replayBody?.order || resultOrder;
+    const qrDataUrl = await QRCode.toDataURL(
+      JSON.stringify({ orderCode: finalOrder.orderCode, qrToken: finalOrder.qrToken }),
+      { width: 220, margin: 1 }
+    );
+
+    return res.status(replayBody ? replayStatus : 201).json({ order: { ...finalOrder, qrDataUrl } });
   } finally {
     await releaseBoxLock(boxId, lock.token);
   }

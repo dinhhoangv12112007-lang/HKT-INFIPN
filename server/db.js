@@ -119,6 +119,17 @@ export function initSchema() {
       status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'ended')),
       createdAt TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS idempotency_keys (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      endpoint TEXT NOT NULL,
+      key TEXT NOT NULL,
+      statusCode INTEGER NOT NULL DEFAULT 0,
+      responseJson TEXT NOT NULL DEFAULT '',
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(userId, endpoint, key)
+    );
   `);
 
   try {
@@ -130,6 +141,42 @@ export function initSchema() {
   } catch (err) {
     console.warn('[LOOP DB] Không thể tạo unique index cho users.phone:', err.message);
   }
+}
+
+export function extractIdempotencyKey(req) {
+  const raw = req.get('Idempotency-Key') || req.body?.idempotencyKey;
+  if (typeof raw !== 'string') return '';
+  return raw.trim().slice(0, 128);
+}
+
+export function claimIdempotencyKey(userId, endpoint, key) {
+  if (!key) return { status: 'none' };
+  try {
+    db.prepare(`
+      INSERT INTO idempotency_keys (userId, endpoint, key, statusCode, responseJson)
+      VALUES (?, ?, ?, 0, '')
+    `).run(userId, endpoint, key);
+    return { status: 'claimed' };
+  } catch (err) {
+    if (String(err?.message || '').includes('UNIQUE')) {
+      const existing = db.prepare(`
+        SELECT statusCode, responseJson
+        FROM idempotency_keys
+        WHERE userId = ? AND endpoint = ? AND key = ?
+      `).get(userId, endpoint, key);
+      return { status: 'duplicate', existing };
+    }
+    throw err;
+  }
+}
+
+export function saveIdempotencyKey(userId, endpoint, key, statusCode, payload) {
+  if (!key) return;
+  db.prepare(`
+    UPDATE idempotency_keys
+    SET statusCode = ?, responseJson = ?
+    WHERE userId = ? AND endpoint = ? AND key = ?
+  `).run(statusCode, JSON.stringify(payload), userId, endpoint, key);
 }
 
 export function seedIfEmpty() {

@@ -9,8 +9,9 @@
  *   POST   /api/cart/checkout     - Mua các sản phẩm đã chọn trong giỏ
  */
 
+import crypto from 'node:crypto';
 import { Router } from 'express';
-import { db } from '../db.js';
+import { db, extractIdempotencyKey, claimIdempotencyKey, saveIdempotencyKey } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 
 export const cartRouter = Router();
@@ -78,14 +79,26 @@ cartRouter.post('/add', requireAuth, (req, res) => {
   const { boxId, quantity = 1 } = req.body || {};
   if (!boxId) return res.status(400).json({ error: 'Thiếu boxId.' });
 
+  const qty = Number(quantity);
+  if (!Number.isInteger(qty) || qty < 1) {
+    return res.status(400).json({ error: 'Số lượng phải là số nguyên dương.' });
+  }
+
   const box = db.prepare(`SELECT * FROM food_boxes WHERE id = ? AND status = 'active'`).get(boxId);
   if (!box) return res.status(404).json({ error: 'Sản phẩm không tồn tại hoặc đã ngừng bán.' });
-
-  const qty = Math.max(1, Math.min(Number(quantity), box.quantityLeft));
+  if (box.quantityLeft <= 0) {
+    return res.status(409).json({ error: 'Sản phẩm đã hết hàng.' });
+  }
+  if (qty > box.quantityLeft) {
+    return res.status(409).json({ error: `Chỉ còn ${box.quantityLeft} gói tại cửa hàng.` });
+  }
 
   // Nếu đã có trong giỏ → cộng thêm số lượng (không vượt quá tồn kho)
   const existing = db.prepare('SELECT * FROM cart_items WHERE userId = ? AND boxId = ?').get(req.user.id, box.id);
   if (existing) {
+    if (existing.quantity >= box.quantityLeft) {
+      return res.status(409).json({ error: `Giỏ hàng đã đạt tối đa ${box.quantityLeft} gói còn lại.` });
+    }
     const newQty = Math.min(existing.quantity + qty, box.quantityLeft);
     db.prepare('UPDATE cart_items SET quantity = ?, selected = 1 WHERE id = ?').run(newQty, existing.id);
     const updated = db.prepare('SELECT * FROM cart_items WHERE id = ?').get(existing.id);
@@ -107,16 +120,26 @@ cartRouter.patch('/:itemId', requireAuth, (req, res) => {
   if (!item) return res.status(404).json({ error: 'Không tìm thấy sản phẩm trong giỏ hàng.' });
 
   const { quantity, selected } = req.body || {};
-  const box = db.prepare('SELECT quantityLeft FROM food_boxes WHERE id = ?').get(item.boxId);
-
-  const newQty = quantity !== undefined
-    ? Math.max(1, Math.min(Number(quantity), box?.quantityLeft || item.quantity))
-    : item.quantity;
+  let newQty = item.quantity;
+  if (quantity !== undefined) {
+    const qty = Number(quantity);
+    if (!Number.isInteger(qty) || qty < 1) {
+      return res.status(400).json({ error: 'Số lượng phải là số nguyên dương.' });
+    }
+    const box = db.prepare('SELECT quantityLeft, status FROM food_boxes WHERE id = ?').get(item.boxId);
+    if (!box || box.status !== 'active' || box.quantityLeft <= 0) {
+      return res.status(409).json({ error: 'Sản phẩm đã hết hàng hoặc ngừng bán.' });
+    }
+    if (qty > box.quantityLeft) {
+      return res.status(409).json({ error: `Chỉ còn ${box.quantityLeft} gói tại cửa hàng.` });
+    }
+    newQty = qty;
+  }
 
   const newSelected = selected !== undefined ? (selected ? 1 : 0) : item.selected;
 
-  db.prepare('UPDATE cart_items SET quantity = ?, selected = ? WHERE id = ?')
-    .run(newQty, newSelected, item.id);
+  db.prepare('UPDATE cart_items SET quantity = ?, selected = ? WHERE id = ? AND userId = ?')
+    .run(newQty, newSelected, item.id, req.user.id);
 
   const updated = db.prepare('SELECT * FROM cart_items WHERE id = ?').get(item.id);
   return res.json({ item: updated });
@@ -144,61 +167,83 @@ cartRouter.delete('/', requireAuth, (req, res) => {
 // ─── POST /api/cart/checkout ───────────────────────────────────────────────────
 cartRouter.post('/checkout', requireAuth, (req, res) => {
   const { paymentMethod = 'momo', itemIds } = req.body || {};
-
-  // Lấy các item đang được chọn (hoặc theo itemIds nếu truyền vào)
-  let items;
-  if (Array.isArray(itemIds) && itemIds.length > 0) {
-    const placeholders = itemIds.map(() => '?').join(',');
-    items = db.prepare(`
-      SELECT ci.*, fb.rescuePrice, fb.originalPrice, fb.quantityLeft, fb.weightKg,
-             fb.pickupStart, fb.pickupEnd, fb.title, fb.status,
-             s.id AS storeId
-      FROM cart_items ci
-      JOIN food_boxes fb ON fb.id = ci.boxId
-      JOIN stores     s  ON s.id  = fb.storeId
-      WHERE ci.id IN (${placeholders}) AND ci.userId = ?
-    `).all(...itemIds, req.user.id);
-  } else {
-    items = db.prepare(`
-      SELECT ci.*, fb.rescuePrice, fb.originalPrice, fb.quantityLeft, fb.weightKg,
-             fb.pickupStart, fb.pickupEnd, fb.title, fb.status,
-             s.id AS storeId
-      FROM cart_items ci
-      JOIN food_boxes fb ON fb.id = ci.boxId
-      JOIN stores     s  ON s.id  = fb.storeId
-      WHERE ci.userId = ? AND ci.selected = 1
-    `).all(req.user.id);
+  if (!['momo', 'vnpay', 'cash'].includes(paymentMethod)) {
+    return res.status(400).json({ error: 'Phương thức thanh toán không hợp lệ.' });
   }
 
-  if (items.length === 0) {
-    return res.status(400).json({ error: 'Không có sản phẩm nào được chọn để thanh toán.' });
-  }
+  const idemKey = extractIdempotencyKey(req);
+  const endpoint = 'POST /api/cart/checkout';
 
-  // Validate tồn kho
-  for (const item of items) {
-    if (item.status !== 'active') {
-      return res.status(409).json({ error: `Sản phẩm "${item.title}" đã ngừng bán.` });
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const idem = claimIdempotencyKey(req.user.id, endpoint, idemKey);
+    if (idem.status === 'duplicate') {
+      db.exec('ROLLBACK');
+      if (idem.existing?.statusCode > 0 && idem.existing.responseJson) {
+        return res.status(idem.existing.statusCode).json(JSON.parse(idem.existing.responseJson));
+      }
+      return res.status(409).json({ error: 'Yêu cầu thanh toán đang được xử lý hoặc bị trùng lặp.' });
     }
-    if (item.quantity > item.quantityLeft) {
-      return res.status(409).json({
-        error: `Sản phẩm "${item.title}" chỉ còn ${item.quantityLeft} gói, bạn chọn ${item.quantity}.`
-      });
+
+    // Lấy các item đang được chọn (hoặc theo itemIds nếu truyền vào) của chính user
+    let items;
+    if (Array.isArray(itemIds) && itemIds.length > 0) {
+      const placeholders = itemIds.map(() => '?').join(',');
+      items = db.prepare(`
+        SELECT ci.*, fb.rescuePrice, fb.originalPrice, fb.quantityLeft, fb.weightKg,
+               fb.pickupStart, fb.pickupEnd, fb.title, fb.status,
+               s.id AS storeId
+        FROM cart_items ci
+        JOIN food_boxes fb ON fb.id = ci.boxId
+        JOIN stores     s  ON s.id  = fb.storeId
+        WHERE ci.id IN (${placeholders}) AND ci.userId = ?
+      `).all(...itemIds, req.user.id);
+    } else {
+      items = db.prepare(`
+        SELECT ci.*, fb.rescuePrice, fb.originalPrice, fb.quantityLeft, fb.weightKg,
+               fb.pickupStart, fb.pickupEnd, fb.title, fb.status,
+               s.id AS storeId
+        FROM cart_items ci
+        JOIN food_boxes fb ON fb.id = ci.boxId
+        JOIN stores     s  ON s.id  = fb.storeId
+        WHERE ci.userId = ? AND ci.selected = 1
+      `).all(req.user.id);
     }
-  }
 
-  const orders = [];
+    if (items.length === 0) {
+      db.exec('ROLLBACK');
+      return res.status(400).json({ error: 'Không có sản phẩm nào được chọn để thanh toán.' });
+    }
 
-  // Transaction: tạo đơn hàng cho từng sản phẩm
-  const createOrders = db.transaction(() => {
+    const orders = [];
     for (const item of items) {
+      if (item.status !== 'active') {
+        db.exec('ROLLBACK');
+        return res.status(409).json({ error: `Sản phẩm "${item.title}" đã ngừng bán.` });
+      }
+
+      const updateRes = db.prepare(`
+        UPDATE food_boxes
+        SET quantityLeft = quantityLeft - ?,
+            status = CASE WHEN quantityLeft - ? = 0 THEN 'sold_out' ELSE status END
+        WHERE id = ? AND status = 'active' AND quantityLeft >= ?
+      `).run(item.quantity, item.quantity, item.boxId, item.quantity);
+
+      if (updateRes.changes === 0) {
+        db.exec('ROLLBACK');
+        return res.status(409).json({
+          error: `Sản phẩm "${item.title}" đã hết hàng hoặc chỉ còn ${item.quantityLeft} gói.`
+        });
+      }
+
       const ts = Date.now();
-      const rand = Math.floor(Math.random() * 9000 + 1000);
+      const rand = crypto.randomBytes(2).toString('hex').toUpperCase();
       const orderCode = `LP-CART-${ts}-${rand}`;
-      const qrToken   = `QR-CART-${ts}-${rand}`;
+      const qrToken = `QR-CART-${ts}-${rand}`;
 
       const totalVnd = item.rescuePrice * item.quantity;
-      const savedVnd = (item.originalPrice - item.rescuePrice) * item.quantity;
-      const weightKg = item.weightKg * item.quantity;
+      const savedVnd = Math.max(0, (item.originalPrice - item.rescuePrice) * item.quantity);
+      const weightKg = Number((item.weightKg * item.quantity).toFixed(2));
       const pickupWindow = `${item.pickupStart}–${item.pickupEnd}`;
 
       db.prepare(`
@@ -213,20 +258,7 @@ cartRouter.post('/checkout', requireAuth, (req, res) => {
         paymentMethod, qrToken, pickupWindow
       );
 
-      // Giảm tồn kho
-      const newQty = item.quantityLeft - item.quantity;
-      db.prepare(`
-        UPDATE food_boxes
-        SET quantityLeft = ?, status = ?
-        WHERE id = ?
-      `).run(
-        newQty,
-        newQty === 0 ? 'sold_out' : 'active',
-        item.boxId
-      );
-
-      // Xóa item khỏi giỏ hàng sau khi đặt thành công
-      db.prepare('DELETE FROM cart_items WHERE id = ?').run(item.id);
+      db.prepare('DELETE FROM cart_items WHERE id = ? AND userId = ?').run(item.id, req.user.id);
 
       const order = db.prepare(`
         SELECT o.*, fb.title AS boxTitle, s.name AS storeName, s.district AS storeDistrict
@@ -238,13 +270,18 @@ cartRouter.post('/checkout', requireAuth, (req, res) => {
 
       orders.push(order);
     }
-  });
 
-  createOrders();
+    const payload = {
+      orders,
+      count: orders.length,
+      message: `Đặt hàng thành công ${orders.length} sản phẩm từ giỏ hàng!`
+    };
+    saveIdempotencyKey(req.user.id, endpoint, idemKey, 201, payload);
+    db.exec('COMMIT');
 
-  return res.status(201).json({
-    orders,
-    count: orders.length,
-    message: `Đặt hàng thành công ${orders.length} sản phẩm từ giỏ hàng!`
-  });
+    return res.status(201).json(payload);
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch {}
+    throw err;
+  }
 });
