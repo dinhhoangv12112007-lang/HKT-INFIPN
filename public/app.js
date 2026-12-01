@@ -12,6 +12,9 @@ const state = {
   expandedOrders: new Set(),
   storeOrders: [],
   storeOrderFilter: 'all',
+  commPanel: 'review',
+  pendingReviewOrders: [],
+  reportTargets: { boxes: [], stores: [], users: [] },
   notifications: [],
   smartProfile: null,
   selectedSampleImg: '/assets/bakery-box.svg',
@@ -204,10 +207,30 @@ async function loadNotifications() {
 
 /* ==================== VIEW 1: RESCUER ==================== */
 async function loadRescuerWorkspace() {
-  await Promise.all([loadPublicStats(), loadSmartMatchProfile(), loadStoresAndBoxes(), loadMyOrders(), loadNotifications()]);
+  await Promise.all([
+    loadPublicStats(),
+    loadSmartMatchProfile(),
+    loadStoresAndBoxes(),
+    loadMyOrders(),
+    loadNotifications(),
+    refreshPendingReviewCount()
+  ]);
   if (state.rescuerTab === 'impact') {
     await loadMyImpact();
   }
+  if (state.rescuerTab === 'reviews') {
+    await loadReviewsWorkspace();
+  }
+}
+
+async function refreshPendingReviewCount() {
+  if (!state.token) return;
+  try {
+    const data = await api('/api/reviews/mine');
+    state.pendingReviewOrders = data.pendingReviewOrders || [];
+    const el = $('#pendingReviewCount');
+    if (el) el.textContent = state.pendingReviewOrders.length;
+  } catch {}
 }
 
 async function loadSmartMatchProfile() {
@@ -348,13 +371,22 @@ function renderDanangMap() {
 
 async function openBoxModal(boxId) {
   try {
-    const { box } = await api(`/api/boxes/${boxId}`);
+    const [{ box }, revRes] = await Promise.all([
+      api(`/api/boxes/${boxId}`),
+      api(`/api/reviews?storeId=&boxId=${boxId}&limit=2`).catch(() => ({ reviews: [], summary: {} }))
+    ]);
+    const storeRevRes = await api(`/api/reviews?storeId=${box.storeId}&limit=2`).catch(() => ({ reviews: [], summary: {} }));
+    const revSummary = storeRevRes.summary || revRes.summary || {};
+    const sampleReviews = storeRevRes.reviews || [];
     const breakdown = box.matchBreakdown || {};
     const body = $('#boxModalBody');
     body.innerHTML = `
       <img src="${esc(box.imageUrl || '/assets/bakery-box.svg')}" alt="${esc(box.title)}" style="width:100%;height:190px;object-fit:cover;border-radius:12px" />
       <div style="margin-top:12px">
-        <span class="pill-green">${esc(box.category)} · ${box.matchScore ?? 85}% Smart Match</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="pill-green">${esc(box.category)} · ${box.matchScore ?? 85}% Smart Match</span>
+          <span class="score-chip">★ ${Number(revSummary.avgOverallRating || box.storeRating || 4.8).toFixed(1)} (${revSummary.totalReviews || 0} đánh giá)</span>
+        </div>
         <h2 style="margin:4px 0">${esc(box.title)}</h2>
         <p class="muted" style="margin:0 0 10px">🏪 ${esc(box.storeName)} — ${esc(box.storeAddress)} (${box.distanceKm} km)</p>
         <p>${esc(box.description)}</p>
@@ -370,6 +402,20 @@ async function openBoxModal(boxId) {
             Khoảng cách: ${breakdown.distance ?? 0}/25 · Giá: ${breakdown.price ?? 0}/25 · Khung giờ: ${breakdown.timeWindow ?? 0}/20 · Loại: ${breakdown.category ?? 0}/20 · Sở thích: ${breakdown.preference ?? 0}/10
           </div>
         </div>
+        ${
+          sampleReviews.length
+            ? `<div class="card" style="padding:12px;background:#fffdf6;box-shadow:none;margin-bottom:10px">
+                <strong style="font-size:0.84rem">⭐ Đánh giá gần đây về ${esc(box.storeName)}:</strong>
+                ${sampleReviews
+                  .map(
+                    (r) => `<div class="small-note" style="margin-top:6px">
+                      <strong>${esc(r.reviewerName)}</strong> (Người cho: ${r.providerRating}★ · Trải nghiệm: ${r.pickupRating}★) — <em>"${esc(r.comment || 'Rất hài lòng')}"</em>
+                    </div>`
+                  )
+                  .join('')}
+              </div>`
+            : ''
+        }
         <form id="checkoutForm" class="form-grid" style="margin-top:12px">
           <label>Số lượng gói (còn ${box.quantityLeft})
             <input type="number" id="orderQty" min="1" max="${box.quantityLeft}" value="1" />
@@ -381,17 +427,24 @@ async function openBoxModal(boxId) {
               <option value="cash">Thanh toán khi nhận tại quầy</option>
             </select>
           </label>
-          <div class="full-span" style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
+          <div class="full-span" style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;gap:10px;flex-wrap:wrap">
             <div>
               <div class="price-now">${fmtVnd(box.rescuePrice)} / gói</div>
               <div class="small-note muted">Tiết kiệm ${fmtVnd(box.originalPrice - box.rescuePrice)} mỗi gói</div>
             </div>
-            <button type="submit" class="btn btn-primary">Xác nhận đặt &amp; Nhận mã QR</button>
+            <div style="display:flex;gap:8px;align-items:center">
+              <button type="button" class="btn btn-danger-soft btn-sm" id="modalReportBoxBtn">🚩 Báo cáo sản phẩm</button>
+              <button type="submit" class="btn btn-primary">Xác nhận đặt &amp; Nhận mã QR</button>
+            </div>
           </div>
         </form>
       </div>`;
 
     $('#boxModal').classList.remove('hidden');
+    $('#modalReportBoxBtn')?.addEventListener('click', () => {
+      $('#boxModal').classList.add('hidden');
+      openReportForTarget('box', box.id);
+    });
     $('#checkoutForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
@@ -624,6 +677,14 @@ function renderMyOrders() {
                   : ''
               }
               ${
+                ui.key === 'completed' && !o.hasReviewed
+                  ? `<button type="button" class="btn btn-primary btn-sm" data-review-order="${o.id}">⭐ Đánh giá đơn này</button>`
+                  : ui.key === 'completed' && o.hasReviewed
+                  ? `<span class="score-chip">✅ Đã đánh giá (${o.reviewProviderRating || 5}★ / ${o.reviewPickupRating || 5}★)</span>`
+                  : ''
+              }
+              <button type="button" class="btn btn-outline btn-sm" data-report-order-box="${o.boxId}" data-report-order-id="${o.id}">🚩 Báo cáo</button>
+              ${
                 canCancel
                   ? `<button type="button" class="btn btn-danger-soft btn-sm" data-cancel-order="${o.id}">Hủy đơn</button>`
                   : ''
@@ -657,12 +718,22 @@ function renderMyOrders() {
       const id = Number(btn.dataset.confirmReceived);
       try {
         const res = await api(`/api/orders/${id}/confirm-received`, { method: 'POST', body: {} });
-        toast(`Đơn ${res.order.orderCode} đã hoàn thành! Cảm ơn bạn đã giải cứu thực phẩm.`);
-        await Promise.all([loadMyOrders(), loadPublicStats()]);
+        toast(`Đơn ${res.order.orderCode} đã hoàn thành! Bạn có thể đánh giá ngay.`);
+        await Promise.all([loadMyOrders(), loadPublicStats(), refreshPendingReviewCount()]);
       } catch (err) {
         toast(err.message, true);
       }
     });
+  });
+
+  $$('[data-review-order]').forEach((btn) => {
+    btn.addEventListener('click', () => openReviewForOrder(Number(btn.dataset.reviewOrder)));
+  });
+
+  $$('[data-report-order-box]').forEach((btn) => {
+    btn.addEventListener('click', () =>
+      openReportForTarget('box', Number(btn.dataset.reportOrderBox), Number(btn.dataset.reportOrderId))
+    );
   });
 
   $$('[data-cancel-order]').forEach((btn) => {
@@ -747,10 +818,261 @@ function switchRescuerTab(tab) {
   $$('[data-rescuer-tab]').forEach((b) => b.classList.toggle('active', b.dataset.rescuerTab === tab));
   $('#rescuer-tab-explore').classList.toggle('hidden', tab !== 'explore');
   $('#rescuer-tab-orders').classList.toggle('hidden', tab !== 'orders');
+  $('#rescuer-tab-reviews').classList.toggle('hidden', tab !== 'reviews');
   $('#rescuer-tab-impact').classList.toggle('hidden', tab !== 'impact');
   if (tab === 'explore' && state.map) setTimeout(() => state.map.invalidateSize(), 100);
   if (tab === 'orders') loadMyOrders();
+  if (tab === 'reviews') loadReviewsWorkspace();
   if (tab === 'impact') loadMyImpact();
+}
+
+/* ==================== REVIEWS, FEEDBACK & REPORTING ==================== */
+const STAR_WORDS = { 1: '1/5 · Rất tệ', 2: '2/5 · Chưa tốt', 3: '3/5 · Bình thường', 4: '4/5 · Hài lòng', 5: '5/5 · Tuyệt vời' };
+const REPORT_STATUS_VI = { pending: 'Chờ xử lý', reviewing: 'Đang kiểm tra', resolved: 'Đã xử lý', dismissed: 'Đã đóng' };
+const REPORT_SEV_VI = { low: 'Thấp', medium: 'Trung bình', high: 'Cao', urgent: 'Khẩn cấp' };
+const FEEDBACK_STATUS_VI = { received: 'Đã tiếp nhận', reviewing: 'Đang xem xét', responded: 'Đã phản hồi' };
+const FEEDBACK_CAT_VI = {
+  experience: 'Trải nghiệm ứng dụng',
+  feature: 'Đề xuất tính năng',
+  store_service: 'Dịch vụ cửa hàng',
+  community: 'Cộng đồng Đà Nẵng'
+};
+
+function switchCommunityPanel(panel) {
+  state.commPanel = panel;
+  $$('[data-comm-panel]').forEach((b) => {
+    const active = b.dataset.commPanel === panel;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  $('#comm-panel-review').classList.toggle('hidden', panel !== 'review');
+  $('#comm-panel-feedback').classList.toggle('hidden', panel !== 'feedback');
+  $('#comm-panel-report').classList.toggle('hidden', panel !== 'report');
+}
+
+function setStarRating(groupId, valInputId, textId, score) {
+  const val = Math.max(1, Math.min(5, Number(score || 5)));
+  const hidden = document.getElementById(valInputId);
+  const word = document.getElementById(textId);
+  if (hidden) hidden.value = String(val);
+  if (word) word.textContent = STAR_WORDS[val] || `${val}/5`;
+  document.querySelectorAll(`#${groupId} .star-btn`).forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.star) <= val);
+  });
+}
+
+function populateReportTargets(type, preselectId = null) {
+  const sel = $('#repTargetId');
+  if (!sel) return;
+  const list =
+    type === 'box'
+      ? state.reportTargets.boxes || []
+      : type === 'store'
+      ? state.reportTargets.stores || []
+      : state.reportTargets.users || [];
+
+  if (list.length === 0) {
+    sel.innerHTML = '<option value="">Không có dữ liệu đối tượng</option>';
+    return;
+  }
+
+  sel.innerHTML = list
+    .map((item) => {
+      const label =
+        type === 'box'
+          ? `${item.title} (${item.storeName})`
+          : type === 'store'
+          ? `${item.name} · ${item.district}`
+          : `${item.name} (${item.role === 'store' ? 'Cửa hàng' : 'Người mua'} · ${item.district})`;
+      return `<option value="${item.id}" ${preselectId && Number(preselectId) === item.id ? 'selected' : ''}>${esc(label)}</option>`;
+    })
+    .join('');
+}
+
+async function openReviewForOrder(orderId) {
+  await switchRescuerTab('reviews');
+  switchCommunityPanel('review');
+  const sel = $('#revOrderId');
+  if (sel) sel.value = String(orderId);
+  $$('.pending-order-chip').forEach((c) => c.classList.toggle('active', Number(c.dataset.pickReviewOrder) === orderId));
+  $('#revComment')?.focus();
+}
+
+async function openReportForTarget(targetType, targetId, orderId = '') {
+  if (state.activeView !== 'rescuer') {
+    await switchView('rescuer');
+  }
+  await switchRescuerTab('reviews');
+  switchCommunityPanel('report');
+  $('#repTargetType').value = targetType;
+  $$('[data-rep-type]').forEach((b) => b.classList.toggle('active', b.dataset.repType === targetType));
+  populateReportTargets(targetType, targetId);
+  $('#repOrderId').value = orderId ? String(orderId) : '';
+  $('#repDescription')?.focus();
+}
+
+function renderReviewCardHtml(r, { allowReply = false } = {}) {
+  const tags = Array.isArray(r.tags) ? r.tags : [];
+  return `
+    <article class="review-card">
+      <div class="review-card-head">
+        <div>
+          <strong>${esc(r.reviewerName || 'Người mua')}</strong>
+          <span class="muted small-note"> · ${esc(r.storeName || '')}</span>
+          <div class="small-note muted" style="margin:2px 0 0">${esc(r.boxTitle || '')} ${r.orderCode ? `· <code>${esc(r.orderCode)}</code>` : ''}</div>
+        </div>
+        <span class="muted small-note" style="margin:0">${esc(fmtDateTime(r.createdAt))}</span>
+      </div>
+      <div class="review-stars-pair">
+        <span class="score-chip">🤝 Người cho: ${'★'.repeat(r.providerRating)}${'☆'.repeat(5 - r.providerRating)} (${r.providerRating}/5)</span>
+        <span class="score-chip">✨ Trải nghiệm nhận: ${'★'.repeat(r.pickupRating)}${'☆'.repeat(5 - r.pickupRating)} (${r.pickupRating}/5)</span>
+      </div>
+      ${
+        tags.length
+          ? `<div class="review-tags-row">${tags.map((t) => `<span class="mini-tag">${esc(t)}</span>`).join('')}</div>`
+          : ''
+      }
+      ${r.comment ? `<p class="review-comment">${esc(r.comment)}</p>` : ''}
+      ${
+        r.storeReply
+          ? `<div class="reply-bubble"><strong>💬 Phản hồi từ ${esc(r.storeName || 'Cửa hàng')}:</strong> ${esc(r.storeReply)}</div>`
+          : allowReply
+          ? `<form class="inline-form store-reply-form" data-reply-review="${r.id}" style="margin-top:10px">
+              <input type="text" placeholder="Gửi lời cảm ơn hoặc phản hồi tới khách hàng..." required />
+              <button type="submit" class="btn btn-outline btn-sm">Gửi phản hồi</button>
+            </form>`
+          : ''
+      }
+    </article>`;
+}
+
+async function loadReviewsWorkspace() {
+  if (!state.token) return;
+  try {
+    const [mineRes, allRes, fbRes, repRes, targetsRes] = await Promise.all([
+      api('/api/reviews/mine'),
+      api('/api/reviews?limit=15'),
+      api('/api/feedbacks/mine'),
+      api('/api/reports/mine'),
+      api('/api/reports/targets')
+    ]);
+
+    state.pendingReviewOrders = mineRes.pendingReviewOrders || [];
+    state.reportTargets = targetsRes;
+    $('#pendingReviewCount').textContent = state.pendingReviewOrders.length;
+
+    const sum = allRes.summary || {};
+    $('#commAvgProvider').textContent = sum.totalReviews ? `${Number(sum.avgProviderRating || 0).toFixed(1)}★` : '5.0★';
+    $('#commAvgPickup').textContent = sum.totalReviews ? `${Number(sum.avgPickupRating || 0).toFixed(1)}★` : '5.0★';
+    $('#commTotalReviews').textContent = sum.totalReviews || 0;
+
+    // Pending orders selector + quick chips
+    const pendingChips = $('#pendingOrdersReviewChips');
+    const revOrderSel = $('#revOrderId');
+    if (state.pendingReviewOrders.length === 0) {
+      pendingChips.innerHTML = '<span class="muted small-note">Bạn đã đánh giá tất cả đơn hoàn thành! Hãy đặt & nhận thêm gói mới để đánh giá.</span>';
+      revOrderSel.innerHTML = '<option value="">Chưa có đơn hoàn thành chờ đánh giá</option>';
+    } else {
+      pendingChips.innerHTML = state.pendingReviewOrders
+        .map(
+          (o, idx) =>
+            `<button type="button" class="pending-order-chip ${idx === 0 ? 'active' : ''}" data-pick-review-order="${o.id}">⭐ ${esc(o.orderCode)} · ${esc(o.storeName)}</button>`
+        )
+        .join('');
+      revOrderSel.innerHTML = state.pendingReviewOrders
+        .map((o) => `<option value="${o.id}">${esc(o.orderCode)} — ${esc(o.boxTitle)} (${esc(o.storeName)})</option>`)
+        .join('');
+
+      $$('[data-pick-review-order]').forEach((chip) => {
+        chip.addEventListener('click', () => {
+          revOrderSel.value = chip.dataset.pickReviewOrder;
+          $$('[data-pick-review-order]').forEach((c) => c.classList.toggle('active', c === chip));
+        });
+      });
+    }
+
+    // My reviews & community reviews
+    const myReviews = mineRes.reviews || [];
+    $('#myReviewsList').innerHTML = myReviews.length
+      ? myReviews.map((r) => renderReviewCardHtml(r)).join('')
+      : '<p class="muted small-note">Bạn chưa gửi đánh giá nào.</p>';
+
+    const commReviews = allRes.reviews || [];
+    $('#communityReviewsList').innerHTML = commReviews.length
+      ? commReviews.map((r) => renderReviewCardHtml(r)).join('')
+      : '<p class="muted small-note">Chưa có đánh giá cộng đồng.</p>';
+
+    // Feedback store dropdown + my feedbacks
+    const fbStoreSel = $('#fbStoreId');
+    if (fbStoreSel) {
+      const currentVal = fbStoreSel.value;
+      fbStoreSel.innerHTML =
+        '<option value="">— Phản hồi chung cho nền tảng LOOP —</option>' +
+        (targetsRes.stores || []).map((s) => `<option value="${s.id}">${esc(s.name)} (${esc(s.district)})</option>`).join('');
+      if (currentVal) fbStoreSel.value = currentVal;
+    }
+
+    const feedbacks = fbRes.feedbacks || [];
+    $('#myFeedbacksList').innerHTML = feedbacks.length
+      ? feedbacks
+          .map((f) => {
+            const moodIcon = { love: '😍', happy: '🙂', improve: '🤔' }[f.mood] || '💬';
+            return `
+              <article class="review-card">
+                <div class="review-card-head">
+                  <div>
+                    <strong>${moodIcon} ${esc(f.subject)}</strong>
+                    <div class="small-note muted" style="margin:2px 0 0">
+                      ${esc(FEEDBACK_CAT_VI[f.category] || f.category)} ${f.storeName ? `· 🏪 ${esc(f.storeName)}` : '· Nền tảng LOOP'}
+                    </div>
+                  </div>
+                  <span class="status-pill fb-status-${esc(f.status)}">${esc(FEEDBACK_STATUS_VI[f.status] || f.status)}</span>
+                </div>
+                <p class="review-comment">${esc(f.message)}</p>
+                ${
+                  f.adminReply
+                    ? `<div class="reply-bubble admin-reply"><strong>🛡️ Phản hồi từ LOOP Đà Nẵng:</strong> ${esc(f.adminReply)}</div>`
+                    : ''
+                }
+              </article>`;
+          })
+          .join('')
+      : '<p class="muted small-note">Bạn chưa gửi phản hồi nào.</p>';
+
+    // Reports target dropdown + my reports
+    const curType = $('#repTargetType')?.value || 'box';
+    const curTarget = $('#repTargetId')?.value;
+    populateReportTargets(curType, curTarget);
+
+    const reports = repRes.reports || [];
+    $('#myReportsList').innerHTML = reports.length
+      ? reports
+          .map(
+            (r) => `
+          <article class="review-card">
+            <div class="review-card-head">
+              <div>
+                <strong>${r.targetType === 'box' ? '📦' : r.targetType === 'store' ? '🏪' : '👤'} ${esc(r.targetLabel)}</strong>
+                <div class="small-note muted" style="margin:2px 0 0">${esc(r.reason)} · ${esc(fmtDateTime(r.createdAt))}</div>
+              </div>
+              <div style="display:flex;gap:6px;align-items:center">
+                <span class="status-pill sev-${esc(r.severity)}">${esc(REPORT_SEV_VI[r.severity] || r.severity)}</span>
+                <span class="status-pill rep-status-${esc(r.status)}">${esc(REPORT_STATUS_VI[r.status] || r.status)}</span>
+              </div>
+            </div>
+            <p class="review-comment">${esc(r.description)}</p>
+            ${
+              r.resolutionNote
+                ? `<div class="reply-bubble admin-reply"><strong>🛡️ Kết quả xử lý:</strong> ${esc(r.resolutionNote)}</div>`
+                : ''
+            }
+          </article>`
+          )
+          .join('')
+      : '<p class="muted small-note">Bạn chưa gửi báo cáo vi phạm nào.</p>';
+  } catch (err) {
+    toast(err.message, true);
+  }
 }
 
 /* ==================== VIEW 2: STORE ==================== */
@@ -772,6 +1094,7 @@ async function loadStoreWorkspace(selectedId) {
   // Store Orders Pipeline
   state.storeOrders = data.orders || [];
   renderStoreOrders();
+  await loadStoreReviews(data.activeStore.id);
 
   // Store Boxes
   const boxesEl = $('#storeBoxesList');
@@ -930,6 +1253,38 @@ async function updateStoreOrderStatus(orderId, status, cancelReason = '') {
   }
 }
 
+async function loadStoreReviews(storeId) {
+  try {
+    const { reviews, summary } = await api(`/api/store/reviews?storeId=${storeId}`);
+    const badge = $('#storeReviewScoreBadge');
+    if (badge) {
+      badge.textContent = summary.totalReviews
+        ? `Người cho ${summary.avgProviderRating}★ · Trải nghiệm ${summary.avgPickupRating}★ (${summary.totalReviews})`
+        : 'Chưa có đánh giá';
+    }
+    const list = $('#storeReviewsList');
+    if (!list) return;
+    list.innerHTML = reviews.length
+      ? reviews.map((r) => renderReviewCardHtml(r, { allowReply: true })).join('')
+      : '<p class="muted small-note">Chưa có đánh giá nào từ khách hàng cho cửa hàng này.</p>';
+
+    $$('.store-reply-form').forEach((form) => {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const revId = Number(form.dataset.replyReview);
+        const reply = form.querySelector('input')?.value || '';
+        try {
+          await api(`/api/reviews/${revId}/reply`, { method: 'POST', body: { reply } });
+          toast('Đã gửi lời phản hồi tới khách hàng!');
+          await loadStoreReviews(storeId);
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+    });
+  } catch {}
+}
+
 /* ==================== VIEW 3: ADMIN ==================== */
 async function loadAdminWorkspace() {
   const [overview, storesRes, ordersRes] = await Promise.all([
@@ -1037,6 +1392,115 @@ async function loadAdminWorkspace() {
           .join('')}
       </tbody>
     </table>`;
+
+  await loadAdminCommunity();
+}
+
+async function loadAdminCommunity() {
+  try {
+    const data = await api('/api/admin/community');
+    $('#adminCommunityCounts').textContent = `${data.summary.pendingReports} báo cáo cần xử lý · ${data.summary.openFeedbacks} phản hồi mở`;
+
+    $('#adminReportsList').innerHTML = data.reports.length
+      ? data.reports
+          .map(
+            (r) => `
+          <article class="review-card">
+            <div class="review-card-head">
+              <div>
+                <strong>${r.targetType === 'box' ? '📦' : r.targetType === 'store' ? '🏪' : '👤'} ${esc(r.targetLabel)}</strong>
+                <div class="small-note muted" style="margin:2px 0 0">Báo cáo bởi: ${esc(r.reporterName)} · ${esc(fmtDateTime(r.createdAt))}</div>
+              </div>
+              <div style="display:flex;gap:6px">
+                <span class="status-pill sev-${esc(r.severity)}">${esc(REPORT_SEV_VI[r.severity] || r.severity)}</span>
+                <span class="status-pill rep-status-${esc(r.status)}">${esc(REPORT_STATUS_VI[r.status] || r.status)}</span>
+              </div>
+            </div>
+            <div class="small-note" style="margin-top:6px"><strong>Lý do:</strong> ${esc(r.reason)}</div>
+            <p class="review-comment">${esc(r.description)}</p>
+            ${r.resolutionNote ? `<div class="reply-bubble admin-reply"><strong>Ghi chú xử lý:</strong> ${esc(r.resolutionNote)}</div>` : ''}
+            <div class="mod-actions-row">
+              ${
+                ['pending', 'reviewing'].includes(r.status)
+                  ? `
+                    <button type="button" class="btn btn-outline btn-sm" data-mod-report="${r.id}" data-mod-status="reviewing" data-mod-action="none">Đang kiểm tra</button>
+                    <button type="button" class="btn btn-primary btn-sm" data-mod-report="${r.id}" data-mod-status="resolved" data-mod-action="${r.targetType === 'box' ? 'pause_box' : r.targetType === 'store' ? 'unverify_store' : 'none'}">
+                      ${r.targetType === 'box' ? 'Xử lý & Tạm ẩn gói' : r.targetType === 'store' ? 'Xử lý & Gỡ xác minh' : 'Đánh dấu đã xử lý'}
+                    </button>
+                    <button type="button" class="btn btn-danger-soft btn-sm" data-mod-report="${r.id}" data-mod-status="dismissed" data-mod-action="none">Bỏ qua</button>
+                  `
+                  : ''
+              }
+            </div>
+          </article>`
+          )
+          .join('')
+      : '<p class="muted small-note">Chưa có báo cáo nào.</p>';
+
+    $$('[data-mod-report]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = Number(btn.dataset.modReport);
+        const status = btn.dataset.modStatus;
+        const moderationAction = btn.dataset.modAction;
+        const note = window.prompt('Nhập ghi chú kết quả xử lý (gửi thông báo tới người báo cáo):', 'Admin đã kiểm tra và cập nhật trạng thái xử lý.');
+        if (note === null) return;
+        try {
+          await api(`/api/admin/reports/${id}`, {
+            method: 'PATCH',
+            body: { status, resolutionNote: note, moderationAction }
+          });
+          toast('Đã cập nhật trạng thái xử lý báo cáo!');
+          await loadAdminWorkspace();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+    });
+
+    $('#adminFeedbacksList').innerHTML = data.feedbacks.length
+      ? data.feedbacks
+          .map(
+            (f) => `
+          <article class="review-card">
+            <div class="review-card-head">
+              <div>
+                <strong>${esc(f.subject)}</strong>
+                <div class="small-note muted" style="margin:2px 0 0">${esc(f.authorName)} (${esc(f.authorRole)}) · ${esc(FEEDBACK_CAT_VI[f.category] || f.category)}</div>
+              </div>
+              <span class="status-pill fb-status-${esc(f.status)}">${esc(FEEDBACK_STATUS_VI[f.status] || f.status)}</span>
+            </div>
+            <p class="review-comment">${esc(f.message)}</p>
+            ${
+              f.adminReply
+                ? `<div class="reply-bubble admin-reply"><strong>Đã phản hồi:</strong> ${esc(f.adminReply)}</div>`
+                : `<form class="inline-form admin-fb-reply-form" data-reply-fb="${f.id}" style="margin-top:10px">
+                    <input type="text" placeholder="Nhập phản hồi gửi lại người dùng..." required />
+                    <button type="submit" class="btn btn-primary btn-sm">Trả lời</button>
+                  </form>`
+            }
+          </article>`
+          )
+          .join('')
+      : '<p class="muted small-note">Chưa có phản hồi cộng đồng.</p>';
+
+    $$('.admin-fb-reply-form').forEach((form) => {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fbId = Number(form.dataset.replyFb);
+        const adminReply = form.querySelector('input')?.value || '';
+        try {
+          await api(`/api/admin/feedbacks/${fbId}`, {
+            method: 'PATCH',
+            body: { status: 'responded', adminReply }
+          });
+          toast('Đã gửi phản hồi tới người dùng!');
+          await loadAdminCommunity();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+    });
+  } catch {}
 }
 
 /* ==================== EVENT WIRING ==================== */
@@ -1119,6 +1583,120 @@ function bindEvents() {
       $$('[data-store-order-filter]').forEach((b) => b.classList.toggle('active', b === btn));
       renderStoreOrders();
     });
+  });
+
+  // Reviews, Feedback & Reports Controls
+  $$('[data-comm-panel]').forEach((btn) => {
+    btn.addEventListener('click', () => switchCommunityPanel(btn.dataset.commPanel));
+  });
+
+  $$('#revProviderStars .star-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setStarRating('revProviderStars', 'revProviderVal', 'revProviderText', btn.dataset.star));
+  });
+  $$('#revPickupStars .star-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setStarRating('revPickupStars', 'revPickupVal', 'revPickupText', btn.dataset.star));
+  });
+  $$('#revTagPicker .tag-chip').forEach((chip) => {
+    chip.addEventListener('click', () => chip.classList.toggle('active'));
+  });
+  $$('#fbMoodPicker .mood-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      $('#fbMoodVal').value = btn.dataset.mood;
+      $$('#fbMoodPicker .mood-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    });
+  });
+  $$('[data-rep-type]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const t = btn.dataset.repType;
+      $('#repTargetType').value = t;
+      $$('[data-rep-type]').forEach((b) => b.classList.toggle('active', b === btn));
+      populateReportTargets(t);
+    });
+  });
+  $('#repReasonPreset')?.addEventListener('change', (e) => {
+    $('#repCustomReasonWrap').classList.toggle('hidden', e.target.value !== 'other');
+  });
+
+  $('#reviewSubmitForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const orderId = Number($('#revOrderId').value);
+    if (!orderId) {
+      toast('Chưa có đơn hàng hoàn thành để đánh giá.', true);
+      return;
+    }
+    const tags = $$('#revTagPicker .tag-chip.active').map((c) => c.dataset.tag);
+    try {
+      await api('/api/reviews', {
+        method: 'POST',
+        body: {
+          orderId,
+          providerRating: Number($('#revProviderVal').value),
+          pickupRating: Number($('#revPickupVal').value),
+          tags,
+          comment: $('#revComment').value
+        }
+      });
+      toast('Cảm ơn bạn đã gửi đánh giá! Uy tín cửa hàng đã được cập nhật.');
+      $('#revComment').value = '';
+      $$('#revTagPicker .tag-chip').forEach((c) => c.classList.remove('active'));
+      setStarRating('revProviderStars', 'revProviderVal', 'revProviderText', 5);
+      setStarRating('revPickupStars', 'revPickupVal', 'revPickupText', 5);
+      await Promise.all([loadReviewsWorkspace(), loadMyOrders(), loadStoresAndBoxes()]);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $('#feedbackSubmitForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/feedbacks', {
+        method: 'POST',
+        body: {
+          category: $('#fbCategory').value,
+          mood: $('#fbMoodVal').value,
+          storeId: $('#fbStoreId').value ? Number($('#fbStoreId').value) : null,
+          subject: $('#fbSubject').value,
+          message: $('#fbMessage').value
+        }
+      });
+      toast('Đã gửi phản hồi thành công! Đội ngũ LOOP sẽ xem xét sớm nhất.');
+      $('#fbSubject').value = '';
+      $('#fbMessage').value = '';
+      await loadReviewsWorkspace();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  $('#reportSubmitForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const preset = $('#repReasonPreset').value;
+    const reason = preset === 'other' ? $('#repCustomReason').value.trim() : preset;
+    if (!reason) {
+      toast('Vui lòng nhập lý do báo cáo cụ thể.', true);
+      return;
+    }
+    try {
+      await api('/api/reports', {
+        method: 'POST',
+        body: {
+          targetType: $('#repTargetType').value,
+          targetId: Number($('#repTargetId').value),
+          severity: $('#repSeverity').value,
+          reason,
+          description: $('#repDescription').value,
+          orderId: $('#repOrderId').value ? Number($('#repOrderId').value) : null
+        }
+      });
+      toast('Đã gửi báo cáo kiểm duyệt! Quản trị viên đã nhận được thông báo.');
+      $('#repDescription').value = '';
+      $('#repCustomReason').value = '';
+      $('#repOrderId').value = '';
+      await loadReviewsWorkspace();
+    } catch (err) {
+      toast(err.message, true);
+    }
   });
 
   // Notifications drawer

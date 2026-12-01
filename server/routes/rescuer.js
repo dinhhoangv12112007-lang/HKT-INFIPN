@@ -331,10 +331,12 @@ rescuerRouter.post('/orders', requireAuth, async (req, res) => {
 rescuerRouter.get('/orders/mine', requireAuth, async (req, res) => {
   const rows = db.prepare(`
     SELECT o.*, fb.title AS boxTitle, fb.category AS boxCategory, fb.allergens, fb.storageCondition,
-      s.name AS storeName, s.address AS storeAddress, s.district AS storeDistrict
+      s.name AS storeName, s.address AS storeAddress, s.district AS storeDistrict,
+      r.id AS reviewId, r.providerRating AS reviewProviderRating, r.pickupRating AS reviewPickupRating
     FROM orders o
     JOIN food_boxes fb ON fb.id = o.boxId
     JOIN stores s ON s.id = o.storeId
+    LEFT JOIN reviews r ON r.orderId = o.id
     WHERE o.userId = ?
     ORDER BY o.createdAt DESC, o.id DESC
   `).all(req.user.id);
@@ -342,6 +344,7 @@ rescuerRouter.get('/orders/mine', requireAuth, async (req, res) => {
   const enrichedAll = await Promise.all(
     rows.map(async (o) => ({
       ...enrichOrder(o),
+      hasReviewed: Boolean(o.reviewId),
       qrDataUrl: await QRCode.toDataURL(
         JSON.stringify({ orderCode: o.orderCode, qrToken: o.qrToken }),
         { width: 180, margin: 1 }

@@ -277,3 +277,117 @@ test('Order Status Tracking lifecycle: pending -> confirmed -> preparing -> hand
   assert.ok(mine.data.counts.completed >= 1);
   assert.ok(mine.data.orders.every((o) => o.normalizedStatus === 'cancelled'));
 });
+
+test('Reviews (provider + pickup), Feedback & Account/Product Reporting flow', async () => {
+  const rescuerLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'rescuer' } });
+  const storeLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'store' } });
+  const adminLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'admin' } });
+
+  const rescuerToken = rescuerLogin.data.token;
+  const storeToken = storeLogin.data.token;
+  const adminToken = adminLogin.data.token;
+
+  // 1. Check pending completed orders available for review
+  const revMineBefore = await req('/api/reviews/mine', { token: rescuerToken });
+  assert.equal(revMineBefore.status, 200);
+  assert.ok(revMineBefore.data.pendingReviewOrders.length >= 1);
+  const targetOrderId = revMineBefore.data.pendingReviewOrders[0].id;
+
+  // 2. Submit review (đánh giá người cho + trải nghiệm nhận)
+  const createRev = await req('/api/reviews', {
+    method: 'POST',
+    token: rescuerToken,
+    body: {
+      orderId: targetOrderId,
+      providerRating: 5,
+      pickupRating: 4,
+      tags: ['Thân thiện', 'Đúng giờ'],
+      comment: 'Bánh ngon, chủ tiệm rất niềm nở!'
+    }
+  });
+  assert.equal(createRev.status, 201);
+  assert.equal(createRev.data.review.providerRating, 5);
+  assert.equal(createRev.data.review.pickupRating, 4);
+  const reviewId = createRev.data.review.id;
+
+  // Duplicate review rejected
+  const dupRev = await req('/api/reviews', {
+    method: 'POST',
+    token: rescuerToken,
+    body: { orderId: targetOrderId, providerRating: 5, pickupRating: 5 }
+  });
+  assert.equal(dupRev.status, 409);
+
+  // Store replies to review
+  const replyRes = await req(`/api/reviews/${reviewId}/reply`, {
+    method: 'POST',
+    token: storeToken,
+    body: { reply: 'Cảm ơn bạn đã ủng hộ tiệm!' }
+  });
+  assert.equal(replyRes.status, 200);
+  assert.equal(replyRes.data.review.storeReply, 'Cảm ơn bạn đã ủng hộ tiệm!');
+
+  // 3. Submit feedback + Admin replies
+  const fbCreate = await req('/api/feedbacks', {
+    method: 'POST',
+    token: rescuerToken,
+    body: {
+      category: 'feature',
+      mood: 'love',
+      storeId: 1,
+      subject: 'Thêm bộ lọc theo khung giờ tối',
+      message: 'Rất thích giao diện mới, mong thêm lọc nhanh sau 19h.'
+    }
+  });
+  assert.equal(fbCreate.status, 201);
+  const fbId = fbCreate.data.feedback.id;
+
+  const fbAdminReply = await req(`/api/admin/feedbacks/${fbId}`, {
+    method: 'PATCH',
+    token: adminToken,
+    body: { status: 'responded', adminReply: 'Đã ghi nhận vào lộ trình bản cập nhật tới!' }
+  });
+  assert.equal(fbAdminReply.status, 200);
+  assert.equal(fbAdminReply.data.feedback.status, 'responded');
+
+  // 4. Report product (box) + Admin moderates (pause_box)
+  const targets = await req('/api/reports/targets', { token: rescuerToken });
+  assert.equal(targets.status, 200);
+  assert.ok(targets.data.boxes.length > 0);
+  assert.ok(targets.data.stores.length > 0);
+  assert.ok(targets.data.users.length > 0);
+
+  const reportRes = await req('/api/reports', {
+    method: 'POST',
+    token: rescuerToken,
+    body: {
+      targetType: 'box',
+      targetId: 2,
+      severity: 'high',
+      reason: 'Thiếu hoặc sai thông tin dị ứng / bảo quản',
+      description: 'Gói bánh cần ghi chú rõ thành phần sữa và đậu phộng.'
+    }
+  });
+  assert.equal(reportRes.status, 201);
+  assert.equal(reportRes.data.report.status, 'pending');
+  const reportId = reportRes.data.report.id;
+
+  // Admin resolves report and pauses box 2
+  const modRes = await req(`/api/admin/reports/${reportId}`, {
+    method: 'PATCH',
+    token: adminToken,
+    body: {
+      status: 'resolved',
+      resolutionNote: 'Đã tạm ẩn gói để cửa hàng bổ sung nhãn dị ứng.',
+      moderationAction: 'pause_box'
+    }
+  });
+  assert.equal(modRes.status, 200);
+  assert.equal(modRes.data.report.status, 'resolved');
+
+  const adminCommunity = await req('/api/admin/community', { token: adminToken });
+  assert.equal(adminCommunity.status, 200);
+  assert.ok(adminCommunity.data.reports.length >= 1);
+  assert.ok(adminCommunity.data.feedbacks.length >= 1);
+  assert.ok(adminCommunity.data.reviews.length >= 1);
+});

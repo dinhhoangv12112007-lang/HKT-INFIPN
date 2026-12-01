@@ -168,6 +168,7 @@
       <div class="subtabs">
         <button class="subtab active" data-rescuer-tab="explore">🛍️ Khám phá Surprise Box</button>
         <button class="subtab" data-rescuer-tab="orders">📱 Đơn hàng &amp; QR nhận hàng (<span id="myOrdersCount">0</span>)</button>
+        <button class="subtab" data-rescuer-tab="reviews">⭐ Đánh giá &amp; Phản hồi (<span id="pendingReviewCount">0</span>)</button>
         <button class="subtab" data-rescuer-tab="impact">🌱 LOOP Impact &amp; Xếp hạng</button>
       </div>
 
@@ -274,6 +275,259 @@
       <!-- Tab: LOOP Impact -->
       <div id="rescuer-tab-impact" class="hidden">
         <div id="impactContainer"></div>
+      </div>
+
+      <!-- Tab: Reviews, Feedback & Trust Reporting -->
+      <div id="rescuer-tab-reviews" class="hidden">
+        <div class="card community-hero-card">
+          <div>
+            <span class="pill-green">Cộng đồng minh bạch &amp; An toàn LOOP Đà Nẵng</span>
+            <h2 style="margin:2px 0 6px">Đánh giá, Góp ý &amp; Bảo vệ niềm tin</h2>
+            <p class="muted" style="margin:0;max-width:68ch">
+              Ghi nhận tâm huyết của <strong>Người cho (Cửa hàng)</strong>, chia sẻ <strong>Trải nghiệm nhận gói</strong>, gửi phản hồi cải thiện nền tảng và báo cáo kịp thời tài khoản hoặc sản phẩm vi phạm an toàn thực phẩm.
+            </p>
+          </div>
+          <div class="community-hero-metrics" id="communityHeroMetrics">
+            <div class="comm-stat-pill"><strong id="commAvgProvider">--★</strong><span>Đánh giá người cho</span></div>
+            <div class="comm-stat-pill"><strong id="commAvgPickup">--★</strong><span>Trải nghiệm nhận</span></div>
+            <div class="comm-stat-pill"><strong id="commTotalReviews">0</strong><span>Lượt đánh giá</span></div>
+          </div>
+        </div>
+
+        <div class="community-mode-tabs" role="tablist" aria-label="Chọn chức năng đánh giá và phản hồi">
+          <button type="button" class="comm-mode-btn active" data-comm-panel="review" role="tab" aria-selected="true">
+            ⭐ Đánh giá người cho &amp; Trải nghiệm nhận
+          </button>
+          <button type="button" class="comm-mode-btn" data-comm-panel="feedback" role="tab" aria-selected="false">
+            💌 Gửi phản hồi góp ý
+          </button>
+          <button type="button" class="comm-mode-btn" data-comm-panel="report" role="tab" aria-selected="false">
+            🛡️ Báo cáo tài khoản / Sản phẩm
+          </button>
+        </div>
+
+        <!-- PANEL A: REVIEWS -->
+        <div id="comm-panel-review" class="community-grid">
+          <div class="card art-panel-card">
+            <div class="card-head compact">
+              <div>
+                <h3>✨ Gửi đánh giá sau khi nhận gói</h3>
+                <p class="muted small-note" style="margin:2px 0 0">Đánh giá tách biệt chất lượng phục vụ của Người cho và Trải nghiệm nhận hàng thực tế.</p>
+              </div>
+            </div>
+
+            <div id="pendingOrdersReviewChips" class="pending-review-chips"></div>
+
+            <form id="reviewSubmitForm" class="form-stack">
+              <label>
+                Chọn đơn hàng đã hoàn thành
+                <select id="revOrderId" required></select>
+              </label>
+
+              <div class="dual-rating-grid">
+                <div class="rating-box">
+                  <div class="rating-box-head">
+                    <span>🤝 Đánh giá người cho</span>
+                    <strong id="revProviderText" class="rating-word">5/5 · Tuyệt vời</strong>
+                  </div>
+                  <p class="muted small-note" style="margin:2px 0 8px">Thái độ, minh bạch dị ứng &amp; đúng hẹn</p>
+                  <div class="star-picker" id="revProviderStars" role="radiogroup" aria-label="Đánh giá người cho từ 1 đến 5 sao">
+                    <button type="button" class="star-btn active" data-star="1" aria-label="1 sao">★</button>
+                    <button type="button" class="star-btn active" data-star="2" aria-label="2 sao">★</button>
+                    <button type="button" class="star-btn active" data-star="3" aria-label="3 sao">★</button>
+                    <button type="button" class="star-btn active" data-star="4" aria-label="4 sao">★</button>
+                    <button type="button" class="star-btn active" data-star="5" aria-label="5 sao">★</button>
+                  </div>
+                  <input type="hidden" id="revProviderVal" value="5" />
+                </div>
+
+                <div class="rating-box">
+                  <div class="rating-box-head">
+                    <span>✨ Trải nghiệm nhận gói</span>
+                    <strong id="revPickupText" class="rating-word">5/5 · Tuyệt vời</strong>
+                  </div>
+                  <p class="muted small-note" style="margin:2px 0 8px">Quét QR nhanh gọn, độ tươi &amp; đóng gói</p>
+                  <div class="star-picker" id="revPickupStars" role="radiogroup" aria-label="Đánh giá trải nghiệm nhận từ 1 đến 5 sao">
+                    <button type="button" class="star-btn active" data-star="1" aria-label="1 sao">★</button>
+                    <button type="button" class="star-btn active" data-star="2" aria-label="2 sao">★</button>
+                    <button type="button" class="star-btn active" data-star="3" aria-label="3 sao">★</button>
+                    <button type="button" class="star-btn active" data-star="4" aria-label="4 sao">★</button>
+                    <button type="button" class="star-btn active" data-star="5" aria-label="5 sao">★</button>
+                  </div>
+                  <input type="hidden" id="revPickupVal" value="5" />
+                </div>
+              </div>
+
+              <div>
+                <span class="field-lbl">Điểm ấn tượng (chọn nhanh)</span>
+                <div class="tag-picker" id="revTagPicker">
+                  <button type="button" class="tag-chip" data-tag="Thân thiện">😊 Thân thiện</button>
+                  <button type="button" class="tag-chip" data-tag="Đúng giờ">⏱️ Đúng giờ</button>
+                  <button type="button" class="tag-chip" data-tag="Đóng gói sạch đẹp">🧼 Đóng gói sạch đẹp</button>
+                  <button type="button" class="tag-chip" data-tag="Đúng mô tả">✅ Đúng mô tả</button>
+                  <button type="button" class="tag-chip" data-tag="Món ăn tươi ngon">🥐 Món ăn tươi ngon</button>
+                  <button type="button" class="tag-chip" data-tag="Giá tiết kiệm">💚 Giá tiết kiệm</button>
+                </div>
+              </div>
+
+              <label>
+                Chia sẻ cảm nhận của bạn
+                <textarea id="revComment" rows="3" placeholder="Ví dụ: Anh chị chủ tiệm rất nhiệt tình, bánh còn giòn thơm, quy trình nhận QR chưa tới 1 phút..."></textarea>
+              </label>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">⭐ Gửi đánh giá ngay</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="community-side-stack">
+            <div class="card">
+              <h3>📝 Đánh giá của bạn</h3>
+              <div id="myReviewsList" class="reviews-feed"></div>
+            </div>
+            <div class="card">
+              <h3>🌿 Đánh giá gần đây từ cộng đồng Đà Nẵng</h3>
+              <div id="communityReviewsList" class="reviews-feed"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL B: FEEDBACK -->
+        <div id="comm-panel-feedback" class="community-grid hidden">
+          <div class="card art-panel-card">
+            <div class="card-head compact">
+              <div>
+                <h3>💌 Gửi phản hồi đến LOOP &amp; Cửa hàng</h3>
+                <p class="muted small-note" style="margin:2px 0 0">Mỗi góp ý của bạn giúp trải nghiệm giải cứu thực phẩm tại Đà Nẵng tốt hơn mỗi ngày.</p>
+              </div>
+            </div>
+
+            <form id="feedbackSubmitForm" class="form-stack">
+              <div>
+                <span class="field-lbl">Cảm nhận chung của bạn</span>
+                <div class="mood-picker" id="fbMoodPicker" role="radiogroup" aria-label="Cảm nhận chung">
+                  <button type="button" class="mood-btn active" data-mood="love">😍 Rất yêu thích</button>
+                  <button type="button" class="mood-btn" data-mood="happy">🙂 Hài lòng</button>
+                  <button type="button" class="mood-btn" data-mood="improve">🤔 Cần cải thiện</button>
+                </div>
+                <input type="hidden" id="fbMoodVal" value="love" />
+              </div>
+
+              <div class="form-grid">
+                <label>
+                  Chủ đề phản hồi
+                  <select id="fbCategory">
+                    <option value="experience">Trải nghiệm ứng dụng &amp; giao diện</option>
+                    <option value="feature">Đề xuất tính năng mới</option>
+                    <option value="store_service">Góp ý dịch vụ cửa hàng</option>
+                    <option value="community">Hoạt động cộng đồng Đà Nẵng</option>
+                  </select>
+                </label>
+                <label>
+                  Liên quan đến cửa hàng (tuỳ chọn)
+                  <select id="fbStoreId">
+                    <option value="">— Phản hồi chung cho nền tảng LOOP —</option>
+                  </select>
+                </label>
+              </div>
+
+              <label>
+                Tiêu đề ngắn gọn
+                <input type="text" id="fbSubject" required placeholder="vd: Mong có thêm thông báo trước 30 phút đóng cửa..." />
+              </label>
+
+              <label>
+                Nội dung phản hồi chi tiết
+                <textarea id="fbMessage" rows="4" required placeholder="Chia sẻ điều bạn thích hoặc điều bạn mong muốn LOOP cải thiện..."></textarea>
+              </label>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">💌 Gửi phản hồi</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>📬 Lịch sử phản hồi của bạn</h3>
+            <p class="muted small-note">Theo dõi trạng thái tiếp nhận và lời hồi đáp từ đội ngũ LOOP Đà Nẵng.</p>
+            <div id="myFeedbacksList" class="reviews-feed" style="margin-top:12px"></div>
+          </div>
+        </div>
+
+        <!-- PANEL C: REPORT -->
+        <div id="comm-panel-report" class="community-grid hidden">
+          <div class="card art-panel-card art-report-card">
+            <div class="card-head compact">
+              <div>
+                <h3>🛡️ Báo cáo tài khoản hoặc sản phẩm vi phạm</h3>
+                <p class="muted small-note" style="margin:2px 0 0">Thông tin báo cáo được bảo mật và chuyển trực tiếp đến Quản trị viên LOOP để xử lý.</p>
+              </div>
+            </div>
+
+            <form id="reportSubmitForm" class="form-stack">
+              <div>
+                <span class="field-lbl">Loại đối tượng cần báo cáo</span>
+                <div class="report-type-picker" id="repTypePicker" role="radiogroup" aria-label="Loại đối tượng báo cáo">
+                  <button type="button" class="report-type-btn active" data-rep-type="box">📦 Sản phẩm (Box)</button>
+                  <button type="button" class="report-type-btn" data-rep-type="store">🏪 Cửa hàng / Người cho</button>
+                  <button type="button" class="report-type-btn" data-rep-type="user">👤 Tài khoản người dùng</button>
+                </div>
+                <input type="hidden" id="repTargetType" value="box" />
+              </div>
+
+              <div class="form-grid">
+                <label>
+                  Chọn đối tượng cụ thể
+                  <select id="repTargetId" required></select>
+                </label>
+                <label>
+                  Mức độ nghiêm trọng
+                  <select id="repSeverity">
+                    <option value="low">Thấp — Góp ý bổ sung thông tin</option>
+                    <option value="medium" selected>Trung bình — Sai mô tả / trễ giờ</option>
+                    <option value="high">Cao — Nghi ngờ chất lượng / thái độ</option>
+                    <option value="urgent">Khẩn cấp — Mất an toàn thực phẩm</option>
+                  </select>
+                </label>
+              </div>
+
+              <label>
+                Lý do báo cáo
+                <select id="repReasonPreset">
+                  <option value="Thực phẩm có dấu hiệu hư hỏng / hết hạn">Thực phẩm có dấu hiệu hư hỏng / hết hạn</option>
+                  <option value="Thiếu hoặc sai thông tin dị ứng / bảo quản">Thiếu hoặc sai thông tin dị ứng / bảo quản</option>
+                  <option value="Sản phẩm không đúng mô tả / thiếu số lượng">Sản phẩm không đúng mô tả / thiếu số lượng</option>
+                  <option value="Cửa hàng đóng cửa hoặc không bàn giao đúng hẹn">Cửa hàng đóng cửa hoặc không bàn giao đúng hẹn</option>
+                  <option value="Tài khoản đặt ảo / spam / ứng xử không phù hợp">Tài khoản đặt ảo / spam / ứng xử không phù hợp</option>
+                  <option value="other">Lý do khác...</option>
+                </select>
+              </label>
+
+              <label id="repCustomReasonWrap" class="hidden">
+                Nhập lý do cụ thể
+                <input type="text" id="repCustomReason" placeholder="Mô tả ngắn lý do báo cáo..." />
+              </label>
+
+              <label>
+                Mô tả chi tiết sự việc
+                <textarea id="repDescription" rows="4" required placeholder="Vui lòng mô tả rõ thời gian, mã đơn (nếu có) và vấn đề gặp phải để Admin kiểm chứng nhanh nhất..."></textarea>
+              </label>
+
+              <input type="hidden" id="repOrderId" value="" />
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-danger">🚩 Gửi báo cáo kiểm duyệt</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>📋 Báo cáo bạn đã gửi</h3>
+            <p class="muted small-note">Theo dõi tiến độ xử lý của Quản trị viên nhằm bảo vệ cộng đồng an toàn.</p>
+            <div id="myReportsList" class="reviews-feed" style="margin-top:12px"></div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -451,6 +705,18 @@
               <div id="biAssistantAnswer" class="bi-answer hidden"></div>
             </div>
           </div>
+
+          <!-- Store Customer Reviews & Reply -->
+          <div class="card">
+            <div class="card-head compact">
+              <div>
+                <h3>⭐ Đánh giá Người cho &amp; Trải nghiệm nhận</h3>
+                <p class="muted small-note" style="margin:2px 0 0">Xem cảm nhận từ Food Rescuer và gửi lời cảm ơn / phản hồi</p>
+              </div>
+              <div id="storeReviewScoreBadge" class="badge-soft">--★</div>
+            </div>
+            <div id="storeReviewsList" class="reviews-feed compact-reviews"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -505,6 +771,26 @@
         <div class="card">
           <h3>🧾 Giám sát gói &amp; Giao dịch gần đây</h3>
           <div id="adminOrdersTable" class="table-wrap"></div>
+        </div>
+
+        <div class="card full-span">
+          <div class="card-head compact">
+            <div>
+              <h3>🛡️ Kiểm duyệt Báo cáo Tài khoản/Sản phẩm &amp; Phản hồi Cộng đồng</h3>
+              <p class="muted small-note" style="margin:2px 0 0">Xử lý các báo cáo vi phạm an toàn thực phẩm / tài khoản và trả lời góp ý từ người dùng.</p>
+            </div>
+            <div id="adminCommunityCounts" class="badge-soft">Đang tải...</div>
+          </div>
+          <div class="admin-community-grid">
+            <div>
+              <h4 style="margin:0 0 10px">🚩 Báo cáo tài khoản &amp; sản phẩm</h4>
+              <div id="adminReportsList" class="reviews-feed"></div>
+            </div>
+            <div>
+              <h4 style="margin:0 0 10px">💌 Phản hồi &amp; góp ý người dùng</h4>
+              <div id="adminFeedbacksList" class="reviews-feed"></div>
+            </div>
+          </div>
         </div>
       </div>
     </section>

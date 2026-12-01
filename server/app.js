@@ -4,6 +4,7 @@ import { config, ROOT_DIR } from './config.js';
 import { db, initSchema, seedIfEmpty } from './db.js';
 import { adminRouter } from './routes/admin.js';
 import { authRouter } from './routes/auth.js';
+import { communityRouter } from './routes/community.js';
 import { rescuerRouter } from './routes/rescuer.js';
 import { storeRouter } from './routes/store.js';
 import { getSynapseHealth } from './services/synapseone.js';
@@ -42,6 +43,7 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api', rescuerRouter);
+  app.use('/api', communityRouter);
   app.use('/api/store', storeRouter);
   app.use('/api/admin', adminRouter);
 

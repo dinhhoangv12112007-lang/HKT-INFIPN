@@ -135,9 +135,139 @@ export function initSchema() {
       status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'ended')),
       createdAt TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS reviews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      orderId INTEGER UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+      userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      storeId INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+      boxId INTEGER NOT NULL REFERENCES food_boxes(id) ON DELETE CASCADE,
+      providerRating INTEGER NOT NULL CHECK(providerRating BETWEEN 1 AND 5),
+      pickupRating INTEGER NOT NULL CHECK(pickupRating BETWEEN 1 AND 5),
+      tags TEXT NOT NULL DEFAULT '[]',
+      comment TEXT NOT NULL DEFAULT '',
+      storeReply TEXT NOT NULL DEFAULT '',
+      storeRepliedAt TEXT,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS feedbacks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      storeId INTEGER REFERENCES stores(id) ON DELETE SET NULL,
+      category TEXT NOT NULL DEFAULT 'experience' CHECK(category IN ('experience', 'feature', 'store_service', 'community')),
+      mood TEXT NOT NULL DEFAULT 'happy' CHECK(mood IN ('love', 'happy', 'improve')),
+      subject TEXT NOT NULL,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'received' CHECK(status IN ('received', 'reviewing', 'responded')),
+      adminReply TEXT NOT NULL DEFAULT '',
+      respondedAt TEXT,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reporterUserId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      targetType TEXT NOT NULL CHECK(targetType IN ('box', 'store', 'user')),
+      targetId INTEGER NOT NULL,
+      targetLabel TEXT NOT NULL DEFAULT '',
+      orderId INTEGER REFERENCES orders(id) ON DELETE SET NULL,
+      reason TEXT NOT NULL,
+      description TEXT NOT NULL,
+      severity TEXT NOT NULL DEFAULT 'medium' CHECK(severity IN ('low', 'medium', 'high', 'urgent')),
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'reviewing', 'resolved', 'dismissed')),
+      resolutionNote TEXT NOT NULL DEFAULT '',
+      resolvedByUserId INTEGER REFERENCES users(id),
+      resolvedAt TEXT,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   migrateOrdersSchemaIfNeeded();
+  seedCommunityIfEmpty();
+}
+
+export function seedCommunityIfEmpty() {
+  const userCount = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
+  if (userCount === 0) return;
+
+  const revCount = db.prepare('SELECT COUNT(*) AS cnt FROM reviews').get().cnt;
+  const fbCount = db.prepare('SELECT COUNT(*) AS cnt FROM feedbacks').get().cnt;
+  const repCount = db.prepare('SELECT COUNT(*) AS cnt FROM reports').get().cnt;
+  if (revCount > 0 || fbCount > 0 || repCount > 0) return;
+
+  const sampleOrders = db
+    .prepare(
+      `SELECT id, userId, storeId, boxId FROM orders WHERE status IN ('picked_up', 'completed') ORDER BY id ASC LIMIT 2`
+    )
+    .all();
+
+  if (sampleOrders.length > 0) {
+    const insRev = db.prepare(`
+      INSERT INTO reviews (orderId, userId, storeId, boxId, providerRating, pickupRating, tags, comment, storeReply, storeRepliedAt, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', ?))
+    `);
+    const o1 = sampleOrders[0];
+    insRev.run(
+      o1.id,
+      o1.userId,
+      o1.storeId,
+      o1.boxId,
+      5,
+      5,
+      JSON.stringify(['Thân thiện', 'Đóng gói sạch đẹp', 'Đúng mô tả']),
+      'Bánh croissant và bánh mì bơ tỏi vẫn còn ấm giòn. Anh chị chủ quán nhiệt tình, quét QR nhận trong chưa tới 1 phút!',
+      'Tiệm Bánh Mây cảm ơn Minh Anh nhiều nhé! Rất vui được đồng hành cùng bạn giảm lãng phí thực phẩm tại Liên Chiểu.',
+      new Date().toISOString().slice(0, 19).replace('T', ' '),
+      '-2 days'
+    );
+    if (sampleOrders[1]) {
+      const o2 = sampleOrders[1];
+      insRev.run(
+        o2.id,
+        o2.userId,
+        o2.storeId,
+        o2.boxId,
+        5,
+        4,
+        JSON.stringify(['Đúng giờ', 'Giá tiết kiệm']),
+        'Phần bánh ngọt đa dạng, vừa đủ cho bữa xế của sinh viên. Mong quán mở thêm khung 18h30.',
+        '',
+        null,
+        '-1 days'
+      );
+    }
+  }
+
+  const rescuer = db.prepare("SELECT id FROM users WHERE role = 'rescuer' ORDER BY id ASC LIMIT 1").get();
+  const store = db.prepare('SELECT id, name FROM stores ORDER BY id ASC LIMIT 1').get();
+  const box = db.prepare('SELECT id, title FROM food_boxes ORDER BY id ASC LIMIT 1').get();
+
+  if (rescuer) {
+    db.prepare(`
+      INSERT INTO feedbacks (userId, storeId, category, mood, subject, message, status, adminReply, respondedAt, createdAt)
+      VALUES (?, ?, 'experience', 'love', ?, ?, 'responded', ?, datetime('now', '-12 hours'), datetime('now', '-1 days'))
+    `).run(
+      rescuer.id,
+      store?.id || null,
+      'Giao diện theo dõi đơn & Smart Match rất trực quan',
+      'Mình rất thích tính năng báo gói gần ĐH Bách Khoa và theo dõi trạng thái nhận hàng từng bước. Hy vọng có thêm nhiều quán ăn tối quanh khu Hòa Khánh!',
+      'Cảm ơn góp ý tuyệt vời của bạn! Đội ngũ LOOP Đà Nẵng đang kết nối thêm 5 quán ăn khu vực Hòa Khánh trong tháng này.'
+    );
+
+    if (box) {
+      db.prepare(`
+        INSERT INTO reports (reporterUserId, targetType, targetId, targetLabel, reason, description, severity, status, createdAt)
+        VALUES (?, 'box', ?, ?, ?, ?, 'low', 'reviewing', datetime('now', '-6 hours'))
+      `).run(
+        rescuer.id,
+        box.id,
+        box.title,
+        'Cần bổ sung chi tiết thành phần dị ứng',
+        'Đề xuất cửa hàng ghi rõ hơn loại hạt/bơ sử dụng trong bánh để người dị ứng hạt dễ kiểm tra trước khi đặt.',
+      );
+    }
+  }
 }
 
 function migrateOrdersSchemaIfNeeded() {
@@ -678,4 +808,6 @@ export function seedIfEmpty() {
     'Ưu đãi Surprise Box từ các quán cafe và tiệm bánh dọc đường Bạch Đằng – Trần Phú.',
     150
   );
+
+  seedCommunityIfEmpty();
 }
