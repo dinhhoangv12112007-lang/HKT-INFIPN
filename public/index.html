@@ -223,9 +223,52 @@
         </div>
       </div>
 
-      <!-- Tab: My Orders & QR -->
+      <!-- Tab: My Orders & Status Tracking -->
       <div id="rescuer-tab-orders" class="hidden">
-        <div id="myOrdersList" class="orders-grid"></div>
+        <div class="card tracking-toolbar-card">
+          <div class="tracking-toolbar-top">
+            <div>
+              <span class="pill-green">Theo dõi đơn hàng theo thời gian thực</span>
+              <h2 style="margin:2px 0 4px">Lộ trình đơn giải cứu của bạn</h2>
+              <p class="muted small-note" style="margin:0">
+                Theo dõi rõ ràng từng chặng: <strong>Chờ xác nhận → Đã xác nhận → Đang chuẩn bị → Đã bàn giao → Đã hoàn thành</strong> (hoặc <strong>Đã hủy</strong>).
+              </p>
+            </div>
+            <div class="tracking-toolbar-actions">
+              <div class="search-input-wrap">
+                <span class="search-icon" aria-hidden="true">🔍</span>
+                <input type="search" id="orderSearchInput" placeholder="Tìm mã đơn LP-DN-... hoặc tên gói, cửa hàng..." aria-label="Tìm kiếm đơn hàng" />
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="refreshOrdersBtn" title="Làm mới trạng thái đơn hàng">↻ Làm mới</button>
+            </div>
+          </div>
+
+          <div class="order-filter-pills" id="orderStatusFilters" role="tablist" aria-label="Lọc đơn hàng theo trạng thái">
+            <button type="button" class="status-filter-pill active" data-order-filter="all" role="tab" aria-selected="true">
+              Tất cả <span class="pill-count" data-count-for="all">0</span>
+            </button>
+            <button type="button" class="status-filter-pill" data-order-filter="pending" role="tab" aria-selected="false">
+              <span class="dot dot-pending"></span> Chờ xác nhận <span class="pill-count" data-count-for="pending">0</span>
+            </button>
+            <button type="button" class="status-filter-pill" data-order-filter="confirmed" role="tab" aria-selected="false">
+              <span class="dot dot-confirmed"></span> Đã xác nhận <span class="pill-count" data-count-for="confirmed">0</span>
+            </button>
+            <button type="button" class="status-filter-pill" data-order-filter="preparing" role="tab" aria-selected="false">
+              <span class="dot dot-preparing"></span> Đang chuẩn bị <span class="pill-count" data-count-for="preparing">0</span>
+            </button>
+            <button type="button" class="status-filter-pill" data-order-filter="handed_over" role="tab" aria-selected="false">
+              <span class="dot dot-handed_over"></span> Đã bàn giao <span class="pill-count" data-count-for="handed_over">0</span>
+            </button>
+            <button type="button" class="status-filter-pill" data-order-filter="completed" role="tab" aria-selected="false">
+              <span class="dot dot-completed"></span> Đã hoàn thành <span class="pill-count" data-count-for="completed">0</span>
+            </button>
+            <button type="button" class="status-filter-pill" data-order-filter="cancelled" role="tab" aria-selected="false">
+              <span class="dot dot-cancelled"></span> Đã hủy <span class="pill-count" data-count-for="cancelled">0</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="myOrdersList" class="tracking-orders-list" aria-live="polite"></div>
       </div>
 
       <!-- Tab: LOOP Impact -->
@@ -360,15 +403,28 @@
 
         <!-- Right column: QR Verification + Active Boxes + Business Intelligence -->
         <div class="store-side-col">
-          <!-- QR Pickup Verification -->
+          <!-- QR Pickup Verification & Order Status Pipeline -->
           <div class="card">
-            <h3>📷 Xác nhận giao hàng bằng mã QR / Mã đơn</h3>
-            <p class="muted">Nhập mã đơn (vd: <code>LP-DN-2609</code>) hoặc dán nội dung quét QR từ khách hàng để hoàn tất giao dịch.</p>
+            <div class="card-head compact">
+              <div>
+                <h3>📋 Xử lý đơn &amp; Xác nhận mã QR</h3>
+                <p class="muted small-note" style="margin:2px 0 0">Cập nhật trạng thái từng bước hoặc quét mã QR (vd: <code>LP-DN-2609</code>) để hoàn tất giao dịch.</p>
+              </div>
+            </div>
             <form id="verifyQrForm" class="inline-form">
               <input type="text" id="verifyQrInput" placeholder="Nhập mã đơn hoặc QR token..." required />
-              <button type="submit" class="btn btn-primary">Xác nhận đã giao</button>
+              <button type="submit" class="btn btn-primary">Xác nhận QR</button>
             </form>
-            <div id="storeOrdersList" class="compact-orders"></div>
+            <div class="store-order-filters" id="storeOrderFilters" role="tablist" aria-label="Lọc đơn hàng cửa hàng">
+              <button type="button" class="mini-filter active" data-store-order-filter="all">Tất cả</button>
+              <button type="button" class="mini-filter" data-store-order-filter="pending">Chờ xác nhận</button>
+              <button type="button" class="mini-filter" data-store-order-filter="confirmed">Đã xác nhận</button>
+              <button type="button" class="mini-filter" data-store-order-filter="preparing">Đang chuẩn bị</button>
+              <button type="button" class="mini-filter" data-store-order-filter="handed_over">Đã bàn giao</button>
+              <button type="button" class="mini-filter" data-store-order-filter="completed">Hoàn thành</button>
+              <button type="button" class="mini-filter" data-store-order-filter="cancelled">Đã hủy</button>
+            </div>
+            <div id="storeOrdersList" class="compact-orders store-orders-pipeline"></div>
           </div>
 
           <!-- Active Boxes of Store -->
@@ -462,42 +518,125 @@
     </div>
   </div>
 
-  <!-- Auth Modal -->
-  <div class="modal-backdrop hidden" id="authModal">
-    <div class="modal-card modal-sm">
-      <button class="icon-btn modal-close" id="closeAuthModalBtn">✕</button>
-      <div class="auth-tabs">
-        <button class="subtab active" data-auth-tab="login">Đăng nhập</button>
-        <button class="subtab" data-auth-tab="register">Đăng ký</button>
+  <!-- Artistic Auth Modal -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal-card modal-auth-art">
+      <button class="icon-btn modal-close auth-close-art" id="closeAuthModalBtn" aria-label="Đóng cửa sổ đăng nhập">✕</button>
+
+      <div class="auth-art-aside" aria-hidden="false">
+        <div class="auth-orb auth-orb-1"></div>
+        <div class="auth-orb auth-orb-2"></div>
+        <svg class="auth-botanical-svg" viewBox="0 0 260 260" fill="none" aria-hidden="true">
+          <circle cx="130" cy="130" r="108" stroke="rgba(255,255,255,0.16)" stroke-width="1.5" stroke-dasharray="6 8" />
+          <circle cx="130" cy="130" r="78" stroke="rgba(167,243,208,0.28)" stroke-width="1.5" />
+          <path d="M96 102C112 76 150 72 174 96L186 84V124H146L160 110C144 96 118 98 104 116C94 128 94 146 103 159" stroke="#a7f3d0" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+          <path d="M164 158C148 184 110 188 86 164L74 176V136H114L100 150C116 164 142 162 156 144C166 132 166 114 157 101" stroke="#6ee7b7" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+
+        <div class="auth-art-top">
+          <div class="auth-brand-badge">
+            <span class="auth-brand-icon">♻</span>
+            <span>LOOP · Đà Nẵng</span>
+          </div>
+          <h2 id="authModalTitle" class="auth-art-headline">Giữ trọn giá trị xanh trong từng bữa ăn</h2>
+          <p class="auth-art-copy">Kết nối tiệm bánh, quán ăn địa phương và cộng đồng sinh viên Đà Nẵng theo vòng tuần hoàn không lãng phí.</p>
+        </div>
+
+        <div class="auth-art-footer">
+          <div class="auth-quick-label">Trải nghiệm nhanh tài khoản mẫu (mật khẩu <code>loop2026</code>)</div>
+          <div class="auth-quick-chips">
+            <button type="button" class="auth-quick-btn" data-quick-email="rescuer@loop.dn">🎓 Rescuer</button>
+            <button type="button" class="auth-quick-btn" data-quick-email="store@loop.dn">🥐 Cửa hàng</button>
+            <button type="button" class="auth-quick-btn" data-quick-email="admin@loop.dn">🛡️ Admin</button>
+          </div>
+        </div>
       </div>
-      <form id="loginForm" class="form-stack">
-        <label>Email <input type="email" id="loginEmail" required value="rescuer@loop.dn" /></label>
-        <label>Mật khẩu <input type="password" id="loginPassword" required value="loop2026" /></label>
-        <button type="submit" class="btn btn-primary">Đăng nhập</button>
-        <p class="muted small-note">Mật khẩu mặc định cho tài khoản demo: <code>loop2026</code></p>
-      </form>
-      <form id="registerForm" class="form-stack hidden">
-        <label>Họ tên <input type="text" id="regName" required placeholder="Nguyễn Văn A" /></label>
-        <label>Email <input type="email" id="regEmail" required placeholder="email@example.com" /></label>
-        <label>Mật khẩu <input type="password" id="regPassword" required minlength="4" /></label>
-        <label>Vai trò
-          <select id="regRole">
-            <option value="rescuer">Người mua / Food Rescuer</option>
-            <option value="store">Chủ cửa hàng / Food Provider</option>
-          </select>
-        </label>
-        <label>Quận tại Đà Nẵng
-          <select id="regDistrict">
-            <option value="Liên Chiểu">Liên Chiểu</option>
-            <option value="Hải Châu">Hải Châu</option>
-            <option value="Thanh Khê">Thanh Khê</option>
-            <option value="Sơn Trà">Sơn Trà</option>
-            <option value="Ngũ Hành Sơn">Ngũ Hành Sơn</option>
-            <option value="Cẩm Lệ">Cẩm Lệ</option>
-          </select>
-        </label>
-        <button type="submit" class="btn btn-primary">Tạo tài khoản</button>
-      </form>
+
+      <div class="auth-form-pane">
+        <div class="auth-tabs-art" role="tablist">
+          <button class="auth-tab-btn active" data-auth-tab="login" type="button" role="tab" aria-selected="true">Đăng nhập</button>
+          <button class="auth-tab-btn" data-auth-tab="register" type="button" role="tab" aria-selected="false">Đăng ký mới</button>
+        </div>
+
+        <form id="loginForm" class="form-stack auth-stack">
+          <div class="auth-pane-intro">
+            <h3>Chào mừng bạn trở lại</h3>
+            <p class="muted small-note">Đăng nhập để theo dõi đơn hàng, mã QR và điểm LOOP Impact.</p>
+          </div>
+          <label class="art-field">
+            <span>Địa chỉ Email</span>
+            <div class="art-input-wrap">
+              <span class="art-input-icon" aria-hidden="true">✉️</span>
+              <input type="email" id="loginEmail" required value="rescuer@loop.dn" placeholder="email@loop.dn" autocomplete="username" />
+            </div>
+          </label>
+          <label class="art-field">
+            <span>Mật khẩu</span>
+            <div class="art-input-wrap">
+              <span class="art-input-icon" aria-hidden="true">🔒</span>
+              <input type="password" id="loginPassword" required value="loop2026" placeholder="Nhập mật khẩu..." autocomplete="current-password" />
+              <button type="button" class="pwd-toggle" data-toggle-pwd="loginPassword" aria-label="Hiện hoặc ẩn mật khẩu">👁️</button>
+            </div>
+          </label>
+          <button type="submit" class="btn btn-primary btn-art-submit">
+            <span>Đăng nhập vào LOOP</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </form>
+
+        <form id="registerForm" class="form-stack auth-stack hidden">
+          <div class="auth-pane-intro">
+            <h3>Khởi tạo hành trình xanh</h3>
+            <p class="muted small-note">Tham gia cộng đồng giải cứu thực phẩm tại 6 quận Đà Nẵng.</p>
+          </div>
+          <label class="art-field">
+            <span>Họ và tên</span>
+            <div class="art-input-wrap">
+              <span class="art-input-icon" aria-hidden="true">🌿</span>
+              <input type="text" id="regName" required placeholder="Nguyễn Văn A" autocomplete="name" />
+            </div>
+          </label>
+          <label class="art-field">
+            <span>Email</span>
+            <div class="art-input-wrap">
+              <span class="art-input-icon" aria-hidden="true">✉️</span>
+              <input type="email" id="regEmail" required placeholder="email@example.com" autocomplete="email" />
+            </div>
+          </label>
+          <div class="inline-two">
+            <label class="art-field">
+              <span>Mật khẩu</span>
+              <div class="art-input-wrap">
+                <span class="art-input-icon" aria-hidden="true">🔒</span>
+                <input type="password" id="regPassword" required minlength="4" placeholder="≥ 4 ký tự" autocomplete="new-password" />
+                <button type="button" class="pwd-toggle" data-toggle-pwd="regPassword" aria-label="Hiện hoặc ẩn mật khẩu">👁️</button>
+              </div>
+            </label>
+            <label class="art-field">
+              <span>Quận Đà Nẵng</span>
+              <select id="regDistrict">
+                <option value="Liên Chiểu">Liên Chiểu</option>
+                <option value="Hải Châu">Hải Châu</option>
+                <option value="Thanh Khê">Thanh Khê</option>
+                <option value="Sơn Trà">Sơn Trà</option>
+                <option value="Ngũ Hành Sơn">Ngũ Hành Sơn</option>
+                <option value="Cẩm Lệ">Cẩm Lệ</option>
+              </select>
+            </label>
+          </div>
+          <label class="art-field">
+            <span>Vai trò tham gia</span>
+            <select id="regRole">
+              <option value="rescuer">🧺 Người mua / Food Rescuer</option>
+              <option value="store">🥐 Chủ cửa hàng / Food Provider</option>
+            </select>
+          </label>
+          <button type="submit" class="btn btn-primary btn-art-submit">
+            <span>Tạo tài khoản LOOP</span>
+            <span aria-hidden="true">✨</span>
+          </button>
+        </form>
+      </div>
     </div>
   </div>
 

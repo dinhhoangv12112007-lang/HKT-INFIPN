@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../db.js';
 import { requireRole } from '../middleware/auth.js';
+import { enrichOrder } from '../services/orderTracking.js';
 import { getSynapseHealth, syncStoreGeo } from '../services/synapseone.js';
 
 export const adminRouter = Router();
@@ -14,17 +15,17 @@ adminRouter.get('/overview', async (_req, res) => {
       (SELECT COUNT(*) FROM stores WHERE verified = 1) AS verifiedStores,
       (SELECT COUNT(*) FROM stores WHERE verified = 0) AS pendingStores,
       (SELECT COUNT(*) FROM food_boxes WHERE status = 'active') AS activeBoxes,
-      (SELECT COALESCE(SUM(quantity), 0) FROM orders WHERE status = 'picked_up') AS totalBoxesRescued,
-      (SELECT COALESCE(SUM(savedVnd), 0) FROM orders WHERE status = 'picked_up') AS totalSavedVnd,
-      (SELECT ROUND(COALESCE(SUM(weightKg), 0), 2) FROM orders WHERE status = 'picked_up') AS totalWeightKg
+      (SELECT COALESCE(SUM(quantity), 0) FROM orders WHERE status IN ('picked_up', 'completed')) AS totalBoxesRescued,
+      (SELECT COALESCE(SUM(savedVnd), 0) FROM orders WHERE status IN ('picked_up', 'completed')) AS totalSavedVnd,
+      (SELECT ROUND(COALESCE(SUM(weightKg), 0), 2) FROM orders WHERE status IN ('picked_up', 'completed')) AS totalWeightKg
   `).get();
 
   const byDistrict = db.prepare(`
     SELECT
       s.district,
       COUNT(DISTINCT s.id) AS storeCount,
-      COALESCE(SUM(CASE WHEN o.status = 'picked_up' THEN o.quantity ELSE 0 END), 0) AS boxesRescued,
-      ROUND(COALESCE(SUM(CASE WHEN o.status = 'picked_up' THEN o.weightKg ELSE 0 END), 0), 2) AS weightKg
+      COALESCE(SUM(CASE WHEN o.status IN ('picked_up', 'completed') THEN o.quantity ELSE 0 END), 0) AS boxesRescued,
+      ROUND(COALESCE(SUM(CASE WHEN o.status IN ('picked_up', 'completed') THEN o.weightKg ELSE 0 END), 0), 2) AS weightKg
     FROM stores s
     LEFT JOIN orders o ON o.storeId = s.id
     WHERE s.verified = 1
@@ -95,7 +96,7 @@ adminRouter.patch('/boxes/:boxId/status', (req, res) => {
 });
 
 adminRouter.get('/orders', (_req, res) => {
-  const orders = db.prepare(`
+  const rows = db.prepare(`
     SELECT o.*, fb.title AS boxTitle, s.name AS storeName, s.district AS storeDistrict, u.name AS customerName
     FROM orders o
     JOIN food_boxes fb ON fb.id = o.boxId
@@ -104,7 +105,7 @@ adminRouter.get('/orders', (_req, res) => {
     ORDER BY o.id DESC
     LIMIT 50
   `).all();
-  return res.json({ orders });
+  return res.json({ orders: rows.map(enrichOrder) });
 });
 
 adminRouter.post('/campaigns', (req, res) => {

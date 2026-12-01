@@ -10,13 +10,13 @@ export function getUserImpact(userId) {
       COALESCE(SUM(weightKg), 0) AS weightKg,
       COUNT(DISTINCT storeId) AS storesExplored
     FROM orders
-    WHERE userId = ? AND status = 'picked_up'
+    WHERE userId = ? AND status IN ('picked_up', 'completed')
   `).get(userId);
 
   const monthly = db.prepare(`
     SELECT COALESCE(SUM(quantity), 0) AS boxesThisMonth
     FROM orders
-    WHERE userId = ? AND status = 'picked_up'
+    WHERE userId = ? AND status IN ('picked_up', 'completed')
       AND strftime('%Y-%m', COALESCE(pickedUpAt, createdAt)) = strftime('%Y-%m', 'now')
   `).get(userId);
 
@@ -67,7 +67,7 @@ export function getUserImpact(userId) {
       ROUND(COALESCE(SUM(o.weightKg), 0), 2) AS weightKg
     FROM orders o
     JOIN stores s ON s.id = o.storeId
-    WHERE o.status = 'picked_up'
+    WHERE o.status IN ('picked_up', 'completed')
     GROUP BY s.district
     ORDER BY boxesRescued DESC, weightKg DESC
   `).all();
@@ -81,7 +81,7 @@ export function getUserImpact(userId) {
       COALESCE(SUM(o.savedVnd), 0) AS savedVnd,
       ROUND(COALESCE(SUM(o.weightKg), 0), 2) AS weightKg
     FROM users u
-    LEFT JOIN orders o ON o.userId = u.id AND o.status = 'picked_up'
+    LEFT JOIN orders o ON o.userId = u.id AND o.status IN ('picked_up', 'completed')
     WHERE u.role = 'rescuer'
     GROUP BY u.id
     ORDER BY boxesRescued DESC, savedVnd DESC

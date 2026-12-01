@@ -6,10 +6,10 @@ import { db } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { getStoreMetrics } from '../services/bi.js';
 import { dispatchSmartMatchAlertsForBox } from '../services/matchNotifier.js';
+import { enrichOrder, transitionOrderStatus } from '../services/orderTracking.js';
 import {
   askBusinessAssistantWithAI,
-  generateBoxWithAI,
-  pushRescueAnalytics
+  generateBoxWithAI
 } from '../services/synapseone.js';
 
 export const storeRouter = Router();
@@ -54,16 +54,19 @@ storeRouter.get('/dashboard', requireRole('store', 'admin'), (req, res) => {
     ORDER BY id DESC
   `).all(activeStore.id);
 
-  const orders = db.prepare(`
-    SELECT o.*, fb.title AS boxTitle, u.name AS customerName, u.phone AS customerPhone
+  const orderRows = db.prepare(`
+    SELECT o.*, fb.title AS boxTitle, fb.category AS boxCategory, s.name AS storeName, s.district AS storeDistrict,
+      u.name AS customerName, u.phone AS customerPhone
     FROM orders o
     JOIN food_boxes fb ON fb.id = o.boxId
+    JOIN stores s ON s.id = o.storeId
     JOIN users u ON u.id = o.userId
     WHERE o.storeId = ?
     ORDER BY o.id DESC
-    LIMIT 40
+    LIMIT 60
   `).all(activeStore.id);
 
+  const orders = orderRows.map(enrichOrder);
   const metrics = getStoreMetrics(activeStore.id);
   return res.json({ stores, activeStore, boxes, orders, metrics });
 });
@@ -244,68 +247,63 @@ storeRouter.patch('/boxes/:boxId', requireRole('store', 'admin'), (req, res) => 
   return res.json({ box: db.prepare('SELECT * FROM food_boxes WHERE id = ?').get(box.id) });
 });
 
-storeRouter.post('/orders/verify-qr', requireRole('store', 'admin'), async (req, res) => {
-  const { code } = req.body || {};
-  if (!code) {
-    return res.status(400).json({ error: 'Vui lòng nhập mã đơn hàng hoặc mã QR.' });
-  }
-  let lookup = String(code).trim();
+storeRouter.patch('/orders/:orderId/status', requireRole('store', 'admin'), async (req, res, next) => {
   try {
-    const parsed = JSON.parse(lookup);
-    if (parsed.qrToken) lookup = parsed.qrToken;
-    else if (parsed.orderCode) lookup = parsed.orderCode;
-  } catch {}
-
-  const order = db.prepare(`
-    SELECT o.*, s.district AS storeDistrict, s.ownerUserId, fb.title AS boxTitle
-    FROM orders o
-    JOIN stores s ON s.id = o.storeId
-    JOIN food_boxes fb ON fb.id = o.boxId
-    WHERE o.qrToken = ? OR o.orderCode = ?
-  `).get(lookup, lookup);
-
-  if (!order) {
-    return res.status(404).json({ error: 'Không tìm thấy đơn hàng khớp mã QR này.' });
+    const { status, note = '', cancelReason = '' } = req.body || {};
+    if (!status) {
+      return res.status(400).json({ error: 'Thiếu trạng thái mới cần cập nhật.' });
+    }
+    const result = await transitionOrderStatus({
+      orderId: Number(req.params.orderId),
+      nextStatus: String(status),
+      actor: req.user,
+      note,
+      cancelReason
+    });
+    return res.json(result);
+  } catch (err) {
+    return next(err);
   }
-  if (req.user.role !== 'admin' && order.ownerUserId !== req.user.id) {
-    return res.status(403).json({ error: 'Đơn hàng này thuộc cửa hàng khác.' });
+});
+
+storeRouter.post('/orders/verify-qr', requireRole('store', 'admin'), async (req, res, next) => {
+  try {
+    const { code } = req.body || {};
+    if (!code) {
+      return res.status(400).json({ error: 'Vui lòng nhập mã đơn hàng hoặc mã QR.' });
+    }
+    let lookup = String(code).trim();
+    try {
+      const parsed = JSON.parse(lookup);
+      if (parsed.qrToken) lookup = parsed.qrToken;
+      else if (parsed.orderCode) lookup = parsed.orderCode;
+    } catch {}
+
+    const order = db.prepare(`
+      SELECT o.*, s.ownerUserId
+      FROM orders o
+      JOIN stores s ON s.id = o.storeId
+      WHERE o.qrToken = ? OR o.orderCode = ?
+    `).get(lookup, lookup);
+
+    if (!order) {
+      return res.status(404).json({ error: 'Không tìm thấy đơn hàng khớp mã QR này.' });
+    }
+    if (req.user.role !== 'admin' && order.ownerUserId !== req.user.id) {
+      return res.status(403).json({ error: 'Đơn hàng này thuộc cửa hàng khác.' });
+    }
+
+    const result = await transitionOrderStatus({
+      orderId: order.id,
+      nextStatus: 'picked_up',
+      actor: req.user,
+      note: 'Xác thực mã QR giao nhận thành công tại cửa hàng.',
+      viaQr: true
+    });
+    return res.json(result);
+  } catch (err) {
+    return next(err);
   }
-  if (order.status === 'picked_up') {
-    return res.status(409).json({ error: `Đơn ${order.orderCode} đã được xác nhận nhận hàng trước đó.` });
-  }
-  if (order.status === 'cancelled') {
-    return res.status(400).json({ error: 'Đơn hàng này đã bị hủy.' });
-  }
-
-  db.prepare(`
-    UPDATE orders
-    SET status = 'picked_up', pickedUpAt = datetime('now')
-    WHERE id = ?
-  `).run(order.id);
-
-  db.prepare(`
-    INSERT INTO notifications (userId, type, title, body, boxId)
-    VALUES (?, 'impact', ?, ?, ?)
-  `).run(
-    order.userId,
-    `Cứu thành công ${order.boxTitle}!`,
-    `Cảm ơn bạn đã nhận đơn ${order.orderCode}. Bạn vừa tiết kiệm ${order.savedVnd.toLocaleString('vi-VN')}đ và cứu ${order.weightKg} kg thực phẩm!`,
-    order.boxId
-  );
-
-  // Sync completed rescue analytics to SynapseOne Warehouse (best-effort)
-  const warehouseSync = await pushRescueAnalytics({
-    orderCode: order.orderCode,
-    district: order.storeDistrict,
-    boxesRescued: order.quantity,
-    savedVnd: order.savedVnd
-  });
-
-  const updated = db.prepare('SELECT * FROM orders WHERE id = ?').get(order.id);
-  return res.json({
-    order: updated,
-    warehouseSynced: Boolean(warehouseSync.ok)
-  });
 });
 
 // Cơ chế 5 — LOOP Business Assistant

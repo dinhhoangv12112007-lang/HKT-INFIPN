@@ -6,6 +6,12 @@ const state = {
   boxes: [],
   stores: [],
   orders: [],
+  orderCounts: {},
+  orderFilter: 'all',
+  orderSearch: '',
+  expandedOrders: new Set(),
+  storeOrders: [],
+  storeOrderFilter: 'all',
   notifications: [],
   smartProfile: null,
   selectedSampleImg: '/assets/bakery-box.svg',
@@ -14,6 +20,42 @@ const state = {
   map: null,
   mapLayerGroup: null
 };
+
+const ORDER_STATUS_UI = {
+  pending: { key: 'pending', label: 'Chờ xác nhận', icon: '🕒', step: 1, hint: 'Đang chờ cửa hàng tiếp nhận đơn của bạn' },
+  reserved: { key: 'pending', label: 'Chờ xác nhận', icon: '🕒', step: 1, hint: 'Đang chờ cửa hàng tiếp nhận đơn của bạn' },
+  confirmed: { key: 'confirmed', label: 'Đã xác nhận', icon: '✓', step: 2, hint: 'Cửa hàng đã xác nhận giữ suất thực phẩm cho bạn' },
+  preparing: { key: 'preparing', label: 'Đang chuẩn bị', icon: '🥣', step: 3, hint: 'Cửa hàng đang đóng gói cẩn thận Surprise Box' },
+  handed_over: { key: 'handed_over', label: 'Đã bàn giao', icon: '🤝', step: 4, hint: 'Đã bàn giao — nhấn xác nhận nhận hàng để hoàn tất' },
+  picked_up: { key: 'completed', label: 'Đã hoàn thành', icon: '🎉', step: 5, hint: 'Đơn hoàn tất & đã cộng điểm LOOP Impact' },
+  completed: { key: 'completed', label: 'Đã hoàn thành', icon: '🎉', step: 5, hint: 'Đơn hoàn tất & đã cộng điểm LOOP Impact' },
+  cancelled: { key: 'cancelled', label: 'Đã hủy', icon: '✕', step: 0, hint: 'Đơn hàng đã được hủy và hoàn trả số lượng gói' }
+};
+
+const ORDER_PIPELINE_STEPS = [
+  { key: 'pending', label: 'Chờ xác nhận', icon: '🕒', timeKey: 'createdAt' },
+  { key: 'confirmed', label: 'Đã xác nhận', icon: '✓', timeKey: 'confirmedAt' },
+  { key: 'preparing', label: 'Đang chuẩn bị', icon: '🥣', timeKey: 'preparingAt' },
+  { key: 'handed_over', label: 'Đã bàn giao', icon: '🤝', timeKey: 'handedOverAt' },
+  { key: 'completed', label: 'Đã hoàn thành', icon: '🌿', timeKey: 'pickedUpAt' }
+];
+
+function getOrderUi(status) {
+  return ORDER_STATUS_UI[status] || ORDER_STATUS_UI.pending;
+}
+
+function fmtDateTime(raw) {
+  if (!raw) return '';
+  const iso = String(raw).includes('T') ? raw : String(raw).replace(' ', 'T') + 'Z';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(raw);
+  return d.toLocaleString('vi-VN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    day: '2-digit',
+    month: '2-digit'
+  });
+}
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -375,31 +417,268 @@ async function openBoxModal(boxId) {
 async function loadMyOrders() {
   if (!state.token) return;
   try {
-    const { orders } = await api('/api/orders/mine');
+    const { orders, counts } = await api('/api/orders/mine');
     state.orders = orders;
+    state.orderCounts = counts || {};
     $('#myOrdersCount').textContent = orders.length;
-    const list = $('#myOrdersList');
-    if (orders.length === 0) {
-      list.innerHTML = '<div class="card"><p class="muted">Bạn chưa đặt gói thực phẩm nào. Hãy chọn một Surprise Box ở tab Khám phá!</p></div>';
-      return;
-    }
-    list.innerHTML = orders
-      .map((o) => {
-        const statusText = { reserved: 'Chờ nhận tại quán', picked_up: 'Đã hoàn thành', cancelled: 'Đã hủy' }[o.status] || o.status;
-        return `
-        <div class="order-card">
-          <img class="order-qr" src="${o.qrDataUrl}" alt="QR ${esc(o.orderCode)}" />
-          <div style="flex:1">
-            <span class="status-pill status-${esc(o.status)}">${statusText}</span>
-            <h4 style="margin:6px 0 4px">${esc(o.boxTitle)}</h4>
-            <div class="small-note"><strong>Mã đơn:</strong> <code>${esc(o.orderCode)}</code> · <strong>QR:</strong> <code>${esc(o.qrToken)}</code></div>
-            <div class="small-note muted">🏪 ${esc(o.storeName)} (${esc(o.storeDistrict)})</div>
-            <div class="small-note muted">🕒 Nhận: ${esc(o.pickupWindow)} · SL: ${o.quantity} · Tổng: <b>${fmtVnd(o.totalVnd)}</b> (Tiết kiệm ${fmtVnd(o.savedVnd)})</div>
-          </div>
-        </div>`;
-      })
-      .join('');
+    updateOrderFilterBadges();
+    renderMyOrders();
   } catch {}
+}
+
+function updateOrderFilterBadges() {
+  const counts = state.orderCounts || {};
+  $$('[data-count-for]').forEach((el) => {
+    const key = el.dataset.countFor;
+    el.textContent = counts[key] ?? 0;
+  });
+}
+
+function renderOrderStepper(order) {
+  const ui = getOrderUi(order.status);
+  if (ui.key === 'cancelled') {
+    const reachedBefore = (order.history || [])
+      .filter((h) => h.normalizedStatus !== 'cancelled')
+      .map((h) => h.statusLabel);
+    const lastStage = reachedBefore.length ? reachedBefore[reachedBefore.length - 1] : 'Chờ xác nhận';
+    return `
+      <div class="order-cancelled-banner" role="status">
+        <div class="cancelled-badge-icon" aria-hidden="true">✕</div>
+        <div>
+          <strong>Đơn hàng đã hủy</strong>
+          ${order.cancelledAt ? `<span class="muted"> · lúc ${esc(fmtDateTime(order.cancelledAt))}</span>` : ''}
+          <div class="small-note" style="margin:2px 0 0">
+            ${order.cancelReason ? `Lý do: ${esc(order.cancelReason)}` : 'Đơn hàng đã được hủy theo yêu cầu và hoàn lại gói vào kho.'}
+            <span class="muted"> (Chặng cuối trước khi hủy: ${esc(lastStage)})</span>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  const activeStep = ui.step;
+  const pct = Math.max(0, Math.min(100, ((activeStep - 1) / (ORDER_PIPELINE_STEPS.length - 1)) * 100));
+
+  return `
+    <div class="order-stepper" role="list" aria-label="Tiến độ xử lý đơn hàng ${esc(order.orderCode)}">
+      <div class="stepper-track" aria-hidden="true">
+        <div class="stepper-fill" style="width:${pct}%"></div>
+      </div>
+      ${ORDER_PIPELINE_STEPS.map((step, idx) => {
+        const num = idx + 1;
+        const isDone = num < activeStep || (num === activeStep && activeStep === 5);
+        const isCurrent = num === activeStep && activeStep < 5;
+        const stateCls = isDone ? 'done' : isCurrent ? 'current' : 'upcoming';
+        const ts = order[step.timeKey];
+        return `
+          <div class="stepper-node ${stateCls}" role="listitem" aria-current="${isCurrent ? 'step' : 'false'}">
+            <div class="stepper-dot">${isDone ? '✓' : step.icon}</div>
+            <div class="stepper-label">${esc(step.label)}</div>
+            <div class="stepper-time">${ts ? esc(fmtDateTime(ts)) : isCurrent ? 'Hiện tại' : '—'}</div>
+          </div>`;
+      }).join('')}
+    </div>`;
+}
+
+function renderOrderTimelineList(order) {
+  const history = order.history || [];
+  if (history.length === 0) {
+    return '<p class="muted small-note">Chưa có nhật ký thay đổi trạng thái.</p>';
+  }
+  return `
+    <ol class="order-timeline">
+      ${[...history]
+        .reverse()
+        .map((h) => {
+          const ui = getOrderUi(h.status);
+          return `
+            <li class="timeline-entry timeline-${esc(ui.key)}">
+              <div class="timeline-marker" aria-hidden="true"></div>
+              <div class="timeline-content">
+                <div class="timeline-head">
+                  <strong>${esc(h.statusLabel || ui.label)}</strong>
+                  <span class="timeline-time">${esc(fmtDateTime(h.createdAt))}</span>
+                </div>
+                <div class="timeline-note">${esc(h.note)}</div>
+                ${h.actorName ? `<div class="timeline-actor">Bởi: ${esc(h.actorName)}</div>` : ''}
+              </div>
+            </li>`;
+        })
+        .join('')}
+    </ol>`;
+}
+
+function openOrderDetailModal(orderId) {
+  const order = state.orders.find((o) => o.id === orderId);
+  if (!order) return;
+  const ui = getOrderUi(order.status);
+  const body = $('#boxModalBody');
+  body.innerHTML = `
+    <div class="order-detail-modal">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-right:28px">
+        <div>
+          <span class="status-pill status-${esc(ui.key)}">${ui.icon} ${esc(ui.label)}</span>
+          <h2 style="margin:6px 0 2px">${esc(order.boxTitle)}</h2>
+          <div class="small-note muted">Mã đơn <code>${esc(order.orderCode)}</code> · Đặt lúc ${esc(fmtDateTime(order.createdAt))}</div>
+        </div>
+      </div>
+
+      ${renderOrderStepper(order)}
+
+      <div class="order-modal-grid">
+        <div class="order-modal-qr-box">
+          <img src="${order.qrDataUrl}" alt="QR nhận hàng ${esc(order.orderCode)}" />
+          <code>${esc(order.qrToken)}</code>
+          <p class="small-note muted">Đưa mã QR này tại quầy để xác nhận nhận gói</p>
+        </div>
+        <div class="order-modal-info">
+          <div><strong>🏪 Cửa hàng:</strong> ${esc(order.storeName)} (${esc(order.storeDistrict)})</div>
+          <div><strong>📍 Địa chỉ:</strong> ${esc(order.storeAddress || 'TP. Đà Nẵng')}</div>
+          <div><strong>🕒 Khung giờ nhận:</strong> ${esc(order.pickupWindow)}</div>
+          <div><strong>📦 Số lượng:</strong> ${order.quantity} gói (${order.weightKg} kg)</div>
+          <div><strong>💳 Thanh toán:</strong> ${esc(String(order.paymentMethod || 'momo').toUpperCase())} · <b>${fmtVnd(order.totalVnd)}</b> (Tiết kiệm ${fmtVnd(order.savedVnd)})</div>
+          ${order.storageCondition ? `<div><strong>❄️ Bảo quản:</strong> ${esc(order.storageCondition)}</div>` : ''}
+          ${order.allergens ? `<div><strong>⚠️ Dị ứng:</strong> ${esc(order.allergens)}</div>` : ''}
+        </div>
+      </div>
+
+      <div style="margin-top:16px">
+        <h3 style="margin:0 0 8px;font-size:0.98rem">📜 Nhật ký trạng thái đơn hàng</h3>
+        ${renderOrderTimelineList(order)}
+      </div>
+    </div>`;
+  $('#boxModal').classList.remove('hidden');
+}
+
+function renderMyOrders() {
+  const list = $('#myOrdersList');
+  if (!list) return;
+
+  const q = state.orderSearch.trim().toLowerCase();
+  const filtered = state.orders.filter((o) => {
+    const norm = getOrderUi(o.status).key;
+    if (state.orderFilter !== 'all' && norm !== state.orderFilter) return false;
+    if (q) {
+      const hay = `${o.orderCode} ${o.boxTitle} ${o.storeName} ${o.storeDistrict}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (state.orders.length === 0) {
+    list.innerHTML = '<div class="card"><p class="muted">Bạn chưa đặt gói thực phẩm nào. Hãy chọn một Surprise Box ở tab Khám phá!</p></div>';
+    return;
+  }
+
+  if (filtered.length === 0) {
+    list.innerHTML = '<div class="card"><p class="muted">Không có đơn hàng nào khớp trạng thái hoặc từ khóa tìm kiếm hiện tại.</p></div>';
+    return;
+  }
+
+  list.innerHTML = filtered
+    .map((o) => {
+      const ui = getOrderUi(o.status);
+      const isExpanded = state.expandedOrders.has(o.id);
+      const canCancel = Boolean(o.canCancelByRescuer);
+      const canConfirm = Boolean(o.canConfirmByRescuer);
+      return `
+      <article class="tracking-order-card status-border-${esc(ui.key)}">
+        <div class="tracking-card-head">
+          <div class="tracking-head-left">
+            <span class="status-pill status-${esc(ui.key)}">${ui.icon} ${esc(ui.label)}</span>
+            <code class="order-code-chip">${esc(o.orderCode)}</code>
+            <span class="muted small-note" style="margin:0">Đặt lúc ${esc(fmtDateTime(o.createdAt))}</span>
+          </div>
+          <div class="tracking-head-right">
+            <span class="price-saved-pill">Tiết kiệm ${fmtVnd(o.savedVnd)}</span>
+          </div>
+        </div>
+
+        ${renderOrderStepper(o)}
+
+        <div class="tracking-card-body">
+          <button type="button" class="order-qr-btn" data-open-order-detail="${o.id}" title="Nhấn để phóng to mã QR & xem chi tiết">
+            <img class="order-qr" src="${o.qrDataUrl}" alt="QR ${esc(o.orderCode)}" />
+            <span class="qr-zoom-hint">🔍 Phóng to QR</span>
+          </button>
+
+          <div class="tracking-info-col">
+            <h4 class="tracking-box-title">${esc(o.boxTitle)}</h4>
+            <div class="tracking-meta-grid">
+              <span>🏪 <strong>${esc(o.storeName)}</strong> · ${esc(o.storeDistrict)}</span>
+              <span>🕒 Nhận: <strong>${esc(o.pickupWindow)}</strong></span>
+              <span>📦 SL: <strong>${o.quantity}</strong> gói (${o.weightKg} kg)</span>
+              <span>💳 Tổng: <strong>${fmtVnd(o.totalVnd)}</strong> (${esc(String(o.paymentMethod || '').toUpperCase())})</span>
+            </div>
+            <div class="tracking-status-hint muted">${ui.hint}</div>
+
+            <div class="tracking-actions-row">
+              <button type="button" class="btn btn-outline btn-sm" data-toggle-timeline="${o.id}" aria-expanded="${isExpanded}">
+                ${isExpanded ? '▲ Thu gọn nhật ký' : `📜 Lịch sử trạng thái (${(o.history || []).length})`}
+              </button>
+              <button type="button" class="btn btn-outline btn-sm" data-open-order-detail="${o.id}">
+                Chi tiết &amp; QR
+              </button>
+              ${
+                canConfirm
+                  ? `<button type="button" class="btn btn-secondary btn-sm" data-confirm-received="${o.id}">🎉 Đã nhận hàng</button>`
+                  : ''
+              }
+              ${
+                canCancel
+                  ? `<button type="button" class="btn btn-danger-soft btn-sm" data-cancel-order="${o.id}">Hủy đơn</button>`
+                  : ''
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="tracking-timeline-drawer ${isExpanded ? '' : 'hidden'}">
+          ${renderOrderTimelineList(o)}
+        </div>
+      </article>`;
+    })
+    .join('');
+
+  $$('[data-toggle-timeline]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.toggleTimeline);
+      if (state.expandedOrders.has(id)) state.expandedOrders.delete(id);
+      else state.expandedOrders.add(id);
+      renderMyOrders();
+    });
+  });
+
+  $$('[data-open-order-detail]').forEach((btn) => {
+    btn.addEventListener('click', () => openOrderDetailModal(Number(btn.dataset.openOrderDetail)));
+  });
+
+  $$('[data-confirm-received]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.confirmReceived);
+      try {
+        const res = await api(`/api/orders/${id}/confirm-received`, { method: 'POST', body: {} });
+        toast(`Đơn ${res.order.orderCode} đã hoàn thành! Cảm ơn bạn đã giải cứu thực phẩm.`);
+        await Promise.all([loadMyOrders(), loadPublicStats()]);
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+  });
+
+  $$('[data-cancel-order]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.cancelOrder);
+      const reason = window.prompt('Nhập lý do hủy đơn (không bắt buộc):', 'Thay đổi lịch nhận hàng');
+      if (reason === null) return;
+      try {
+        const res = await api(`/api/orders/${id}/cancel`, { method: 'POST', body: { reason } });
+        toast(`Đã hủy đơn ${res.order.orderCode} và hoàn lại số lượng gói.`);
+        await Promise.all([loadMyOrders(), loadStoresAndBoxes()]);
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+  });
 }
 
 async function loadMyImpact() {
@@ -490,34 +769,9 @@ async function loadStoreWorkspace(selectedId) {
   $('#activeStoreTitle').textContent = data.activeStore.name;
   $('#activeStoreMeta').textContent = `${data.activeStore.address} · ${data.activeStore.verified ? '✅ Đã xác minh' : '⏳ Chờ Admin duyệt'}`;
 
-  // Store Orders
-  const ordersEl = $('#storeOrdersList');
-  ordersEl.innerHTML =
-    data.orders.length === 0
-      ? '<p class="muted small-note">Chưa có đơn hàng nào.</p>'
-      : data.orders
-          .slice(0, 8)
-          .map(
-            (o) => `
-          <div class="compact-item">
-            <div>
-              <strong>${esc(o.orderCode)}</strong> · ${esc(o.boxTitle)}<br>
-              <span class="muted">${esc(o.customerName)} · ${o.quantity} gói · ${fmtVnd(o.totalVnd)}</span>
-            </div>
-            <div>
-              ${
-                o.status === 'reserved'
-                  ? `<button class="btn btn-secondary btn-sm" data-quick-verify="${esc(o.orderCode)}">Giao hàng</button>`
-                  : `<span class="status-pill status-${esc(o.status)}">${o.status === 'picked_up' ? 'Đã giao' : o.status}</span>`
-              }
-            </div>
-          </div>`
-          )
-          .join('');
-
-  $$('[data-quick-verify]').forEach((b) => {
-    b.addEventListener('click', () => verifyQrCode(b.dataset.quickVerify));
-  });
+  // Store Orders Pipeline
+  state.storeOrders = data.orders || [];
+  renderStoreOrders();
 
   // Store Boxes
   const boxesEl = $('#storeBoxesList');
@@ -583,6 +837,93 @@ async function verifyQrCode(code) {
     });
     toast(`Đã xác nhận giao đơn ${res.order.orderCode}! ${res.warehouseSynced ? '(Đã đồng bộ Synapse Warehouse)' : ''}`);
     $('#verifyQrInput').value = '';
+    await loadStoreWorkspace($('#storeSelector').value);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function renderStoreOrders() {
+  const ordersEl = $('#storeOrdersList');
+  if (!ordersEl) return;
+  const filtered = state.storeOrders.filter((o) => {
+    if (state.storeOrderFilter === 'all') return true;
+    return getOrderUi(o.status).key === state.storeOrderFilter;
+  });
+
+  if (state.storeOrders.length === 0) {
+    ordersEl.innerHTML = '<p class="muted small-note">Chưa có đơn hàng nào.</p>';
+    return;
+  }
+  if (filtered.length === 0) {
+    ordersEl.innerHTML = '<p class="muted small-note">Không có đơn hàng nào ở trạng thái này.</p>';
+    return;
+  }
+
+  const nextStepByKey = {
+    pending: { status: 'confirmed', label: '✓ Xác nhận', cls: 'btn-primary' },
+    confirmed: { status: 'preparing', label: '🥣 Chuẩn bị', cls: 'btn-primary' },
+    preparing: { status: 'handed_over', label: '🤝 Bàn giao', cls: 'btn-secondary' },
+    handed_over: { status: 'completed', label: '🎉 Hoàn thành', cls: 'btn-secondary' }
+  };
+
+  ordersEl.innerHTML = filtered
+    .map((o) => {
+      const ui = getOrderUi(o.status);
+      const nextStep = nextStepByKey[ui.key];
+      const canCancel = ['pending', 'confirmed', 'preparing'].includes(ui.key);
+      return `
+        <div class="store-order-item">
+          <div class="store-order-main">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <code>${esc(o.orderCode)}</code>
+              <span class="status-pill status-${esc(ui.key)}">${ui.icon} ${esc(ui.label)}</span>
+              <span class="muted small-note" style="margin:0">${esc(fmtDateTime(o.createdAt))}</span>
+            </div>
+            <div style="font-weight:700;margin-top:4px">${esc(o.boxTitle)}</div>
+            <div class="muted small-note" style="margin:2px 0 0">
+              👤 ${esc(o.customerName)} · SL: ${o.quantity} · ${fmtVnd(o.totalVnd)} · 🕒 ${esc(o.pickupWindow)}
+            </div>
+          </div>
+          <div class="store-order-actions">
+            ${
+              nextStep
+                ? `<button type="button" class="btn ${nextStep.cls} btn-sm" data-store-order-id="${o.id}" data-next-order-status="${nextStep.status}">${nextStep.label}</button>`
+                : ''
+            }
+            ${
+              canCancel
+                ? `<button type="button" class="btn btn-danger-soft btn-sm" data-store-cancel-id="${o.id}">Hủy</button>`
+                : ''
+            }
+          </div>
+        </div>`;
+    })
+    .join('');
+
+  $$('[data-store-order-id]').forEach((btn) => {
+    btn.addEventListener('click', () =>
+      updateStoreOrderStatus(Number(btn.dataset.storeOrderId), btn.dataset.nextOrderStatus)
+    );
+  });
+
+  $$('[data-store-cancel-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const reason = window.prompt('Lý do cửa hàng hủy đơn:', 'Hết nguyên liệu / cửa hàng đóng cửa sớm');
+      if (reason === null) return;
+      updateStoreOrderStatus(Number(btn.dataset.storeCancelId), 'cancelled', reason);
+    });
+  });
+}
+
+async function updateStoreOrderStatus(orderId, status, cancelReason = '') {
+  try {
+    const res = await api(`/api/store/orders/${orderId}/status`, {
+      method: 'PATCH',
+      body: { status, cancelReason }
+    });
+    const ui = getOrderUi(res.order.status);
+    toast(`Đơn ${res.order.orderCode} → ${ui.label}`);
     await loadStoreWorkspace($('#storeSelector').value);
   } catch (err) {
     toast(err.message, true);
@@ -681,17 +1022,18 @@ async function loadAdminWorkspace() {
       <thead><tr><th>Mã đơn</th><th>Cửa hàng</th><th>Người mua</th><th>Giá trị</th><th>Trạng thái</th></tr></thead>
       <tbody>
         ${ordersRes.orders
-          .slice(0, 12)
-          .map(
-            (o) => `
+          .slice(0, 15)
+          .map((o) => {
+            const ui = getOrderUi(o.status);
+            return `
           <tr>
             <td><code>${esc(o.orderCode)}</code></td>
             <td>${esc(o.storeName)}</td>
             <td>${esc(o.customerName)}</td>
             <td>${fmtVnd(o.totalVnd)}</td>
-            <td><span class="status-pill status-${esc(o.status)}">${esc(o.status)}</span></td>
-          </tr>`
-          )
+            <td><span class="status-pill status-${esc(ui.key)}">${ui.icon} ${esc(ui.label)}</span></td>
+          </tr>`;
+          })
           .join('')}
       </tbody>
     </table>`;
@@ -749,6 +1091,36 @@ function bindEvents() {
     $(id).addEventListener('change', loadStoresAndBoxes);
   });
 
+  // Order Tracking Filters & Search
+  $$('[data-order-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.orderFilter = btn.dataset.orderFilter;
+      $$('[data-order-filter]').forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      renderMyOrders();
+    });
+  });
+  $('#orderSearchInput')?.addEventListener('input', (e) => {
+    state.orderSearch = e.target.value || '';
+    renderMyOrders();
+  });
+  $('#refreshOrdersBtn')?.addEventListener('click', async () => {
+    await loadMyOrders();
+    toast('Đã cập nhật trạng thái đơn hàng mới nhất.');
+  });
+
+  // Store Order Filters
+  $$('[data-store-order-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.storeOrderFilter = btn.dataset.storeOrderFilter;
+      $$('[data-store-order-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+      renderStoreOrders();
+    });
+  });
+
   // Notifications drawer
   $('#notifToggleBtn').addEventListener('click', () => $('#notifDrawer').classList.toggle('hidden'));
   $('#closeNotifBtn').addEventListener('click', () => $('#notifDrawer').classList.add('hidden'));
@@ -761,9 +1133,33 @@ function bindEvents() {
   $$('[data-auth-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const mode = btn.dataset.authTab;
-      $$('[data-auth-tab]').forEach((b) => b.classList.toggle('active', b === btn));
+      $$('[data-auth-tab]').forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
       $('#loginForm').classList.toggle('hidden', mode !== 'login');
       $('#registerForm').classList.toggle('hidden', mode !== 'register');
+    });
+  });
+
+  $$('[data-toggle-pwd]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const inp = document.getElementById(btn.dataset.togglePwd);
+      if (!inp) return;
+      const isPwd = inp.type === 'password';
+      inp.type = isPwd ? 'text' : 'password';
+      btn.textContent = isPwd ? '🙈' : '👁️';
+    });
+  });
+
+  $$('[data-quick-email]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const loginTab = document.querySelector('[data-auth-tab="login"]');
+      if (loginTab) loginTab.click();
+      $('#loginEmail').value = btn.dataset.quickEmail;
+      $('#loginPassword').value = 'loop2026';
+      toast(`Đã điền tài khoản mẫu: ${btn.dataset.quickEmail}`);
     });
   });
 

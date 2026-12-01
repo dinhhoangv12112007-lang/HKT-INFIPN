@@ -32,9 +32,9 @@ export function createApp() {
       SELECT
         (SELECT COUNT(*) FROM stores WHERE verified = 1) AS activeStores,
         (SELECT COUNT(*) FROM food_boxes WHERE status = 'active' AND quantityLeft > 0) AS activeBoxes,
-        (SELECT COALESCE(SUM(quantity), 0) FROM orders WHERE status = 'picked_up') AS rescuedBoxes,
-        (SELECT ROUND(COALESCE(SUM(weightKg), 0), 2) FROM orders WHERE status = 'picked_up') AS rescuedKg,
-        (SELECT COALESCE(SUM(savedVnd), 0) FROM orders WHERE status = 'picked_up') AS savedVnd
+        (SELECT COALESCE(SUM(quantity), 0) FROM orders WHERE status IN ('picked_up', 'completed')) AS rescuedBoxes,
+        (SELECT ROUND(COALESCE(SUM(weightKg), 0), 2) FROM orders WHERE status IN ('picked_up', 'completed')) AS rescuedKg,
+        (SELECT COALESCE(SUM(savedVnd), 0) FROM orders WHERE status IN ('picked_up', 'completed')) AS savedVnd
     `).get();
     const campaigns = db.prepare("SELECT * FROM campaigns WHERE status = 'active' ORDER BY id DESC").all();
     res.json({ stats, campaigns });

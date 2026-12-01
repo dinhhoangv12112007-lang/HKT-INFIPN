@@ -6,6 +6,7 @@ import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { computeSmartMatch, haversineKm } from '../services/smartMatch.js';
 import { safeJsonArray } from '../services/matchNotifier.js';
 import { getUserImpact } from '../services/impact.js';
+import { enrichOrder, normalizeStatusKey, transitionOrderStatus } from '../services/orderTracking.js';
 import { acquireBoxLock, queryNearbyStoresGeo, releaseBoxLock } from '../services/synapseone.js';
 
 export const rescuerRouter = Router();
@@ -281,8 +282,17 @@ rescuerRouter.post('/orders', requireAuth, async (req, res) => {
         INSERT INTO orders (
           orderCode, boxId, storeId, userId, quantity, totalVnd, savedVnd, weightKg,
           paymentMethod, paymentStatus, status, qrToken, pickupWindow
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', 'reserved', ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', 'pending', ?, ?)
       `).run(orderCode, box.id, box.storeId, req.user.id, qty, totalVnd, savedVnd, weightKg, paymentMethod, qrToken, pickupWindow);
+
+      db.prepare(`
+        INSERT INTO order_status_history (orderId, status, note, actorRole, actorName)
+        VALUES (?, 'pending', ?, 'rescuer', ?)
+      `).run(
+        info.lastInsertRowid,
+        `Đặt giữ ${qty} gói qua ${paymentMethod.toUpperCase()}, đang chờ cửa hàng xác nhận.`,
+        req.user.name || 'Người mua'
+      );
 
       db.prepare(`
         INSERT INTO notifications (userId, type, title, body, boxId)
@@ -290,7 +300,7 @@ rescuerRouter.post('/orders', requireAuth, async (req, res) => {
       `).run(
         req.user.id,
         `Đặt thành công ${orderCode}`,
-        `Hãy mang mã QR đến cửa hàng trong khung ${pickupWindow} để nhận gói thực phẩm của bạn.`,
+        `Đơn đang chờ cửa hàng xác nhận. Bạn có thể theo dõi tiến độ & lấy mã QR cho khung ${pickupWindow}.`,
         box.id
       );
       db.exec('COMMIT');
@@ -308,7 +318,7 @@ rescuerRouter.post('/orders', requireAuth, async (req, res) => {
         { width: 220, margin: 1 }
       );
 
-      return res.status(201).json({ order: { ...order, qrDataUrl } });
+      return res.status(201).json({ order: { ...enrichOrder(order), qrDataUrl } });
     } catch (err) {
       try { db.exec('ROLLBACK'); } catch {}
       throw err;
@@ -329,16 +339,92 @@ rescuerRouter.get('/orders/mine', requireAuth, async (req, res) => {
     ORDER BY o.createdAt DESC, o.id DESC
   `).all(req.user.id);
 
-  const orders = await Promise.all(
+  const enrichedAll = await Promise.all(
     rows.map(async (o) => ({
-      ...o,
+      ...enrichOrder(o),
       qrDataUrl: await QRCode.toDataURL(
         JSON.stringify({ orderCode: o.orderCode, qrToken: o.qrToken }),
         { width: 180, margin: 1 }
       )
     }))
   );
-  return res.json({ orders });
+
+  const counts = {
+    all: enrichedAll.length,
+    pending: 0,
+    confirmed: 0,
+    preparing: 0,
+    handed_over: 0,
+    completed: 0,
+    cancelled: 0
+  };
+  for (const ord of enrichedAll) {
+    if (counts[ord.normalizedStatus] !== undefined) counts[ord.normalizedStatus] += 1;
+  }
+
+  const statusFilter = req.query.status;
+  const orders =
+    statusFilter && statusFilter !== 'all'
+      ? enrichedAll.filter((o) => o.normalizedStatus === normalizeStatusKey(String(statusFilter)))
+      : enrichedAll;
+
+  return res.json({ orders, counts });
+});
+
+rescuerRouter.get('/orders/:orderId', requireAuth, async (req, res) => {
+  const row = db.prepare(`
+    SELECT o.*, fb.title AS boxTitle, fb.category AS boxCategory, fb.allergens, fb.storageCondition,
+      s.name AS storeName, s.address AS storeAddress, s.district AS storeDistrict, s.ownerUserId,
+      u.name AS customerName
+    FROM orders o
+    JOIN food_boxes fb ON fb.id = o.boxId
+    JOIN stores s ON s.id = o.storeId
+    JOIN users u ON u.id = o.userId
+    WHERE o.id = ?
+  `).get(req.params.orderId);
+
+  if (!row) {
+    return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+  }
+  const allowed = req.user.role === 'admin' || row.userId === req.user.id || row.ownerUserId === req.user.id;
+  if (!allowed) {
+    return res.status(403).json({ error: 'Bạn không có quyền xem đơn hàng này.' });
+  }
+
+  const qrDataUrl = await QRCode.toDataURL(
+    JSON.stringify({ orderCode: row.orderCode, qrToken: row.qrToken }),
+    { width: 220, margin: 1 }
+  );
+  return res.json({ order: { ...enrichOrder(row), qrDataUrl } });
+});
+
+rescuerRouter.post('/orders/:orderId/cancel', requireAuth, async (req, res, next) => {
+  try {
+    const { reason = '' } = req.body || {};
+    const result = await transitionOrderStatus({
+      orderId: Number(req.params.orderId),
+      nextStatus: 'cancelled',
+      actor: req.user,
+      cancelReason: reason
+    });
+    return res.json(result);
+  } catch (err) {
+    return next(err);
+  }
+});
+
+rescuerRouter.post('/orders/:orderId/confirm-received', requireAuth, async (req, res, next) => {
+  try {
+    const result = await transitionOrderStatus({
+      orderId: Number(req.params.orderId),
+      nextStatus: 'completed',
+      actor: req.user,
+      note: 'Người mua xác nhận đã nhận đủ gói thực phẩm.'
+    });
+    return res.json(result);
+  } catch (err) {
+    return next(err);
+  }
 });
 
 rescuerRouter.get('/impact/me', requireAuth, (req, res) => {

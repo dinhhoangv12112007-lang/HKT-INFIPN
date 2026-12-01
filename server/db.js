@@ -91,11 +91,27 @@ export function initSchema() {
       weightKg REAL NOT NULL DEFAULT 0.6,
       paymentMethod TEXT NOT NULL DEFAULT 'momo',
       paymentStatus TEXT NOT NULL DEFAULT 'paid',
-      status TEXT NOT NULL DEFAULT 'reserved' CHECK(status IN ('reserved', 'picked_up', 'cancelled')),
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'reserved', 'confirmed', 'preparing', 'handed_over', 'picked_up', 'completed', 'cancelled')),
       qrToken TEXT UNIQUE NOT NULL,
       pickupWindow TEXT NOT NULL,
+      cancelReason TEXT NOT NULL DEFAULT '',
       createdAt TEXT NOT NULL DEFAULT (datetime('now')),
-      pickedUpAt TEXT
+      confirmedAt TEXT,
+      preparingAt TEXT,
+      handedOverAt TEXT,
+      pickedUpAt TEXT,
+      cancelledAt TEXT,
+      updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS order_status_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      orderId INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      status TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      actorRole TEXT NOT NULL DEFAULT 'system',
+      actorName TEXT NOT NULL DEFAULT '',
+      createdAt TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE TABLE IF NOT EXISTS notifications (
@@ -120,6 +136,89 @@ export function initSchema() {
       createdAt TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  migrateOrdersSchemaIfNeeded();
+}
+
+function migrateOrdersSchemaIfNeeded() {
+  const tableMeta = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='orders'").get();
+  if (tableMeta?.sql && !tableMeta.sql.includes("'preparing'")) {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      db.exec(`
+        CREATE TABLE orders_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          orderCode TEXT UNIQUE NOT NULL,
+          boxId INTEGER NOT NULL REFERENCES food_boxes(id),
+          storeId INTEGER NOT NULL REFERENCES stores(id),
+          userId INTEGER NOT NULL REFERENCES users(id),
+          quantity INTEGER NOT NULL DEFAULT 1,
+          totalVnd INTEGER NOT NULL,
+          savedVnd INTEGER NOT NULL,
+          weightKg REAL NOT NULL DEFAULT 0.6,
+          paymentMethod TEXT NOT NULL DEFAULT 'momo',
+          paymentStatus TEXT NOT NULL DEFAULT 'paid',
+          status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'reserved', 'confirmed', 'preparing', 'handed_over', 'picked_up', 'completed', 'cancelled')),
+          qrToken TEXT UNIQUE NOT NULL,
+          pickupWindow TEXT NOT NULL,
+          cancelReason TEXT NOT NULL DEFAULT '',
+          createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+          confirmedAt TEXT,
+          preparingAt TEXT,
+          handedOverAt TEXT,
+          pickedUpAt TEXT,
+          cancelledAt TEXT,
+          updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        INSERT INTO orders_new (
+          id, orderCode, boxId, storeId, userId, quantity, totalVnd, savedVnd, weightKg,
+          paymentMethod, paymentStatus, status, qrToken, pickupWindow, createdAt, pickedUpAt, updatedAt
+        )
+        SELECT
+          id, orderCode, boxId, storeId, userId, quantity, totalVnd, savedVnd, weightKg,
+          paymentMethod, paymentStatus,
+          CASE WHEN status = 'reserved' THEN 'pending' ELSE status END,
+          qrToken, pickupWindow, createdAt, pickedUpAt, COALESCE(pickedUpAt, createdAt)
+        FROM orders;
+
+        DROP TABLE orders;
+        ALTER TABLE orders_new RENAME TO orders;
+      `);
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch {}
+      throw err;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
+
+  // Backfill initial status history for existing orders missing history
+  const ordersWithoutHistory = db.prepare(`
+    SELECT o.id, o.status, o.createdAt, o.pickedUpAt
+    FROM orders o
+    WHERE NOT EXISTS (SELECT 1 FROM order_status_history h WHERE h.orderId = o.id)
+  `).all();
+
+  if (ordersWithoutHistory.length > 0) {
+    const insertHist = db.prepare(`
+      INSERT INTO order_status_history (orderId, status, note, actorRole, actorName, createdAt)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+    for (const o of ordersWithoutHistory) {
+      insertHist.run(o.id, 'pending', 'Đơn hàng đã được tạo trên hệ thống LOOP.', 'rescuer', 'Khách hàng', o.createdAt);
+      if (o.status === 'picked_up' || o.status === 'completed') {
+        insertHist.run(o.id, 'confirmed', 'Cửa hàng đã xác nhận giữ gói thực phẩm.', 'store', 'Cửa hàng', o.createdAt);
+        insertHist.run(o.id, 'preparing', 'Cửa hàng đã chuẩn bị xong Surprise Box.', 'store', 'Cửa hàng', o.createdAt);
+        insertHist.run(o.id, 'handed_over', 'Đã bàn giao gói thực phẩm tại quầy.', 'store', 'Cửa hàng', o.pickedUpAt || o.createdAt);
+        insertHist.run(o.id, o.status, 'Đơn hàng đã hoàn thành & ghi nhận LOOP Impact.', 'store', 'Hệ thống QR', o.pickedUpAt || o.createdAt);
+      } else if (o.status === 'cancelled') {
+        insertHist.run(o.id, 'cancelled', 'Đơn hàng đã bị hủy.', 'system', 'Hệ thống', o.createdAt);
+      }
+    }
+  }
 }
 
 export function seedIfEmpty() {
@@ -475,26 +574,65 @@ export function seedIfEmpty() {
     JSON.stringify(['vegetarian'])
   );
 
-  // Seed historical completed orders so LOOP Impact & Business Intelligence have meaningful data
+  // Seed historical completed orders + active tracking pipeline across all 6 statuses
   const historical = [
-    ['LP-DN-2601', 1, 1, uRescuer, 2, 70000, 130000, 1.3, 'momo', 'picked_up', 'QR-DN-2601-A1', '17:30–20:30', '-6 days', "datetime('now', '-6 days', '+2 hours')"],
-    ['LP-DN-2602', 2, 1, uRescuer, 1, 29000, 51000, 0.55, 'vnpay', 'picked_up', 'QR-DN-2602-B2', '18:00–21:00', '-5 days', "datetime('now', '-5 days', '+1 hours')"],
-    ['LP-DN-2603', 3, 2, uRescuer, 1, 45000, 75000, 0.6, 'momo', 'picked_up', 'QR-DN-2603-C3', '17:00–20:00', '-4 days', "datetime('now', '-4 days', '+1 hours')"],
-    ['LP-DN-2604', 4, 3, uRescuer, 1, 39000, 56000, 0.8, 'cash', 'picked_up', 'QR-DN-2604-D4', '13:30–15:30', '-3 days', "datetime('now', '-3 days', '+1 hours')"],
-    ['LP-DN-2605', 5, 4, uRescuer, 1, 49000, 81000, 0.55, 'momo', 'picked_up', 'QR-DN-2605-E5', '16:30–19:30', '-2 days', "datetime('now', '-2 days', '+1 hours')"],
-    ['LP-DN-2606', 6, 5, uRescuer, 1, 38000, 72000, 0.5, 'vnpay', 'picked_up', 'QR-DN-2606-F6', '18:00–21:00', '-1 days', "datetime('now', '-1 days', '+2 hours')"],
-    ['LP-DN-2607', 1, 1, uRescuer2, 2, 70000, 130000, 1.3, 'momo', 'picked_up', 'QR-DN-2607-G7', '17:30–20:30', '-2 days', "datetime('now', '-2 days', '+1 hours')"],
-    ['LP-DN-2608', 3, 2, uRescuer2, 1, 45000, 75000, 0.6, 'vnpay', 'picked_up', 'QR-DN-2608-H8', '17:00–20:00', '-1 days', "datetime('now', '-1 days', '+1 hours')"],
-    ['LP-DN-2609', 1, 1, uRescuer, 1, 35000, 65000, 0.65, 'momo', 'reserved', 'QR-DN-2609-J9', '17:30–20:30', '-1 hours', null]
+    ['LP-DN-2601', 1, 1, uRescuer, 2, 70000, 130000, 1.3, 'momo', 'picked_up', 'QR-DN-2601-A1', '17:30–20:30', '-6 days', "datetime('now', '-6 days', '+2 hours')", ''],
+    ['LP-DN-2602', 2, 1, uRescuer, 1, 29000, 51000, 0.55, 'vnpay', 'picked_up', 'QR-DN-2602-B2', '18:00–21:00', '-5 days', "datetime('now', '-5 days', '+1 hours')", ''],
+    ['LP-DN-2603', 3, 2, uRescuer, 1, 45000, 75000, 0.6, 'momo', 'picked_up', 'QR-DN-2603-C3', '17:00–20:00', '-4 days', "datetime('now', '-4 days', '+1 hours')", ''],
+    ['LP-DN-2604', 4, 3, uRescuer, 1, 39000, 56000, 0.8, 'cash', 'picked_up', 'QR-DN-2604-D4', '13:30–15:30', '-3 days', "datetime('now', '-3 days', '+1 hours')", ''],
+    ['LP-DN-2605', 5, 4, uRescuer, 1, 49000, 81000, 0.55, 'momo', 'picked_up', 'QR-DN-2605-E5', '16:30–19:30', '-2 days', "datetime('now', '-2 days', '+1 hours')", ''],
+    ['LP-DN-2606', 6, 5, uRescuer, 1, 38000, 72000, 0.5, 'vnpay', 'picked_up', 'QR-DN-2606-F6', '18:00–21:00', '-1 days', "datetime('now', '-1 days', '+2 hours')", ''],
+    ['LP-DN-2607', 1, 1, uRescuer2, 2, 70000, 130000, 1.3, 'momo', 'picked_up', 'QR-DN-2607-G7', '17:30–20:30', '-2 days', "datetime('now', '-2 days', '+1 hours')", ''],
+    ['LP-DN-2608', 3, 2, uRescuer2, 1, 45000, 75000, 0.6, 'vnpay', 'picked_up', 'QR-DN-2608-H8', '17:00–20:00', '-1 days', "datetime('now', '-1 days', '+1 hours')", ''],
+    ['LP-DN-2609', 1, 1, uRescuer, 1, 35000, 65000, 0.65, 'momo', 'pending', 'QR-DN-2609-J9', '17:30–20:30', '-25 minutes', null, ''],
+    ['LP-DN-2610', 2, 1, uRescuer, 1, 29000, 51000, 0.55, 'vnpay', 'confirmed', 'QR-DN-2610-K1', '18:00–21:00', '-40 minutes', null, ''],
+    ['LP-DN-2611', 3, 2, uRescuer, 1, 45000, 75000, 0.6, 'momo', 'preparing', 'QR-DN-2611-L2', '17:00–20:00', '-55 minutes', null, ''],
+    ['LP-DN-2612', 5, 4, uRescuer, 1, 49000, 81000, 0.55, 'momo', 'handed_over', 'QR-DN-2612-M3', '16:30–19:30', '-90 minutes', null, ''],
+    ['LP-DN-2613', 6, 5, uRescuer, 1, 38000, 72000, 0.5, 'cash', 'cancelled', 'QR-DN-2613-N4', '18:00–21:00', '-3 hours', null, 'Thay đổi lịch học tối nên hủy trước giờ nhận']
   ];
 
+  const insertOrderStmt = db.prepare(`
+    INSERT INTO orders (
+      orderCode, boxId, storeId, userId, quantity, totalVnd, savedVnd, weightKg,
+      paymentMethod, paymentStatus, status, qrToken, pickupWindow, cancelReason,
+      createdAt, confirmedAt, preparingAt, handedOverAt, pickedUpAt, cancelledAt, updatedAt
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?, ?, ?, datetime('now', ?), ?, ?, ?, ?, ?, datetime('now', ?))
+  `);
+  const insertHistStmt = db.prepare(`
+    INSERT INTO order_status_history (orderId, status, note, actorRole, actorName, createdAt)
+    VALUES (?, ?, ?, ?, ?, datetime('now', ?))
+  `);
+
   for (const row of historical) {
-    db.prepare(`
-      INSERT INTO orders (
-        orderCode, boxId, storeId, userId, quantity, totalVnd, savedVnd, weightKg,
-        paymentMethod, paymentStatus, status, qrToken, pickupWindow, createdAt, pickedUpAt
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?, ?, datetime('now', ?), ${row[13] ? row[13] : 'NULL'})
-    `).run(row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9], row[10], row[11], row[12]);
+    const st = row[9];
+    const offset = row[12];
+    const isCompleted = st === 'picked_up';
+    const isCancelled = st === 'cancelled';
+    const hasConfirmed = ['confirmed', 'preparing', 'handed_over', 'picked_up'].includes(st);
+    const hasPreparing = ['preparing', 'handed_over', 'picked_up'].includes(st);
+    const hasHandedOver = ['handed_over', 'picked_up'].includes(st);
+
+    const nowOffsetSql = (extra = '') =>
+      db.prepare(`SELECT datetime('now', ?${extra ? ', ?' : ''}) AS ts`).get(...(extra ? [offset, extra] : [offset])).ts;
+
+    const info = insertOrderStmt.run(
+      row[0], row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8],
+      st, row[10], row[11], row[14] || '', offset,
+      hasConfirmed ? nowOffsetSql('+5 minutes') : null,
+      hasPreparing ? nowOffsetSql('+15 minutes') : null,
+      hasHandedOver ? nowOffsetSql('+30 minutes') : null,
+      isCompleted ? nowOffsetSql('+45 minutes') : null,
+      isCancelled ? nowOffsetSql('+10 minutes') : null,
+      offset
+    );
+
+    const orderId = info.lastInsertRowid;
+    insertHistStmt.run(orderId, 'pending', 'Đơn hàng được tạo, đang chờ cửa hàng xác nhận.', 'rescuer', 'Người mua', offset);
+    if (hasConfirmed) insertHistStmt.run(orderId, 'confirmed', 'Cửa hàng đã xác nhận giữ gói thực phẩm.', 'store', 'Cửa hàng', offset);
+    if (hasPreparing) insertHistStmt.run(orderId, 'preparing', 'Cửa hàng đang đóng gói Surprise Box đảm bảo điều kiện bảo quản.', 'store', 'Cửa hàng', offset);
+    if (hasHandedOver) insertHistStmt.run(orderId, 'handed_over', 'Đã bàn giao Surprise Box cho khách nhận.', 'store', 'Cửa hàng', offset);
+    if (isCompleted) insertHistStmt.run(orderId, 'picked_up', 'Hoàn tất đơn hàng & ghi nhận LOOP Impact.', 'store', 'Hệ thống QR', offset);
+    if (isCancelled) insertHistStmt.run(orderId, 'cancelled', row[14] || 'Đơn hàng đã bị hủy.', 'rescuer', 'Người mua', offset);
   }
 
   // Seed initial Smart Match notifications

@@ -13,10 +13,10 @@ export function getStoreMetrics(storeId) {
   const orderAgg = db.prepare(`
     SELECT
       COUNT(*) AS totalOrders,
-      COALESCE(SUM(CASE WHEN status IN ('reserved','picked_up') THEN quantity ELSE 0 END), 0) AS soldUnits,
-      COALESCE(SUM(CASE WHEN status = 'picked_up' THEN totalVnd ELSE 0 END), 0) AS recoveredVnd,
-      COALESCE(SUM(CASE WHEN status = 'picked_up' THEN weightKg ELSE 0 END), 0) AS divertedKg,
-      COALESCE(AVG(CASE WHEN status IN ('reserved','picked_up') THEN totalVnd * 1.0 / quantity END), 0) AS avgAcceptedPrice
+      COALESCE(SUM(CASE WHEN status != 'cancelled' THEN quantity ELSE 0 END), 0) AS soldUnits,
+      COALESCE(SUM(CASE WHEN status IN ('picked_up', 'completed') THEN totalVnd ELSE 0 END), 0) AS recoveredVnd,
+      COALESCE(SUM(CASE WHEN status IN ('picked_up', 'completed') THEN weightKg ELSE 0 END), 0) AS divertedKg,
+      COALESCE(AVG(CASE WHEN status != 'cancelled' THEN totalVnd * 1.0 / quantity END), 0) AS avgAcceptedPrice
     FROM orders
     WHERE storeId = ? AND status != 'cancelled'
   `).get(storeId);
@@ -26,7 +26,7 @@ export function getStoreMetrics(storeId) {
       fb.category,
       COALESCE(SUM(fb.quantityTotal), 0) AS posted,
       COALESCE(SUM(fb.quantityTotal - fb.quantityLeft), 0) AS booked,
-      COALESCE(SUM(CASE WHEN o.status = 'picked_up' THEN o.totalVnd ELSE 0 END), 0) AS revenueVnd
+      COALESCE(SUM(CASE WHEN o.status IN ('picked_up', 'completed') THEN o.totalVnd ELSE 0 END), 0) AS revenueVnd
     FROM food_boxes fb
     LEFT JOIN orders o ON o.boxId = fb.id AND o.status != 'cancelled'
     WHERE fb.storeId = ? AND fb.status != 'removed'

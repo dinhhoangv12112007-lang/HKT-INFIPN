@@ -168,3 +168,112 @@ test('Full LOOP Đà Nẵng end-to-end flow: AI Post -> Smart Match -> Order QR 
   assert.equal(adminOverview.status, 200);
   assert.ok(adminOverview.data.totals.verifiedStores >= 6);
 });
+
+test('Order Status Tracking lifecycle: pending -> confirmed -> preparing -> handed_over -> completed & cancel restore', async () => {
+  const rescuerLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'rescuer' } });
+  const storeLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'store' } });
+  const rescuerToken = rescuerLogin.data.token;
+  const storeToken = storeLogin.data.token;
+
+  // Box 1 belongs to store 1
+  const boxBefore = await req('/api/boxes/1', { token: rescuerToken });
+  assert.equal(boxBefore.status, 200);
+  const initialQty = boxBefore.data.box.quantityLeft;
+
+  // 1. Place order -> starts in 'pending' (Chờ xác nhận)
+  const order1Res = await req('/api/orders', {
+    method: 'POST',
+    token: rescuerToken,
+    body: { boxId: 1, quantity: 1, paymentMethod: 'momo' }
+  });
+  assert.equal(order1Res.status, 201);
+  const order1Id = order1Res.data.order.id;
+  assert.equal(order1Res.data.order.status, 'pending');
+  assert.equal(order1Res.data.order.statusLabel, 'Chờ xác nhận');
+  assert.equal(order1Res.data.order.history.length, 1);
+
+  // 2. Store transitions: pending -> confirmed -> preparing -> handed_over
+  const sConfirmed = await req(`/api/store/orders/${order1Id}/status`, {
+    method: 'PATCH',
+    token: storeToken,
+    body: { status: 'confirmed' }
+  });
+  assert.equal(sConfirmed.status, 200);
+  assert.equal(sConfirmed.data.order.status, 'confirmed');
+  assert.equal(sConfirmed.data.order.statusLabel, 'Đã xác nhận');
+
+  const sPreparing = await req(`/api/store/orders/${order1Id}/status`, {
+    method: 'PATCH',
+    token: storeToken,
+    body: { status: 'preparing' }
+  });
+  assert.equal(sPreparing.status, 200);
+  assert.equal(sPreparing.data.order.status, 'preparing');
+  assert.equal(sPreparing.data.order.statusLabel, 'Đang chuẩn bị');
+
+  // Rescuer cannot cancel after order is preparing
+  const badCancel = await req(`/api/orders/${order1Id}/cancel`, {
+    method: 'POST',
+    token: rescuerToken,
+    body: { reason: 'Test late cancel' }
+  });
+  assert.equal(badCancel.status, 400);
+
+  const sHanded = await req(`/api/store/orders/${order1Id}/status`, {
+    method: 'PATCH',
+    token: storeToken,
+    body: { status: 'handed_over' }
+  });
+  assert.equal(sHanded.status, 200);
+  assert.equal(sHanded.data.order.status, 'handed_over');
+  assert.equal(sHanded.data.order.statusLabel, 'Đã bàn giao');
+
+  // Cannot move backwards
+  const badBackward = await req(`/api/store/orders/${order1Id}/status`, {
+    method: 'PATCH',
+    token: storeToken,
+    body: { status: 'confirmed' }
+  });
+  assert.equal(badBackward.status, 400);
+
+  // 3. Rescuer confirms receipt -> completed (Đã hoàn thành)
+  const sCompleted = await req(`/api/orders/${order1Id}/confirm-received`, {
+    method: 'POST',
+    token: rescuerToken,
+    body: {}
+  });
+  assert.equal(sCompleted.status, 200);
+  assert.equal(sCompleted.data.order.status, 'completed');
+  assert.equal(sCompleted.data.order.statusLabel, 'Đã hoàn thành');
+  assert.equal(sCompleted.data.order.history.length, 5);
+
+  // 4. Cancel flow: place order 2 -> cancel while pending -> inventory restored
+  const order2Res = await req('/api/orders', {
+    method: 'POST',
+    token: rescuerToken,
+    body: { boxId: 1, quantity: 1, paymentMethod: 'cash' }
+  });
+  assert.equal(order2Res.status, 201);
+  const order2Id = order2Res.data.order.id;
+
+  const cancelRes = await req(`/api/orders/${order2Id}/cancel`, {
+    method: 'POST',
+    token: rescuerToken,
+    body: { reason: 'Bận lịch đột xuất' }
+  });
+  assert.equal(cancelRes.status, 200);
+  assert.equal(cancelRes.data.order.status, 'cancelled');
+  assert.equal(cancelRes.data.order.statusLabel, 'Đã hủy');
+  assert.equal(cancelRes.data.order.cancelReason, 'Bận lịch đột xuất');
+
+  const boxAfterCancel = await req('/api/boxes/1', { token: rescuerToken });
+  assert.equal(boxAfterCancel.data.box.quantityLeft, initialQty - 1);
+
+  // 5. Filter & counts check in /api/orders/mine
+  const mine = await req('/api/orders/mine?status=cancelled', { token: rescuerToken });
+  assert.equal(mine.status, 200);
+  assert.ok(mine.data.counts.cancelled >= 1);
+  assert.ok(mine.data.counts.pending >= 1);
+  assert.ok(mine.data.counts.completed >= 1);
+  assert.ok(mine.data.orders.every((o) => o.normalizedStatus === 'cancelled'));
+});
