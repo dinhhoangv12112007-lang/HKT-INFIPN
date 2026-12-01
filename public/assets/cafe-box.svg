@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 240">
+  <defs>
+    <linearGradient id="bg5" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f5ebe0"/>
+      <stop offset="100%" stop-color="#e6ccb2"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="240" rx="20" fill="url(#bg5)"/>
+  <circle cx="325" cy="55" r="46" fill="#9c6644" opacity="0.16"/>
+  <circle cx="75" cy="190" r="50" fill="#7f5539" opacity="0.12"/>
+  <rect x="128" y="88" width="90" height="86" rx="14" fill="#ffffff" stroke="#7f5539" stroke-width="3"/>
+  <path d="M218 104 C242 104 242 142 218 142" fill="none" stroke="#7f5539" stroke-width="4" stroke-linecap="round"/>
+  <rect x="136" y="102" width="74" height="26" rx="6" fill="#9c6644"/>
+  <path d="M152 72 Q158 58 152 48 M174 70 Q180 56 174 46 M196 72 Q202 58 196 48" stroke="#b08968" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <ellipse cx="266" cy="146" rx="34" ry="22" fill="#d97706"/>
+  <ellipse cx="266" cy="142" rx="24" ry="14" fill="#fbbf24"/>
+  <rect x="132" y="160" width="136" height="24" rx="12" fill="#582f0e"/>
+  <text x="200" y="176" font-family="sans-serif" font-size="11" font-weight="700" fill="#ffffff" text-anchor="middle">CAFE SURPRISE BOX</text>
+</svg>

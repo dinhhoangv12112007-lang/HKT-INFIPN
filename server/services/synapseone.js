@@ -123,7 +123,13 @@ function buildLocalAiFallback({ imageFilename, hintText, originalPrice, quantity
     'Tuyển chọn các món ăn còn tươi ngon trong ngày từ cửa hàng địa phương tại Đà Nẵng, đóng gói gọn gàng để cứu thực phẩm và tiết kiệm chi phí.';
   let suggestedAllergens = ['Cần cửa hàng xác nhận thành phần dị ứng'];
 
-  if (/banh|bread|pastry|croissant|cake|muffin|tart|bakery|kem|bông lan/.test(text)) {
+  if (/cafe|cà phê|ca phe|coffee|cold brew|trà|tra|tea|latte|espresso|matcha/.test(text)) {
+    category = 'Cafe Box';
+    title = 'Cafe Surprise Box — Đồ Uống & Bánh Chiều';
+    description =
+      'Tuyển chọn đồ uống pha chế trong ngày (cà phê, trà trái cây) kèm bánh ngọt hoặc sandwich cuối buổi từ quán cafe tại Đà Nẵng.';
+    suggestedAllergens = ['Sữa', 'Caffeine', 'Bột mì (nếu kèm bánh)'];
+  } else if (/banh|bread|pastry|croissant|cake|muffin|tart|bakery|kem|bông lan/.test(text)) {
     category = 'Bakery Box';
     title = 'Bakery Surprise Box — Bánh Tươi Cuối Ngày';
     description =
@@ -194,7 +200,7 @@ export async function generateBoxWithAI(input) {
   const orig = Number(originalPrice) > 0 ? Number(originalPrice) : 100000;
   const prompt = [
     'Tạo 1 JSON gói thực phẩm dư thừa tại Đà Nẵng (không markdown, không suy đoán hạn dùng/an toàn).',
-    'category chỉ chọn: "Bakery Box" | "Lunch Box" | "Healthy Box" | "Mixed Box".',
+    'category chỉ chọn: "Bakery Box" | "Lunch Box" | "Healthy Box" | "Mixed Box" | "Cafe Box".',
     `Input: store="${storeName}", hint="${hintText}", originalPrice=${orig}, qty=${quantity}, pickupEnd="${pickupEnd}", storage="${storageNote}", allergens="${allergens}".`,
     'Schema: {"title":"...","category":"Bakery Box","description":"Mô tả ngắn 1-2 câu","suggestedPrice":40000,"suggestedAllergens":["..."],"missingFields":["..."]}'
   ].join('\n');
@@ -223,7 +229,7 @@ export async function generateBoxWithAI(input) {
     };
   }
 
-  const allowedCategories = ['Bakery Box', 'Lunch Box', 'Healthy Box', 'Mixed Box'];
+  const allowedCategories = ['Bakery Box', 'Lunch Box', 'Healthy Box', 'Mixed Box', 'Cafe Box'];
   const safeCategory = allowedCategories.includes(parsed.category) ? parsed.category : fallback.category;
   const parsedPrice = Number(parsed.suggestedPrice);
   const safePrice =
