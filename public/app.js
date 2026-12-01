@@ -1,6 +1,8 @@
 const state = {
   token: localStorage.getItem('loop_token') || '',
   user: null,
+  demoAuthEnabled: true,
+  regPhoneCountry: 'VN',
   activeView: 'rescuer',
   rescuerTab: 'explore',
   boxes: [],
@@ -8,6 +10,7 @@ const state = {
   orders: [],
   notifications: [],
   smartProfile: null,
+  pendingPurchaseAction: null,
   selectedSampleImg: '/assets/bakery-box.svg',
   aiImageUrl: '/assets/bakery-box.svg',
   aiGeneratedUsed: false,
@@ -54,7 +57,22 @@ async function api(url, opts = {}) {
 }
 
 /* ==================== AUTH & ROLE SWITCHING ==================== */
+function applyDemoAuthVisibility() {
+  const show = Boolean(state.demoAuthEnabled);
+  $$('.demo-strip, .auth-art-bottom, .auth-fill-row').forEach((el) => {
+    el.classList.toggle('hidden', !show);
+  });
+}
+
 async function ensureSession() {
+  try {
+    const health = await api('/api/health');
+    state.demoAuthEnabled = health.demoAuthEnabled !== false;
+  } catch {
+    state.demoAuthEnabled = true;
+  }
+  applyDemoAuthVisibility();
+
   if (state.token) {
     try {
       const data = await api('/api/auth/me');
@@ -66,11 +84,17 @@ async function ensureSession() {
       localStorage.removeItem('loop_token');
     }
   }
-  // Default into demo student rescuer session for seamless first-visit experience
-  await demoLogin('rescuer', false);
+  // Default into demo student rescuer session only when demo auth is enabled
+  if (state.demoAuthEnabled) {
+    await demoLogin('rescuer', false);
+  } else {
+    state.user = null;
+    updateUserHeader();
+  }
 }
 
 async function demoLogin(role, switchTab = true) {
+  if (!state.demoAuthEnabled) return;
   const data = await api('/api/auth/demo-login', {
     method: 'POST',
     body: { role }
@@ -81,27 +105,130 @@ async function demoLogin(role, switchTab = true) {
   updateUserHeader();
   if (switchTab) {
     await switchView(role);
+    await loadCart();
     toast(`Đã chuyển sang tài khoản: ${data.user.name}`);
+    await restorePendingPurchaseAction();
   }
+}
+
+function createIdempotencyKey() {
+  return (typeof crypto !== 'undefined' && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function requireLoginForAction(productId, quantity, action) {
+  if (state.token && state.user) return true;
+  state.pendingPurchaseAction = { productId, quantity, action };
+  $('#boxModal').classList.add('hidden');
+  showAuthError('');
+  $('#authModal').classList.remove('hidden');
+  toast('Vui lòng đăng nhập để tiếp tục mua hàng.');
+  return false;
+}
+
+async function restorePendingPurchaseAction() {
+  const pending = state.pendingPurchaseAction;
+  if (!pending || !state.token || !state.user) return;
+  state.pendingPurchaseAction = null;
+  const { productId, quantity, action } = pending;
+  try {
+    const { box } = await api(`/api/boxes/${productId}`);
+    if (!box || box.status !== 'active' || box.quantityLeft <= 0) {
+      toast(`Sản phẩm "${box?.title || '#' + productId}" đã hết hàng hoặc ngừng bán.`, true);
+      return;
+    }
+    if (box.quantityLeft < quantity) {
+      toast(`Sản phẩm "${box.title}" chỉ còn ${box.quantityLeft} gói, không đủ ${quantity} gói bạn chọn.`, true);
+      return;
+    }
+    if (action === 'add_to_cart') {
+      await api('/api/cart/add', { method: 'POST', body: { boxId: box.id, quantity } });
+      toast(`🛒 Đã thêm "${box.title}" vào giỏ hàng!`);
+      await loadCart();
+    } else if (action === 'buy_now') {
+      await openBoxModal(box.id, { initialQty: quantity, showBuyNow: true });
+      toast('Đã khôi phục thao tác mua. Vui lòng kiểm tra và xác nhận đặt hàng.');
+    }
+  } catch (err) {
+    toast(err.message || 'Không thể khôi phục thao tác trước đó.', true);
+  }
+}
+
+function renderAvatarEl(el, user, fallbackChar = '?') {
+  if (!el) return;
+  const initial = user ? (user.name || 'L').trim().charAt(0).toUpperCase() || 'L' : fallbackChar;
+  el.textContent = '';
+  if (user?.avatar) {
+    const img = document.createElement('img');
+    img.src = user.avatar;
+    img.alt = user.name || 'Avatar';
+    img.addEventListener('error', () => {
+      el.textContent = initial;
+    });
+    el.appendChild(img);
+    return;
+  }
+  el.textContent = initial;
 }
 
 function updateUserHeader() {
   const avatarEl = $('#userAvatar');
+  const caretEl = $('#userPillCaret');
+  const authBtn = $('#authModalBtn');
+  const dropdownEl = $('#userDropdown');
   const currentBar = $('#authCurrentBar');
   const currentText = $('#authCurrentUserText');
   if (!state.user) {
     $('#userNameLabel').textContent = 'Chưa đăng nhập';
-    if (avatarEl) avatarEl.textContent = '?';
+    renderAvatarEl(avatarEl, null, '?');
+    if (caretEl) caretEl.classList.add('hidden');
+    if (authBtn) authBtn.classList.remove('hidden');
+    if (dropdownEl) dropdownEl.classList.add('hidden');
     if (currentBar) currentBar.classList.add('hidden');
     return;
   }
   const roleLabel = { rescuer: 'Người mua', store: 'Cửa hàng', admin: 'Admin' }[state.user.role] || state.user.role;
   $('#userNameLabel').textContent = `${state.user.name} (${roleLabel})`;
-  if (avatarEl) avatarEl.textContent = (state.user.name || 'L').trim().charAt(0).toUpperCase();
+  renderAvatarEl(avatarEl, state.user, 'L');
+  if (caretEl) caretEl.classList.remove('hidden');
+  if (authBtn) authBtn.classList.add('hidden');
+  if ($('#userDropdownName')) $('#userDropdownName').textContent = state.user.name;
+  if ($('#userDropdownEmail')) $('#userDropdownEmail').textContent = state.user.email;
+  if ($('#userDropdownRole')) $('#userDropdownRole').textContent = roleLabel;
   if (currentBar && currentText) {
     currentBar.classList.remove('hidden');
     currentText.textContent = `${state.user.name} · ${state.user.email} (${roleLabel})`;
   }
+}
+
+function logoutUser() {
+  state.token = '';
+  state.user = null;
+  state.notifications = [];
+  state.pendingPurchaseAction = null;
+  state.cart = { items: [], selectedTotal: 0, selectedSaved: 0, count: 0 };
+  localStorage.removeItem('loop_token');
+  const notifBadge = $('#notifBadge');
+  if (notifBadge) {
+    notifBadge.textContent = '0';
+    notifBadge.classList.add('hidden');
+  }
+  const cartBadge = $('#cartBadge');
+  if (cartBadge) {
+    cartBadge.textContent = '0';
+    cartBadge.classList.add('hidden');
+  }
+  const userDropdown = $('#userDropdown');
+  if (userDropdown) userDropdown.classList.add('hidden');
+  const userPill = $('#userPill');
+  if (userPill) userPill.setAttribute('aria-expanded', 'false');
+  updateUserHeader();
+  setAuthTab('login');
+  if (state.activeView === 'profile') {
+    switchView('rescuer');
+  }
+  toast('Đã đăng xuất. Bạn có thể đăng nhập hoặc đăng ký tài khoản mới.');
 }
 
 function setAuthTab(mode) {
@@ -143,21 +270,184 @@ function evaluatePasswordStrength(pw) {
   }
 }
 
+function initPhoneCountrySelector() {
+  const lib = window.libphonenumber;
+  const listEl = $('#phoneCountryList');
+  const btnEl = $('#phoneCountryBtn');
+  const menuEl = $('#phoneCountryMenu');
+  const searchEl = $('#phoneCountrySearch');
+  if (!lib || !listEl || !btnEl || !menuEl) return;
+
+  let displayNames = null;
+  try {
+    displayNames = new Intl.DisplayNames(['vi'], { type: 'region' });
+  } catch {
+    displayNames = null;
+  }
+
+  const countries = lib.getCountries().map((code) => {
+    let name = code;
+    try {
+      name = displayNames?.of(code) || code;
+    } catch {
+      name = code;
+    }
+    return {
+      code,
+      name,
+      callingCode: `+${lib.getCountryCallingCode(code)}`
+    };
+  });
+
+  countries.sort((a, b) => {
+    if (a.code === 'VN') return -1;
+    if (b.code === 'VN') return 1;
+    return a.name.localeCompare(b.name, 'vi');
+  });
+
+  function selectCountry(c) {
+    state.regPhoneCountry = c.code;
+    const flagEl = $('#phoneCountryFlag');
+    if (flagEl) flagEl.className = `fi fi-${c.code.toLowerCase()}`;
+    const codeEl = $('#phoneCountryCode');
+    if (codeEl) codeEl.textContent = c.callingCode;
+    menuEl.classList.add('hidden');
+    btnEl.setAttribute('aria-expanded', 'false');
+    validateRegisterPhoneInstant(false);
+  }
+
+  function renderList(filter = '') {
+    const q = filter.trim().toLowerCase();
+    const filtered = q
+      ? countries.filter((c) =>
+          c.name.toLowerCase().includes(q) ||
+          c.code.toLowerCase().includes(q) ||
+          c.callingCode.includes(q)
+        )
+      : countries;
+
+    listEl.innerHTML = filtered
+      .map(
+        (c) => `
+        <button type="button" class="phone-country-item ${c.code === state.regPhoneCountry ? 'active' : ''}" data-country="${esc(c.code)}">
+          <span class="fi fi-${esc(c.code.toLowerCase())}"></span>
+          <span class="cname">${esc(c.name)}</span>
+          <span class="ccode">${esc(c.callingCode)}</span>
+        </button>`
+      )
+      .join('');
+
+    listEl.querySelectorAll('.phone-country-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        const found = countries.find((c) => c.code === item.dataset.country);
+        if (found) selectCountry(found);
+      });
+    });
+  }
+
+  renderList('');
+
+  btnEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const hidden = menuEl.classList.toggle('hidden');
+    btnEl.setAttribute('aria-expanded', String(!hidden));
+    if (!hidden && searchEl) {
+      searchEl.value = '';
+      renderList('');
+      searchEl.focus();
+    }
+  });
+
+  searchEl?.addEventListener('input', (e) => renderList(e.target.value));
+}
+
+function validateRegisterPhoneInstant(strict = false) {
+  const input = $('#regPhone');
+  const hint = $('#regPhoneHint');
+  if (!input || !hint) return true;
+  const raw = input.value.trim();
+  if (!raw) {
+    hint.className = 'small-note muted';
+    hint.textContent = 'Không bắt buộc · Chuẩn quốc tế E.164 (mặc định Việt Nam +84)';
+    return true;
+  }
+  const lib = window.libphonenumber;
+  if (!lib || !lib.parsePhoneNumberFromString) return true;
+  const parsed = lib.parsePhoneNumberFromString(raw, state.regPhoneCountry || 'VN');
+  if (parsed && parsed.isValid()) {
+    hint.className = 'small-note muted';
+    hint.textContent = `Hợp lệ: ${parsed.number}`;
+    return true;
+  }
+  if (strict || raw.length >= 6) {
+    hint.className = 'small-note error-text';
+    hint.textContent = 'Số điện thoại chưa hợp lệ theo quốc gia đã chọn.';
+  } else {
+    hint.className = 'small-note muted';
+    hint.textContent = 'Đang nhập theo chuẩn E.164...';
+  }
+  return false;
+}
+
 async function switchView(view) {
   state.activeView = view;
   $$('.tab-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${view}`));
 
-  // If user switches to a view requiring higher/different role, auto demo-login cleanly when using demo accounts
-  if (view === 'store' && state.user?.role === 'rescuer') {
-    await demoLogin('store', false);
-  } else if (view === 'admin' && state.user?.role !== 'admin') {
-    await demoLogin('admin', false);
+  // If user switches to a view requiring higher/different role, auto demo-login cleanly when demo auth is enabled
+  if (state.demoAuthEnabled) {
+    if (view === 'store' && state.user?.role === 'rescuer') {
+      await demoLogin('store', false);
+    } else if (view === 'admin' && state.user?.role !== 'admin') {
+      await demoLogin('admin', false);
+    }
   }
 
   if (view === 'rescuer') await loadRescuerWorkspace();
   if (view === 'store') await loadStoreWorkspace();
   if (view === 'admin') await loadAdminWorkspace();
+  if (view === 'profile') await loadProfileWorkspace();
+}
+
+function renderProfileView(user) {
+  if (!user) return;
+  const roleLabel = { rescuer: 'Người mua', store: 'Cửa hàng', admin: 'Quản trị viên' }[user.role] || user.role;
+  renderAvatarEl($('#profileAvatarPreview'), user, 'L');
+  if ($('#profileDisplayName')) $('#profileDisplayName').textContent = user.name || '--';
+  if ($('#profileDisplayEmail')) $('#profileDisplayEmail').textContent = user.email || '--';
+  if ($('#profileRoleBadge')) $('#profileRoleBadge').textContent = roleLabel;
+  if ($('#profilePhoneText')) $('#profilePhoneText').textContent = user.phone || 'Chưa cập nhật';
+  if ($('#profilePhoneStatus')) $('#profilePhoneStatus').textContent = 'Chưa xác minh';
+  if ($('#profileRoleText')) $('#profileRoleText').textContent = roleLabel;
+  if ($('#profileDistrictText')) $('#profileDistrictText').textContent = user.district || 'Đà Nẵng';
+  if ($('#profileCreatedAt')) {
+    const dt = user.createdAt ? new Date(user.createdAt.replace(' ', 'T') + 'Z') : null;
+    $('#profileCreatedAt').textContent = dt && !Number.isNaN(dt.getTime()) ? dt.toLocaleDateString('vi-VN') : (user.createdAt || '--');
+  }
+  if ($('#profileNameInput')) $('#profileNameInput').value = user.name || '';
+  if ($('#profileEmailInput')) $('#profileEmailInput').value = user.email || '';
+}
+
+async function loadProfileWorkspace() {
+  const feedback = $('#profileFeedback');
+  if (feedback) {
+    feedback.classList.add('hidden');
+    feedback.textContent = '';
+  }
+  if (!state.token) {
+    toast('Vui lòng đăng nhập để xem hồ sơ cá nhân.', true);
+    $('#authModal')?.classList.remove('hidden');
+    await switchView('rescuer');
+    return;
+  }
+  try {
+    const { user } = await api('/api/auth/profile');
+    state.user = user;
+    updateUserHeader();
+    renderProfileView(user);
+  } catch (err) {
+    toast(err.message || 'Không thể tải hồ sơ cá nhân.', true);
+  }
 }
 
 /* ==================== PUBLIC STATS & NOTIFICATIONS ==================== */
@@ -356,7 +646,7 @@ function renderDanangMap() {
   setTimeout(() => state.map.invalidateSize(), 150);
 }
 
-async function openBoxModal(boxId) {
+async function openBoxModal(boxId, opts = {}) {
   try {
     const { box } = await api(`/api/boxes/${boxId}`);
     const breakdown = box.matchBreakdown || {};
@@ -427,20 +717,25 @@ async function openBoxModal(boxId) {
 
     // ── Điều chỉnh số lượng ─────────────────────────────────────────────────
     const qtyInput = $('#orderQty');
+    if (opts.initialQty) {
+      qtyInput.value = Math.max(1, Math.min(Number(opts.initialQty) || 1, box.quantityLeft));
+    }
     function updateModalPrice() {
       const q = Math.max(1, Math.min(Number(qtyInput.value) || 1, box.quantityLeft));
       qtyInput.value = q;
       $('#modalTotalPrice').textContent = fmtVnd(box.rescuePrice * q);
       $('#modalSavedLabel').textContent = ` · Tiết kiệm ${fmtVnd((box.originalPrice - box.rescuePrice) * q)}`;
     }
+    updateModalPrice();
     $('#qtyDecBtn').addEventListener('click', () => { qtyInput.value = Math.max(1, Number(qtyInput.value) - 1); updateModalPrice(); });
     $('#qtyIncBtn').addEventListener('click', () => { qtyInput.value = Math.min(box.quantityLeft, Number(qtyInput.value) + 1); updateModalPrice(); });
     qtyInput.addEventListener('input', updateModalPrice);
 
     // ── Thêm vào giỏ hàng ──────────────────────────────────────────────────
     $('#modalAddCartBtn').addEventListener('click', async () => {
+      const qty = Math.max(1, Number(qtyInput.value) || 1);
+      if (!requireLoginForAction(box.id, qty, 'add_to_cart')) return;
       try {
-        const qty = Math.max(1, Number(qtyInput.value) || 1);
         await api('/api/cart/add', { method: 'POST', body: { boxId: box.id, quantity: qty } });
         toast(`🛒 Đã thêm "${box.title}" vào giỏ hàng!`);
         $('#boxModal').classList.add('hidden');
@@ -451,8 +746,16 @@ async function openBoxModal(boxId) {
     });
 
     // ── Mua ngay ───────────────────────────────────────────────────────────
-    let buyNowMode = false;
+    let buyNowMode = Boolean(opts.showBuyNow);
+    let buyNowIdemKey = null;
+    let buyNowSig = '';
+    if (buyNowMode) {
+      $('#modalPayBlock').classList.remove('hidden');
+      $('#modalBuyNowBtn').textContent = '✅ Xác nhận đặt & Nhận mã QR';
+    }
     $('#modalBuyNowBtn').addEventListener('click', async () => {
+      const qty = Math.max(1, Number(qtyInput.value) || 1);
+      if (!requireLoginForAction(box.id, qty, 'buy_now')) return;
       if (!buyNowMode) {
         // Lần đầu bấm: hiện ô thanh toán
         buyNowMode = true;
@@ -462,12 +765,18 @@ async function openBoxModal(boxId) {
       }
       // Lần hai bấm: đặt hàng
       try {
-        const qty = Math.max(1, Number(qtyInput.value) || 1);
         const paymentMethod = $('#orderPay').value;
+        const sig = `${box.id}:${qty}:${paymentMethod}`;
+        if (!buyNowIdemKey || buyNowSig !== sig) {
+          buyNowIdemKey = createIdempotencyKey();
+          buyNowSig = sig;
+        }
         const { order } = await api('/api/orders', {
           method: 'POST',
+          headers: { 'Idempotency-Key': buyNowIdemKey },
           body: { boxId: box.id, quantity: qty, paymentMethod }
         });
+        buyNowIdemKey = null;
         $('#boxModal').classList.add('hidden');
         toast(`✅ Đặt thành công ${order.orderCode}! Mã QR đã sẵn sàng.`);
         await loadRescuerWorkspace();
@@ -921,6 +1230,123 @@ function bindEvents() {
       $('#boxModal').classList.add('hidden');
       $('#cartDrawer').classList.add('hidden');
       $('#notifDrawer').classList.add('hidden');
+      $('#userDropdown')?.classList.add('hidden');
+      $('#phoneCountryMenu')?.classList.add('hidden');
+    }
+  });
+
+  // Header user pill & dropdown
+  $('#userPill')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!state.user) {
+      showAuthError('');
+      $('#authModal').classList.remove('hidden');
+      return;
+    }
+    const menu = $('#userDropdown');
+    const isHidden = menu.classList.toggle('hidden');
+    $('#userPill').setAttribute('aria-expanded', String(!isHidden));
+  });
+
+  $('#headerProfileBtn')?.addEventListener('click', async () => {
+    $('#userDropdown')?.classList.add('hidden');
+    $('#userPill')?.setAttribute('aria-expanded', 'false');
+    await switchView('profile');
+  });
+
+  $('#profileBackHomeBtn')?.addEventListener('click', async () => {
+    await switchView('rescuer');
+  });
+
+  $('#profileLogoutBtn')?.addEventListener('click', () => {
+    logoutUser();
+  });
+
+  $('#profileAvatarUploadBtn')?.addEventListener('click', () => {
+    $('#profileAvatarInput')?.click();
+  });
+
+  $('#profileAvatarInput')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const feedback = $('#profileFeedback');
+    if (feedback) {
+      feedback.classList.add('hidden');
+      feedback.textContent = '';
+    }
+    try {
+      const fd = new FormData();
+      fd.append('avatar', file);
+      const data = await api('/api/auth/profile/avatar', { method: 'POST', body: fd });
+      state.user = data.user;
+      updateUserHeader();
+      renderProfileView(data.user);
+      toast('Đã cập nhật ảnh đại diện!');
+    } catch (err) {
+      if (feedback) {
+        feedback.textContent = err.message || 'Không thể tải ảnh đại diện.';
+        feedback.classList.remove('hidden');
+      }
+      toast(err.message || 'Không thể tải ảnh đại diện.', true);
+    } finally {
+      e.target.value = '';
+    }
+  });
+
+  $('#profileEditForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const feedback = $('#profileFeedback');
+    if (feedback) {
+      feedback.classList.add('hidden');
+      feedback.textContent = '';
+    }
+    const name = $('#profileNameInput')?.value.trim();
+    const email = $('#profileEmailInput')?.value.trim();
+    try {
+      const data = await api('/api/auth/profile', {
+        method: 'PATCH',
+        body: { name, email }
+      });
+      state.user = data.user;
+      updateUserHeader();
+      renderProfileView(data.user);
+      toast('Đã lưu thông tin hồ sơ!');
+    } catch (err) {
+      if (feedback) {
+        feedback.textContent = err.message || 'Không thể cập nhật hồ sơ.';
+        feedback.classList.remove('hidden');
+      }
+      toast(err.message || 'Không thể cập nhật hồ sơ.', true);
+    }
+  });
+
+  $$('[data-user-view]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      $('#userDropdown')?.classList.add('hidden');
+      $('#userPill')?.setAttribute('aria-expanded', 'false');
+      await switchView(btn.dataset.userView);
+    });
+  });
+
+  $('#headerAccountBtn')?.addEventListener('click', () => {
+    $('#userDropdown')?.classList.add('hidden');
+    $('#userPill')?.setAttribute('aria-expanded', 'false');
+    showAuthError('');
+    $('#authModal').classList.remove('hidden');
+  });
+
+  $('#headerLogoutBtn')?.addEventListener('click', () => {
+    logoutUser();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#userMenuWrap')) {
+      $('#userDropdown')?.classList.add('hidden');
+      $('#userPill')?.setAttribute('aria-expanded', 'false');
+    }
+    if (!e.target.closest('#phoneCountryWrap')) {
+      $('#phoneCountryMenu')?.classList.add('hidden');
+      $('#phoneCountryBtn')?.setAttribute('aria-expanded', 'false');
     }
   });
 
@@ -962,14 +1388,12 @@ function bindEvents() {
   });
 
   $('#regPassword').addEventListener('input', (e) => evaluatePasswordStrength(e.target.value));
+  initPhoneCountrySelector();
+  $('#regPhone')?.addEventListener('input', () => validateRegisterPhoneInstant(false));
+  $('#regPhone')?.addEventListener('blur', () => validateRegisterPhoneInstant(true));
 
   $('#logoutBtn').addEventListener('click', () => {
-    state.token = '';
-    state.user = null;
-    localStorage.removeItem('loop_token');
-    updateUserHeader();
-    setAuthTab('login');
-    toast('Đã đăng xuất. Bạn có thể đăng nhập hoặc đăng ký tài khoản mới.');
+    logoutUser();
   });
 
   $('#loginForm').addEventListener('submit', async (e) => {
@@ -986,7 +1410,9 @@ function bindEvents() {
       updateUserHeader();
       $('#authModal').classList.add('hidden');
       toast(`Xin chào ${data.user.name}!`);
-      await switchView(data.user.role);
+      await switchView(state.pendingPurchaseAction ? 'rescuer' : data.user.role);
+      await loadCart();
+      await restorePendingPurchaseAction();
     } catch (err) {
       showAuthError(err.message);
     }
@@ -997,8 +1423,16 @@ function bindEvents() {
     showAuthError('');
     const pw = $('#regPassword').value;
     const pwConfirm = $('#regPasswordConfirm').value;
+    if (pw.length < 6) {
+      showAuthError('Mật khẩu phải có ít nhất 6 ký tự.');
+      return;
+    }
     if (pw !== pwConfirm) {
       showAuthError('Mật khẩu xác nhận chưa khớp. Vui lòng kiểm tra lại.');
+      return;
+    }
+    if (!validateRegisterPhoneInstant(true)) {
+      showAuthError('Số điện thoại chưa đúng định dạng quốc gia đã chọn.');
       return;
     }
     try {
@@ -1007,6 +1441,7 @@ function bindEvents() {
         body: {
           name: $('#regName').value,
           phone: $('#regPhone').value,
+          phoneCountry: state.regPhoneCountry,
           email: $('#regEmail').value,
           password: pw,
           role: $('#regRole').value,
@@ -1019,7 +1454,9 @@ function bindEvents() {
       updateUserHeader();
       $('#authModal').classList.add('hidden');
       toast('Đăng ký thành công! Chào mừng bạn đến với LOOP Đà Nẵng.');
-      await switchView(data.user.role);
+      await switchView(state.pendingPurchaseAction ? 'rescuer' : data.user.role);
+      await loadCart();
+      await restorePendingPurchaseAction();
     } catch (err) {
       showAuthError(err.message);
     }
@@ -1403,15 +1840,30 @@ function bindCartEvents() {
   });
 
   // Thanh toán giỏ hàng (các item đang chọn)
+  let cartCheckoutIdemKey = null;
+  let cartCheckoutSig = '';
   $('#cartCheckoutBtn').addEventListener('click', async () => {
+    if (!state.token || !state.user) {
+      showAuthError('');
+      $('#authModal').classList.remove('hidden');
+      toast('Vui lòng đăng nhập để thanh toán.');
+      return;
+    }
     const selected = (state.cart.items || []).filter(i => i.selected && i.status === 'active');
     if (selected.length === 0) { toast('Vui lòng chọn ít nhất 1 sản phẩm để thanh toán.', true); return; }
     const paymentMethod = $('#cartPayMethod').value;
+    const sig = `${paymentMethod}:${selected.map(i => `${i.id}x${i.quantity}`).join(',')}`;
+    if (!cartCheckoutIdemKey || cartCheckoutSig !== sig) {
+      cartCheckoutIdemKey = createIdempotencyKey();
+      cartCheckoutSig = sig;
+    }
     try {
       const { orders, message } = await api('/api/cart/checkout', {
         method: 'POST',
+        headers: { 'Idempotency-Key': cartCheckoutIdemKey },
         body: { paymentMethod }
       });
+      cartCheckoutIdemKey = null;
       $('#cartDrawer').classList.add('hidden');
       toast(`🎉 ${message}`);
       await loadCart();

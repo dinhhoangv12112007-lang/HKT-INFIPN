@@ -32,8 +32,8 @@ after(async () => {
   try { fs.unlinkSync(tmpDb); } catch {}
 });
 
-async function req(urlPath, { method = 'GET', token, body } = {}) {
-  const headers = {};
+async function req(urlPath, { method = 'GET', token, body, headers: extraHeaders } = {}) {
+  const headers = { ...(extraHeaders || {}) };
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(`${baseUrl}${urlPath}`, {
@@ -184,7 +184,7 @@ test('Auth register & login flow with district, phone, and duplicate/invalid che
   assert.equal(reg.status, 201);
   assert.ok(reg.data.token);
   assert.equal(reg.data.user.district, 'Sơn Trà');
-  assert.equal(reg.data.user.phone, '0905112233');
+  assert.equal(reg.data.user.phone, '+84905112233');
 
   // Duplicate email rejected
   const dup = await req('/api/auth/register', {
@@ -192,6 +192,42 @@ test('Auth register & login flow with district, phone, and duplicate/invalid che
     body: { name: 'Dup', email: 'thaomy@danang.vn', password: 'MyPassword123' }
   });
   assert.equal(dup.status, 409);
+
+  // Duplicate phone rejected
+  const dupPhone = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Dup Phone', email: 'other@danang.vn', password: 'MyPassword123', phone: '+84905112233' }
+  });
+  assert.equal(dupPhone.status, 409);
+
+  // Invalid phone rejected
+  const badPhone = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Bad Phone', email: 'badphone@danang.vn', password: 'MyPassword123', phone: '123' }
+  });
+  assert.equal(badPhone.status, 400);
+
+  // Short password rejected
+  const shortPw = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Short Pw', email: 'shortpw@danang.vn', password: '12345' }
+  });
+  assert.equal(shortPw.status, 400);
+
+  // Multiple accounts without phone allowed (stored as NULL)
+  const noPhone1 = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'No Phone 1', email: 'nophone1@danang.vn', password: 'MyPassword123' }
+  });
+  assert.equal(noPhone1.status, 201);
+  assert.equal(noPhone1.data.user.phone, null);
+
+  const noPhone2 = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'No Phone 2', email: 'nophone2@danang.vn', password: 'MyPassword123' }
+  });
+  assert.equal(noPhone2.status, 201);
+  assert.equal(noPhone2.data.user.phone, null);
 
   // Valid login succeeds
   const okLogin = await req('/api/auth/login', {
@@ -207,4 +243,300 @@ test('Auth register & login flow with district, phone, and duplicate/invalid che
     body: { email: 'thaomy@danang.vn', password: 'wrong' }
   });
   assert.equal(badLogin.status, 401);
+});
+
+test('Purchase security: Guest 401, server-side price/userId, atomic stock, idempotency, anti-IDOR', async () => {
+  // 1. Guest -> 401 on cart & order endpoints
+  assert.equal((await req('/api/cart')).status, 401);
+  assert.equal((await req('/api/cart/add', { method: 'POST', body: { boxId: 1, quantity: 1 } })).status, 401);
+  assert.equal((await req('/api/cart/checkout', { method: 'POST', body: { paymentMethod: 'momo' } })).status, 401);
+  assert.equal((await req('/api/orders', { method: 'POST', body: { boxId: 1, quantity: 1 } })).status, 401);
+  assert.equal((await req('/api/orders/mine')).status, 401);
+
+  // Setup users A, B and store
+  const storeLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'store' } });
+  const storeToken = storeLogin.data.token;
+  const userALogin = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Buyer A', email: 'buyera@danang.vn', password: 'Password123' }
+  });
+  const userBLogin = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Buyer B', email: 'buyerb@danang.vn', password: 'Password123' }
+  });
+  assert.equal(userALogin.status, 201);
+  assert.equal(userBLogin.status, 201);
+  const tokenA = userALogin.data.token;
+  const userAId = userALogin.data.user.id;
+  const tokenB = userBLogin.data.token;
+  const userBId = userBLogin.data.user.id;
+
+  // Publish box with stock = 1, rescuePrice = 40000
+  const pub1 = await req('/api/store/boxes', {
+    method: 'POST',
+    token: storeToken,
+    body: {
+      storeId: 1,
+      title: 'Sec Test Box Stock 1',
+      category: 'Bakery Box',
+      description: 'Test atomic stock',
+      originalPrice: 90000,
+      rescuePrice: 40000,
+      quantityTotal: 1,
+      pickupStart: '17:00',
+      pickupEnd: '20:00',
+      expiryNote: 'Trong ngày',
+      storageCondition: 'Nhiệt độ phòng'
+    }
+  });
+  assert.equal(pub1.status, 201);
+  const box1Id = pub1.data.box.id;
+
+  // 2. Concurrent requests exceeding stock -> only 1 succeeds
+  const [c1, c2] = await Promise.all([
+    req('/api/orders', {
+      method: 'POST',
+      token: tokenA,
+      body: { boxId: box1Id, quantity: 1, paymentMethod: 'momo', rescuePrice: 1, totalVnd: 1, userId: userBId }
+    }),
+    req('/api/orders', {
+      method: 'POST',
+      token: tokenB,
+      body: { boxId: box1Id, quantity: 1, paymentMethod: 'momo' }
+    })
+  ]);
+  const statuses = [c1.status, c2.status].sort((a, b) => a - b);
+  assert.deepEqual(statuses, [201, 409]);
+
+  // 3. Verify tampered price/userId was ignored on the winning order
+  const winner = c1.status === 201 ? c1 : c2;
+  assert.equal(winner.data.order.totalVnd, 40000);
+  assert.equal(winner.data.order.userId, c1.status === 201 ? userAId : userBId);
+
+  // Out-of-stock box rejected on /api/cart/add, invalid qty rejected
+  const addSoldOut = await req('/api/cart/add', { method: 'POST', token: tokenA, body: { boxId: box1Id, quantity: 1 } });
+  assert.ok([404, 409].includes(addSoldOut.status));
+
+  // Publish box2 with stock = 3 for idempotency & cart/IDOR tests
+  const pub2 = await req('/api/store/boxes', {
+    method: 'POST',
+    token: storeToken,
+    body: {
+      storeId: 1,
+      title: 'Sec Test Box Stock 3',
+      category: 'Lunch Box',
+      description: 'Test idempotency and cart',
+      originalPrice: 80000,
+      rescuePrice: 35000,
+      quantityTotal: 3,
+      pickupStart: '17:00',
+      pickupEnd: '20:00',
+      expiryNote: 'Trong ngày',
+      storageCondition: 'Bảo quản mát'
+    }
+  });
+  assert.equal(pub2.status, 201);
+  const box2Id = pub2.data.box.id;
+
+  assert.equal((await req('/api/cart/add', { method: 'POST', token: tokenA, body: { boxId: box2Id, quantity: 0 } })).status, 400);
+  assert.equal((await req('/api/cart/add', { method: 'POST', token: tokenA, body: { boxId: box2Id, quantity: 1.5 } })).status, 400);
+
+  // 4. Idempotency on POST /api/orders -> sending twice creates only 1 order
+  const idemKey1 = `test-order-${Date.now()}`;
+  const o1 = await req('/api/orders', {
+    method: 'POST',
+    token: tokenA,
+    headers: { 'Idempotency-Key': idemKey1 },
+    body: { boxId: box2Id, quantity: 1, paymentMethod: 'vnpay' }
+  });
+  const o2 = await req('/api/orders', {
+    method: 'POST',
+    token: tokenA,
+    headers: { 'Idempotency-Key': idemKey1 },
+    body: { boxId: box2Id, quantity: 1, paymentMethod: 'vnpay' }
+  });
+  assert.equal(o1.status, 201);
+  assert.equal(o2.status, 201);
+  assert.equal(o1.data.order.orderCode, o2.data.order.orderCode);
+
+  // 5. Anti-IDOR: User A's cart item cannot be modified/deleted/checked out by User B
+  const addA = await req('/api/cart/add', { method: 'POST', token: tokenA, body: { boxId: box2Id, quantity: 1 } });
+  assert.equal(addA.status, 201);
+  const cartItemAId = addA.data.item.id;
+
+  assert.equal((await req(`/api/cart/${cartItemAId}`, { method: 'PATCH', token: tokenB, body: { quantity: 2 } })).status, 404);
+  assert.equal((await req(`/api/cart/${cartItemAId}`, { method: 'DELETE', token: tokenB })).status, 404);
+  assert.equal((await req('/api/cart/checkout', { method: 'POST', token: tokenB, body: { paymentMethod: 'momo', itemIds: [cartItemAId] } })).status, 400);
+
+  // Cart checkout idempotency
+  const idemCart = `test-cart-${Date.now()}`;
+  const chk1 = await req('/api/cart/checkout', {
+    method: 'POST',
+    token: tokenA,
+    headers: { 'Idempotency-Key': idemCart },
+    body: { paymentMethod: 'cash', userId: userBId, totalVnd: 1 }
+  });
+  const chk2 = await req('/api/cart/checkout', {
+    method: 'POST',
+    token: tokenA,
+    headers: { 'Idempotency-Key': idemCart },
+    body: { paymentMethod: 'cash' }
+  });
+  assert.equal(chk1.status, 201);
+  assert.equal(chk2.status, 201);
+  assert.equal(chk1.data.orders[0].orderCode, chk2.data.orders[0].orderCode);
+  assert.equal(chk1.data.orders[0].totalVnd, 35000);
+  assert.equal(chk1.data.orders[0].userId, userAId);
+
+  // User B's /api/orders/mine does not contain User A's orders
+  const ordersB = await req('/api/orders/mine', { token: tokenB });
+  assert.equal(ordersB.status, 200);
+  assert.ok(ordersB.data.orders.every((o) => o.userId === userBId));
+});
+
+test('User profile & avatar security: anti-IDOR, whitelist role, email uniqueness, MIME/magic-bytes/size, cleanup', async () => {
+  // 1. Guest access rejected (401)
+  assert.equal((await req('/api/auth/profile')).status, 401);
+  assert.equal((await req('/api/auth/profile', { method: 'PATCH', body: { name: 'Guest' } })).status, 401);
+  const guestFd = new FormData();
+  const guestUpload = await fetch(`${baseUrl}/api/auth/profile/avatar`, { method: 'POST', body: guestFd });
+  assert.equal(guestUpload.status, 401);
+
+  // 2. Register two users
+  const ts = Date.now();
+  const regA = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Profile User A', email: `prof-a-${ts}@loop.dn`, password: 'secret123', role: 'rescuer' }
+  });
+  const regB = await req('/api/auth/register', {
+    method: 'POST',
+    body: { name: 'Profile User B', email: `prof-b-${ts}@loop.dn`, password: 'secret123', role: 'rescuer' }
+  });
+  assert.equal(regA.status, 201);
+  assert.equal(regB.status, 201);
+  const tokenA = regA.data.token;
+  const userAId = regA.data.user.id;
+  const tokenB = regB.data.token;
+  const userBId = regB.data.user.id;
+
+  // 3. Anti-IDOR GET: passing userId of B still returns A's own profile, no passwordHash/token
+  const profA = await req(`/api/auth/profile?userId=${userBId}`, { token: tokenA });
+  assert.equal(profA.status, 200);
+  assert.equal(profA.data.user.id, userAId);
+  assert.equal(profA.data.user.email, `prof-a-${ts}@loop.dn`);
+  assert.equal(profA.data.user.passwordHash, undefined);
+  assert.equal(profA.data.token, undefined);
+
+  // 4. Anti-IDOR & Whitelist PATCH: sending userId/id of B + role/permissions/isVerified/status
+  const patchA = await req('/api/auth/profile', {
+    method: 'PATCH',
+    token: tokenA,
+    body: {
+      userId: userBId,
+      id: userBId,
+      name: 'User A Renamed',
+      role: 'admin',
+      permissions: ['*'],
+      isVerified: 1,
+      status: 'active'
+    }
+  });
+  assert.equal(patchA.status, 200);
+  assert.equal(patchA.data.user.id, userAId);
+  assert.equal(patchA.data.user.name, 'User A Renamed');
+  assert.equal(patchA.data.user.role, 'rescuer');
+  assert.equal(patchA.data.user.passwordHash, undefined);
+
+  // Verify User B was NOT modified
+  const profB = await req('/api/auth/profile', { token: tokenB });
+  assert.equal(profB.status, 200);
+  assert.equal(profB.data.user.name, 'Profile User B');
+
+  // 5. Duplicate email & invalid email blocked
+  const dupEmail = await req('/api/auth/profile', {
+    method: 'PATCH',
+    token: tokenA,
+    body: { email: `prof-b-${ts}@loop.dn` }
+  });
+  assert.equal(dupEmail.status, 409);
+
+  const badEmail = await req('/api/auth/profile', {
+    method: 'PATCH',
+    token: tokenA,
+    body: { email: 'not-an-email' }
+  });
+  assert.equal(badEmail.status, 400);
+
+  // 6. Avatar upload: wrong MIME rejected
+  const badMimeFd = new FormData();
+  badMimeFd.append('avatar', new Blob(['<svg></svg>'], { type: 'image/svg+xml' }), 'evil.svg');
+  const badMimeRes = await fetch(`${baseUrl}/api/auth/profile/avatar`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tokenA}` },
+    body: badMimeFd
+  });
+  assert.equal(badMimeRes.status, 400);
+
+  // 7. Avatar upload: spoofed MIME (image/png header with text magic bytes) rejected
+  const spoofedFd = new FormData();
+  spoofedFd.append('avatar', new Blob(['NOT_A_REAL_PNG_FILE'], { type: 'image/png' }), 'fake.png');
+  const spoofedRes = await fetch(`${baseUrl}/api/auth/profile/avatar`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tokenA}` },
+    body: spoofedFd
+  });
+  assert.equal(spoofedRes.status, 400);
+
+  // 8. Avatar upload: oversized (> 2MB) rejected
+  const oversizedBuf = Buffer.alloc(2 * 1024 * 1024 + 100, 0x00);
+  oversizedBuf[0] = 0x89; oversizedBuf[1] = 0x50; oversizedBuf[2] = 0x4e; oversizedBuf[3] = 0x47;
+  oversizedBuf[4] = 0x0d; oversizedBuf[5] = 0x0a; oversizedBuf[6] = 0x1a; oversizedBuf[7] = 0x0a;
+  const bigFd = new FormData();
+  bigFd.append('avatar', new Blob([oversizedBuf], { type: 'image/png' }), 'huge.png');
+  const bigRes = await fetch(`${baseUrl}/api/auth/profile/avatar`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tokenA}` },
+    body: bigFd
+  });
+  assert.equal(bigRes.status, 413);
+
+  // 9. Valid PNG upload: saved filename does NOT contain original filename, and old avatar is deleted on replace
+  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+  const validPngFd = new FormData();
+  validPngFd.append('avatar', new Blob([pngBytes], { type: 'image/png' }), 'my-secret-original-name.png');
+  const up1 = await fetch(`${baseUrl}/api/auth/profile/avatar`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tokenA}` },
+    body: validPngFd
+  });
+  const up1Data = await up1.json();
+  assert.equal(up1.status, 200);
+  assert.ok(up1Data.avatar.startsWith('/uploads/avatar-'));
+  assert.ok(up1Data.avatar.endsWith('.png'));
+  assert.equal(up1Data.avatar.includes('my-secret-original-name'), false);
+
+  const uploadsDir = path.resolve(process.cwd(), 'uploads');
+  const firstFile = path.join(uploadsDir, path.basename(up1Data.avatar));
+  assert.equal(fs.existsSync(firstFile), true);
+
+  // Replace with valid JPEG -> firstFile must be deleted
+  const jpgBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+  const validJpgFd = new FormData();
+  validJpgFd.append('avatar', new Blob([jpgBytes], { type: 'image/jpeg' }), 'another-original.jpg');
+  const up2 = await fetch(`${baseUrl}/api/auth/profile/avatar`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${tokenA}` },
+    body: validJpgFd
+  });
+  const up2Data = await up2.json();
+  assert.equal(up2.status, 200);
+  assert.ok(up2Data.avatar.endsWith('.jpg'));
+  assert.equal(up2Data.avatar.includes('another-original'), false);
+  assert.equal(fs.existsSync(firstFile), false);
+
+  const secondFile = path.join(uploadsDir, path.basename(up2Data.avatar));
+  assert.equal(fs.existsSync(secondFile), true);
+
+  // Clean up test upload artifact
+  try { fs.unlinkSync(secondFile); } catch {}
 });

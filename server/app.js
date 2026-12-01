@@ -17,10 +17,17 @@ export function createApp() {
   app.use(express.json({ limit: '4mb' }));
 
   app.use('/uploads', express.static(config.uploadsDir));
+  app.use('/vendor/libphonenumber-js.min.js', express.static(path.join(ROOT_DIR, 'node_modules', 'libphonenumber-js', 'bundle', 'libphonenumber-js.min.js')));
+  app.use('/vendor/flag-icons', express.static(path.join(ROOT_DIR, 'node_modules', 'flag-icons')));
   app.use(express.static(path.join(ROOT_DIR, 'public')));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'loop-danang', city: 'Đà Nẵng' });
+    res.json({
+      status: 'ok',
+      service: 'loop-danang',
+      city: 'Đà Nẵng',
+      demoAuthEnabled: config.demoAuthEnabled
+    });
   });
 
   app.get('/api/synapse/status', async (_req, res) => {

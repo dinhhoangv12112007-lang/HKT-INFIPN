@@ -19,6 +19,10 @@ if (fs.existsSync(legacyEnv)) {
 export const config = {
   port: Number(process.env.PORT || 3000),
   jwtSecret: process.env.JWT_SECRET || 'loop-danang-dev-secret-change-in-prod',
+  demoAuthEnabled:
+    process.env.ENABLE_DEMO_AUTH !== undefined
+      ? process.env.ENABLE_DEMO_AUTH === 'true'
+      : process.env.NODE_ENV !== 'production',
   dbPath: process.env.DB_PATH || path.join(ROOT_DIR, 'data', 'loop.db'),
   uploadsDir: path.join(ROOT_DIR, 'uploads'),
   synapseOne: {
