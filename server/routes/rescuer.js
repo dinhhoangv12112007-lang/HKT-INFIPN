@@ -10,9 +10,27 @@ import { acquireBoxLock, queryNearbyStoresGeo, releaseBoxLock } from '../service
 
 export const rescuerRouter = Router();
 
-function formatBoxRow(row, profile) {
+function normalizeBoxImages(row) {
+  const extra = safeJsonArray(row.imagesJson);
+  const raw = [row.imageUrl, ...extra]
+    .map((u) => (typeof u === 'string' ? u.trim() : ''))
+    .filter(Boolean);
+  return [...new Set(raw)];
+}
+
+function formatBoxRow(row, profile, favSet = null) {
   const dietaryTags = safeJsonArray(row.dietaryTags);
-  const parsed = { ...row, dietaryTags };
+  const images = normalizeBoxImages(row);
+  const isSoldOut = row.status === 'sold_out' || Number(row.quantityLeft) <= 0;
+  const isFavorited = favSet ? favSet.has(Number(row.id)) : Boolean(row.isFavorited);
+  const parsed = {
+    ...row,
+    dietaryTags,
+    images,
+    isSoldOut,
+    isFavorited,
+    pickupMethod: row.pickupMethod || 'Nhận trực tiếp tại cửa hàng bằng mã QR LOOP'
+  };
   if (profile) {
     const match = computeSmartMatch(parsed, profile);
     return {
@@ -91,13 +109,19 @@ rescuerRouter.get('/boxes', optionalAuth, (req, res) => {
 
   const rows = db.prepare(`
     SELECT fb.*, s.name AS storeName, s.district AS storeDistrict, s.address AS storeAddress,
-      s.lat, s.lng, s.rating AS storeRating, s.category AS storeCategory
+      s.lat, s.lng, s.rating AS storeRating, s.category AS storeCategory,
+      u.name AS ownerName, u.avatar AS ownerAvatar
     FROM food_boxes fb
     JOIN stores s ON s.id = fb.storeId
+    LEFT JOIN users u ON u.id = s.ownerUserId
     WHERE fb.status = 'active' AND fb.quantityLeft > 0 AND s.verified = 1
   `).all();
 
-  let boxes = rows.map((r) => formatBoxRow(r, profile));
+  const favSet = req.user
+    ? new Set(db.prepare('SELECT boxId FROM favorites WHERE userId = ?').all(req.user.id).map((r) => Number(r.boxId)))
+    : null;
+
+  let boxes = rows.map((r) => formatBoxRow(r, profile, favSet));
 
   if (category && category !== 'all') {
     boxes = boxes.filter((b) => b.category === category);
@@ -133,19 +157,154 @@ rescuerRouter.get('/boxes', optionalAuth, (req, res) => {
 });
 
 rescuerRouter.get('/boxes/:id', optionalAuth, (req, res) => {
+  const boxId = Number(req.params.id);
+  if (!Number.isInteger(boxId) || boxId <= 0) {
+    return res.status(404).json({ error: 'Không tìm thấy gói thực phẩm.', code: 'PRODUCT_NOT_FOUND' });
+  }
+
   const row = db.prepare(`
     SELECT fb.*, s.name AS storeName, s.district AS storeDistrict, s.address AS storeAddress,
-      s.lat, s.lng, s.rating AS storeRating, s.phone AS storePhone
+      s.lat, s.lng, s.rating AS storeRating, s.phone AS storePhone,
+      s.description AS storeDescription, s.category AS storeCategory,
+      s.verified AS storeVerified, s.ownerUserId AS storeOwnerUserId,
+      u.name AS ownerName, u.avatar AS ownerAvatar,
+      (SELECT COUNT(*) FROM orders o WHERE o.storeId = s.id AND o.status = 'picked_up') AS storeCompletedOrders
+    FROM food_boxes fb
+    JOIN stores s ON s.id = fb.storeId
+    LEFT JOIN users u ON u.id = s.ownerUserId
+    WHERE fb.id = ?
+  `).get(boxId);
+
+  if (!row) {
+    return res.status(404).json({ error: 'Không tìm thấy gói thực phẩm.', code: 'PRODUCT_NOT_FOUND' });
+  }
+  if (row.status === 'removed') {
+    return res.status(410).json({ error: 'Sản phẩm này đã bị xóa hoặc không còn tồn tại.', code: 'PRODUCT_REMOVED' });
+  }
+  if (!row.storeVerified && req.user?.role !== 'admin' && req.user?.id !== row.storeOwnerUserId) {
+    return res.status(404).json({ error: 'Không tìm thấy gói thực phẩm.', code: 'PRODUCT_NOT_FOUND' });
+  }
+
+  const favRow = req.user
+    ? db.prepare('SELECT 1 FROM favorites WHERE userId = ? AND boxId = ?').get(req.user.id, row.id)
+    : null;
+  const profile = getProfileForRequest(req);
+  if (req.query.lat && req.query.lng) {
+    profile.lat = Number(req.query.lat);
+    profile.lng = Number(req.query.lng);
+  }
+  return res.json({ box: formatBoxRow({ ...row, isFavorited: Boolean(favRow) }, profile) });
+});
+
+rescuerRouter.post('/boxes/:id/contact', requireAuth, (req, res) => {
+  const boxId = Number(req.params.id);
+  if (!Number.isInteger(boxId) || boxId <= 0) {
+    return res.status(404).json({ error: 'Không tìm thấy sản phẩm.', code: 'PRODUCT_NOT_FOUND' });
+  }
+  const cleanMessage = String(req.body?.message || '').trim();
+  if (cleanMessage.length < 3 || cleanMessage.length > 1000) {
+    return res.status(400).json({ error: 'Vui lòng nhập nội dung tin nhắn từ 3 đến 1000 ký tự.' });
+  }
+
+  const box = db.prepare(`
+    SELECT fb.id, fb.title, fb.status, fb.storeId,
+      s.name AS storeName, s.phone AS storePhone, s.verified AS storeVerified, s.ownerUserId AS storeOwnerUserId
     FROM food_boxes fb
     JOIN stores s ON s.id = fb.storeId
     WHERE fb.id = ?
-  `).get(req.params.id);
+  `).get(boxId);
 
-  if (!row) {
-    return res.status(404).json({ error: 'Không tìm thấy gói thực phẩm.' });
+  if (!box) {
+    return res.status(404).json({ error: 'Không tìm thấy sản phẩm.', code: 'PRODUCT_NOT_FOUND' });
   }
+  if (box.status === 'removed') {
+    return res.status(410).json({ error: 'Sản phẩm đã bị xóa, không thể liên hệ.', code: 'PRODUCT_REMOVED' });
+  }
+  if (!box.storeVerified && req.user.role !== 'admin' && req.user.id !== box.storeOwnerUserId) {
+    return res.status(404).json({ error: 'Không tìm thấy sản phẩm.', code: 'PRODUCT_NOT_FOUND' });
+  }
+
+  const info = db.prepare(`
+    INSERT INTO seller_messages (boxId, storeId, senderUserId, recipientUserId, message)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(box.id, box.storeId, req.user.id, box.storeOwnerUserId || null, cleanMessage);
+
+  if (box.storeOwnerUserId && box.storeOwnerUserId !== req.user.id) {
+    db.prepare(`
+      INSERT INTO notifications (userId, type, title, body, boxId)
+      VALUES (?, 'message', ?, ?, ?)
+    `).run(
+      box.storeOwnerUserId,
+      `Tin nhắn mới về ${box.title}`,
+      `${req.user.name}: ${cleanMessage}`,
+      box.id
+    );
+  }
+
+  const contact = db.prepare('SELECT id, boxId, storeId, message, createdAt FROM seller_messages WHERE id = ?').get(info.lastInsertRowid);
+  return res.status(201).json({
+    ok: true,
+    contact,
+    storeName: box.storeName,
+    storePhone: box.storePhone || '',
+    message: 'Đã gửi tin nhắn tới người đăng sản phẩm!'
+  });
+});
+
+rescuerRouter.get('/favorites', requireAuth, (req, res) => {
+  const rows = db.prepare(`
+    SELECT fb.*, s.name AS storeName, s.district AS storeDistrict, s.address AS storeAddress,
+      s.lat, s.lng, s.rating AS storeRating, s.category AS storeCategory,
+      u.name AS ownerName, u.avatar AS ownerAvatar
+    FROM favorites f
+    JOIN food_boxes fb ON fb.id = f.boxId
+    JOIN stores s ON s.id = fb.storeId
+    LEFT JOIN users u ON u.id = s.ownerUserId
+    WHERE f.userId = ? AND fb.status != 'removed' AND s.verified = 1
+    ORDER BY f.createdAt DESC, f.id DESC
+  `).all(req.user.id);
+
   const profile = getProfileForRequest(req);
-  return res.json({ box: formatBoxRow(row, profile) });
+  const boxes = rows.map((r) => formatBoxRow({ ...r, isFavorited: true }, profile));
+  return res.json({
+    favoriteIds: boxes.map((b) => Number(b.id)),
+    boxes
+  });
+});
+
+rescuerRouter.post('/favorites/:boxId', requireAuth, (req, res) => {
+  const boxId = Number(req.params.boxId);
+  if (!Number.isInteger(boxId) || boxId <= 0) {
+    return res.status(404).json({ error: 'Không tìm thấy sản phẩm.', code: 'PRODUCT_NOT_FOUND' });
+  }
+  const box = db.prepare(`
+    SELECT fb.id, fb.status, s.verified AS storeVerified, s.ownerUserId AS storeOwnerUserId
+    FROM food_boxes fb
+    JOIN stores s ON s.id = fb.storeId
+    WHERE fb.id = ?
+  `).get(boxId);
+
+  if (!box) {
+    return res.status(404).json({ error: 'Không tìm thấy sản phẩm.', code: 'PRODUCT_NOT_FOUND' });
+  }
+  if (box.status === 'removed') {
+    return res.status(410).json({ error: 'Sản phẩm đã bị xóa.', code: 'PRODUCT_REMOVED' });
+  }
+  if (!box.storeVerified && req.user.role !== 'admin' && req.user.id !== box.storeOwnerUserId) {
+    return res.status(404).json({ error: 'Không tìm thấy sản phẩm.', code: 'PRODUCT_NOT_FOUND' });
+  }
+
+  db.prepare('INSERT OR IGNORE INTO favorites (userId, boxId) VALUES (?, ?)').run(req.user.id, box.id);
+  return res.status(201).json({ ok: true, boxId: box.id, isFavorited: true, message: 'Đã lưu vào danh sách yêu thích!' });
+});
+
+rescuerRouter.delete('/favorites/:boxId', requireAuth, (req, res) => {
+  const boxId = Number(req.params.boxId);
+  if (!Number.isInteger(boxId) || boxId <= 0) {
+    return res.status(404).json({ error: 'Không tìm thấy sản phẩm.', code: 'PRODUCT_NOT_FOUND' });
+  }
+  db.prepare('DELETE FROM favorites WHERE userId = ? AND boxId = ?').run(req.user.id, boxId);
+  return res.json({ ok: true, boxId, isFavorited: false, message: 'Đã bỏ khỏi danh sách yêu thích.' });
 });
 
 rescuerRouter.get('/smart-match/profile', requireAuth, (req, res) => {

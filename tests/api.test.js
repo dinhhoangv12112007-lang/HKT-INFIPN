@@ -542,3 +542,130 @@ test('User profile & avatar security: anti-IDOR, whitelist role, email uniquenes
   // Clean up test upload artifact
   try { fs.unlinkSync(secondFile); } catch {}
 });
+
+test('Product detail API: multi-image, seller metadata, missing/removed/sold_out states, favorites & contact auth', async () => {
+  const storeLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'store' } });
+  const rescuerLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'rescuer' } });
+  const adminLogin = await req('/api/auth/login', { method: 'POST', body: { email: 'admin@loop.dn', password: 'loop2026' } });
+  const storeToken = storeLogin.data.token;
+  const rescuerToken = rescuerLogin.data.token;
+  const adminToken = adminLogin.data.token;
+
+  // 1. Publish a product with multiple images and custom pickupMethod
+  const pub = await req('/api/store/boxes', {
+    method: 'POST',
+    token: storeToken,
+    body: {
+      storeId: 1,
+      title: 'Chi tiết Bakery Multi-Image Box',
+      category: 'Bakery Box',
+      description: 'Mô tả chi tiết bánh tươi cuối ngày',
+      originalPrice: 120000,
+      rescuePrice: 45000,
+      quantityTotal: 2,
+      weightKg: 0.75,
+      pickupStart: '18:00',
+      pickupEnd: '20:30',
+      pickupMethod: 'Nhận tại quầy số 2 với mã QR LOOP',
+      expiryNote: 'Dùng trong 24 giờ',
+      storageCondition: 'Thoáng mát',
+      allergens: 'Gluten, Sữa',
+      imageUrl: '/assets/bakery-box.svg',
+      images: ['/assets/bakery-box.svg', '/assets/mixed-box.svg']
+    }
+  });
+  assert.equal(pub.status, 201);
+  const boxId = pub.data.box.id;
+
+  // 2. Detail endpoint returns complete DB-backed fields
+  const detail = await req(`/api/boxes/${boxId}`);
+  assert.equal(detail.status, 200);
+  const b = detail.data.box;
+  assert.equal(b.id, boxId);
+  assert.equal(b.title, 'Chi tiết Bakery Multi-Image Box');
+  assert.deepEqual(b.images, ['/assets/bakery-box.svg', '/assets/mixed-box.svg']);
+  assert.equal(b.pickupMethod, 'Nhận tại quầy số 2 với mã QR LOOP');
+  assert.ok(b.createdAt);
+  assert.ok(b.storeName);
+  assert.ok(b.ownerName);
+  assert.equal(typeof b.storeRating, 'number');
+  assert.equal(b.isSoldOut, false);
+  assert.equal(b.isFavorited, false);
+
+  // 3. Guest cannot favorite or contact seller (401)
+  assert.equal((await req('/api/favorites')).status, 401);
+  assert.equal((await req(`/api/favorites/${boxId}`, { method: 'POST' })).status, 401);
+  assert.equal((await req(`/api/favorites/${boxId}`, { method: 'DELETE' })).status, 401);
+  assert.equal((await req(`/api/boxes/${boxId}/contact`, { method: 'POST', body: { message: 'Xin chào' } })).status, 401);
+
+  // 4. Authenticated user can save & remove favorite, persisted in DB
+  const favAdd = await req(`/api/favorites/${boxId}`, { method: 'POST', token: rescuerToken });
+  assert.equal(favAdd.status, 201);
+  assert.equal(favAdd.data.isFavorited, true);
+
+  const detailAuthed = await req(`/api/boxes/${boxId}`, { token: rescuerToken });
+  assert.equal(detailAuthed.status, 200);
+  assert.equal(detailAuthed.data.box.isFavorited, true);
+
+  const favList = await req('/api/favorites', { token: rescuerToken });
+  assert.equal(favList.status, 200);
+  assert.ok(favList.data.favoriteIds.includes(boxId));
+
+  const favDel = await req(`/api/favorites/${boxId}`, { method: 'DELETE', token: rescuerToken });
+  assert.equal(favDel.status, 200);
+  assert.equal(favDel.data.isFavorited, false);
+
+  // 5. Contact seller validation & notification creation
+  const badContact = await req(`/api/boxes/${boxId}/contact`, {
+    method: 'POST',
+    token: rescuerToken,
+    body: { message: 'hi' }
+  });
+  assert.equal(badContact.status, 400);
+
+  const okContact = await req(`/api/boxes/${boxId}/contact`, {
+    method: 'POST',
+    token: rescuerToken,
+    body: { message: 'Tôi muốn hỏi gói này còn bánh sừng bò không ạ?' }
+  });
+  assert.equal(okContact.status, 201);
+  assert.equal(okContact.data.ok, true);
+
+  const ownerNotifs = await req('/api/notifications', { token: storeToken });
+  assert.equal(ownerNotifs.status, 200);
+  assert.ok(ownerNotifs.data.notifications.some((n) => n.type === 'message' && n.boxId === boxId));
+
+  // 6. Sold-out state returns 200 with isSoldOut = true
+  const soldOrder = await req('/api/orders', {
+    method: 'POST',
+    token: rescuerToken,
+    body: { boxId, quantity: 2, paymentMethod: 'momo' }
+  });
+  assert.equal(soldOrder.status, 201);
+  const soldDetail = await req(`/api/boxes/${boxId}`);
+  assert.equal(soldDetail.status, 200);
+  assert.equal(soldDetail.data.box.quantityLeft, 0);
+  assert.equal(soldDetail.data.box.status, 'sold_out');
+  assert.equal(soldDetail.data.box.isSoldOut, true);
+
+  // 7. Non-existent and invalid IDs return 404
+  assert.equal((await req('/api/boxes/9999999')).status, 404);
+  assert.equal((await req('/api/boxes/not-an-id')).status, 404);
+
+  // 8. Removed product returns 410 PRODUCT_REMOVED
+  const rem = await req(`/api/admin/boxes/${boxId}/status`, {
+    method: 'PATCH',
+    token: adminToken,
+    body: { status: 'removed' }
+  });
+  assert.equal(rem.status, 200);
+  const removedDetail = await req(`/api/boxes/${boxId}`);
+  assert.equal(removedDetail.status, 410);
+  assert.equal(removedDetail.data.code, 'PRODUCT_REMOVED');
+
+  // 9. SPA deep link route serves index.html
+  const spaRes = await fetch(`${baseUrl}/product/${boxId}`);
+  assert.equal(spaRes.status, 200);
+  const spaHtml = await spaRes.text();
+  assert.ok(spaHtml.includes('view-product-detail'));
+});
