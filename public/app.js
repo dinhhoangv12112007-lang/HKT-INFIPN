@@ -16,6 +16,7 @@ const state = {
   aiGeneratedUsed: false,
   map: null,
   mapLayerGroup: null,
+  homeBoxes: null,
   favorites: loadFavorites(), // Set boxId, lưu ở localStorage['loop_favorites']
   favOnly: false,
   spinning: false
@@ -655,7 +656,14 @@ async function loadNotifications() {
 
 /* ==================== VIEW 1: RESCUER ==================== */
 async function loadRescuerWorkspace() {
-  await Promise.all([loadPublicStats(), loadSmartMatchProfile(), loadStoresAndBoxes(), loadMyOrders(), loadNotifications()]);
+  await Promise.all([
+    loadPublicStats(),
+    loadSmartMatchProfile(),
+    loadStoresAndBoxes(),
+    loadMyOrders(),
+    loadNotifications(),
+    loadHomeShowcase()
+  ]);
   if (state.rescuerTab === 'impact') {
     await loadMyImpact();
   }
@@ -840,8 +848,178 @@ async function loadStoresAndBoxes() {
   applyClientBoxFilters(cat);
   state.stores = storesRes.stores;
   updateCategoryUI();
+  renderHomeCategories();
   renderBoxes();
   renderDanangMap();
+}
+
+const BOX_STATUS_LABEL = {
+  active: 'Đang mở bán',
+  paused: 'Tạm ngưng',
+  sold_out: 'Hết hàng',
+  removed: 'Đã gỡ'
+};
+
+function boxPostedMs(box) {
+  const raw = String(box?.createdAt || '').trim();
+  if (!raw) return 0;
+  const iso = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`;
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+function fmtPostedAt(createdAt) {
+  const ms = boxPostedMs({ createdAt });
+  if (!ms) return '';
+  const diff = Date.now() - ms;
+  const min = Math.round(diff / 60000);
+  if (min < 1) return 'Vừa đăng';
+  if (min < 60) return `${min} phút trước`;
+  const hr = Math.round(min / 60);
+  if (hr < 24) return `${hr} giờ trước`;
+  const day = Math.round(hr / 24);
+  if (day < 7) return `${day} ngày trước`;
+  return new Date(ms).toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function sortBoxesByNewest(list) {
+  return [...(list || [])].sort((a, b) => boxPostedMs(b) - boxPostedMs(a) || Number(b.id) - Number(a.id));
+}
+
+function productStatus(box) {
+  const qty = Number(box?.quantityLeft) || 0;
+  if (box?.status === 'sold_out' || qty <= 0) return { text: 'Hết hàng', tone: 'sold' };
+  if (box?.status === 'paused') return { text: BOX_STATUS_LABEL.paused, tone: 'paused' };
+  if (box?.status === 'removed') return { text: BOX_STATUS_LABEL.removed, tone: 'paused' };
+  if (qty <= 2) return { text: 'Sắp hết', tone: 'low' };
+  return { text: BOX_STATUS_LABEL[box?.status] || 'Đang mở bán', tone: 'open' };
+}
+
+function homeCategoryCount(value) {
+  const list = state.homeBoxes || state.allBoxes || [];
+  return list.filter((b) => b.category === value).length;
+}
+
+function renderHomeCategories() {
+  const grid = $('#homeCatGrid');
+  if (!grid) return;
+  const selected = $('#filterCategory')?.value;
+  grid.innerHTML = BOX_CATEGORIES.filter((c) => c.value !== 'all')
+    .map((c) => {
+      const count = homeCategoryCount(c.value);
+      const countLabel = state.homeBoxes ? `${count} sản phẩm` : 'Đang đếm...';
+      return `
+      <button type="button" class="home-cat${c.value === selected ? ' is-selected' : ''}" role="listitem" data-home-cat="${esc(c.value)}" aria-pressed="${c.value === selected}">
+        <span class="home-cat-art"><img src="${catImgSrc(c)}" alt="" /></span>
+        <span class="home-cat-name">${esc(c.label)}</span>
+        <span class="home-cat-desc">${esc(c.desc)}</span>
+        <span class="home-cat-count">${countLabel}</span>
+      </button>`;
+    })
+    .join('');
+}
+
+function homeProductCard(b) {
+  const status = productStatus(b);
+  const qty = Number(b.quantityLeft) || 0;
+  const total = Number(b.quantityTotal) || 0;
+  const place = [b.storeName, b.storeDistrict].filter(Boolean).join(' · ');
+  const posted = fmtPostedAt(b.createdAt);
+  return `
+    <article class="home-product">
+      <div class="home-product-media">
+        ${foodImg(b.imageUrl, b.category, b.title)}
+        <span class="home-status is-${status.tone}">${esc(status.text)}</span>
+      </div>
+      <div class="home-product-body">
+        <h3>${esc(b.title)}</h3>
+        <p class="home-product-meta"><span>Số lượng</span> Còn ${qty}${total ? `/${total}` : ''}</p>
+        <p class="home-product-meta"><span>Địa điểm</span> ${esc(place || b.storeAddress || 'Đà Nẵng')}</p>
+        ${b.storeAddress ? `<p class="home-product-addr">${esc(b.storeAddress)}</p>` : ''}
+        ${posted ? `<p class="home-product-meta"><span>Đăng</span> ${esc(posted)}</p>` : ''}
+        <button type="button" class="btn btn-primary btn-sm" data-home-open="${Number(b.id)}">Xem chi tiết</button>
+      </div>
+    </article>`;
+}
+
+function renderHomeNewest(boxes) {
+  const grid = $('#homeNewestGrid');
+  if (!grid) return;
+  const newest = sortBoxesByNewest(boxes).slice(0, 8);
+  if (newest.length === 0) {
+    grid.innerHTML = `<div class="home-state">Chưa có sản phẩm nào đang mở bán. Khi cửa hàng đăng gói mới, danh sách sẽ hiện tại đây.</div>`;
+    return;
+  }
+  grid.innerHTML = newest.map(homeProductCard).join('');
+}
+
+function renderHomeCoffee(boxes) {
+  const host = $('#homeCoffeeProducts');
+  const countEl = $('#homeCoffeeCount');
+  const cafe = sortBoxesByNewest((boxes || []).filter((b) => b.category === 'Cafe Box'));
+  if (countEl) {
+    countEl.textContent = cafe.length
+      ? `${cafe.length} Box cà phê đang mở bán`
+      : 'Chưa có Box cà phê đang mở bán';
+  }
+  if (!host) return;
+  if (cafe.length === 0) {
+    host.innerHTML = `<p class="home-state">Hiện chưa có Box cà phê nào đang mở. Nút khám phá vẫn mở đúng danh mục cà phê trên danh sách.</p>`;
+    return;
+  }
+  host.innerHTML = cafe.slice(0, 3).map(homeProductCard).join('');
+}
+
+let homeShowcaseReq = 0;
+async function loadHomeShowcase() {
+  const req = ++homeShowcaseReq;
+  const grid = $('#homeNewestGrid');
+  const coffee = $('#homeCoffeeProducts');
+  if (grid) grid.innerHTML = `<div class="home-state" role="status">Đang tải sản phẩm mới...</div>`;
+  if (coffee) coffee.innerHTML = `<p class="home-state" role="status">Đang tải Box cà phê...</p>`;
+  renderHomeCategories();
+  try {
+    const data = await api('/api/boxes');
+    if (req !== homeShowcaseReq) return;
+    state.homeBoxes = Array.isArray(data?.boxes) ? data.boxes : [];
+    renderHomeCategories();
+    renderHomeNewest(state.homeBoxes);
+    renderHomeCoffee(state.homeBoxes);
+  } catch (err) {
+    if (req !== homeShowcaseReq) return;
+    const message = err?.message || 'Không kết nối được máy chủ.';
+    if (grid) {
+      grid.innerHTML = `<div class="home-state is-error" role="alert"><p>Không tải được sản phẩm mới. ${esc(message)}</p><button type="button" class="btn btn-outline btn-sm" data-home-retry>Thử lại</button></div>`;
+    }
+    if (coffee) {
+      coffee.innerHTML = `<p class="home-state is-error" role="alert">Không tải được Box cà phê. ${esc(message)}</p>`;
+    }
+    const countEl = $('#homeCoffeeCount');
+    if (countEl) countEl.textContent = 'Chưa tải được số Box cà phê';
+  }
+}
+
+async function goToFoodList({ category } = {}) {
+  if (state.activeView !== 'rescuer') await switchView('rescuer');
+  switchRescuerTab('explore');
+  if (category) {
+    const sel = $('#filterCategory');
+    if (sel && sel.value !== category) {
+      sel.value = category;
+      sel.dispatchEvent(new Event('change'));
+    } else {
+      renderHomeCategories();
+    }
+  }
+  const target = $('#foodListing');
+  const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+  requestAnimationFrame(() => target?.scrollIntoView({ behavior, block: 'start' }));
 }
 
 // Lọc phía client: loại Box và chip "❤️ Đã thích"
@@ -1684,6 +1862,23 @@ function bindEvents() {
     }
   });
   $$('[data-rescuer-tab]').forEach((btn) => btn.addEventListener('click', () => switchRescuerTab(btn.dataset.rescuerTab)));
+
+  $('#findFoodNowBtn').addEventListener('click', () => goToFoodList());
+  $('#homeSeeAllBtn').addEventListener('click', () => goToFoodList({ category: 'all' }));
+  $('#exploreCoffeeBtn').addEventListener('click', () => goToFoodList({ category: 'Cafe Box' }));
+  $('#homeCatGrid').addEventListener('click', (e) => {
+    const card = e.target.closest('[data-home-cat]');
+    if (!card) return;
+    goToFoodList({ category: card.dataset.homeCat });
+  });
+  document.querySelector('.home-landing')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-home-retry]')) {
+      loadHomeShowcase();
+      return;
+    }
+    const openBtn = e.target.closest('[data-home-open]');
+    if (openBtn) openBoxModal(Number(openBtn.dataset.homeOpen));
+  });
 
   $('#openSmartMatchBtn').addEventListener('click', () => $('#smartMatchPanel').classList.remove('hidden'));
   $('#closeSmartMatchBtn').addEventListener('click', () => $('#smartMatchPanel').classList.add('hidden'));
