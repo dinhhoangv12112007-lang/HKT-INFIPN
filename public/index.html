@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LOOP Đà Nẵng · Food Rescue &amp; Circular Community Platform</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
@@ -16,11 +17,59 @@
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
-      <div class="brand" id="brandHome" role="button" tabindex="0">
-        <div class="brand-logo" aria-hidden="true">♻</div>
-        <div>
-          <div class="brand-title">LOOP <span class="badge-city">Đà Nẵng</span></div>
-          <div class="brand-sub">Don't waste value. Keep it in the loop.</div>
+      <div class="brand" id="brandHome" role="button" tabindex="0" title="Về trang chủ" aria-label="LOOP Đà Nẵng: giải cứu thực phẩm, tiết kiệm xanh. Về trang chủ">
+        <!-- Logo mark: dải vô cực xanh rừng → xanh bơ, vòng cung phải cam hoàng hôn; trái hộp bánh, phải Cầu Rồng, 2 cụm lá ở điểm giao -->
+        <svg class="brand-mark" viewBox="0 0 64 48" width="48" height="36" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="lpMarkLoop" x1="3" y1="24" x2="61" y2="24" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#0F5132" />
+              <stop offset="0.38" stop-color="#16A34A" />
+              <stop offset="0.66" stop-color="#84CC16" />
+              <stop offset="1" stop-color="#65A30D" />
+            </linearGradient>
+            <linearGradient id="lpMarkSun" x1="33" y1="18" x2="61" y2="18" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#FF6B35" stop-opacity="0" />
+              <stop offset="0.4" stop-color="#FF6B35" />
+              <stop offset="0.7" stop-color="#FB923C" />
+              <stop offset="0.97" stop-color="#FB923C" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <path class="mark-loop" d="M32 24C38 14 44 11 48 11C55.2 11 61 16.8 61 24C61 31.2 55.2 37 48 37C44 37 38 34 32 24C26 14 20 11 16 11C8.8 11 3 16.8 3 24C3 31.2 8.8 37 16 37C20 37 26 34 32 24Z" fill="none" stroke="url(#lpMarkLoop)" stroke-width="5.4" stroke-linejoin="round" />
+          <path class="mark-sun" d="M32 24C38 14 44 11 48 11C55.2 11 61 16.8 61 24" fill="none" stroke="url(#lpMarkSun)" stroke-width="5.4" stroke-linecap="butt" />
+          <g class="mark-box" transform="translate(-0.4 0.6)">
+            <path d="M10.4 22.2 8.4 19.4h4.4l1.4 2.8z" fill="#65A30D" />
+            <path d="M21.6 22.2l2-2.8h-4.4l-1.4 2.8z" fill="#65A30D" />
+            <path d="M12 22.4C12 18.2 20 18.2 20 22.4Z" fill="#F59E0B" />
+            <path d="M14.2 19.9l.9 1.3M16.6 19.5l.9 1.3" stroke="#FDE68A" stroke-width=".7" stroke-linecap="round" />
+            <rect x="10.4" y="22" width="11.2" height="8.6" rx="1.6" fill="#0F5132" />
+            <path d="M16 22v8.6" stroke="#84CC16" stroke-width="1.2" />
+          </g>
+          <g class="mark-bridge" fill="none" stroke="#0F5132" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M40.8 29.4H56.4" stroke-width="1.6" />
+            <path d="M43.6 29.6v1.8M52.6 29.6v1.8" stroke-width="1.4" />
+            <path d="M45.4 21.6V29.4M49.2 27.2V29.4M53 23.6V29.4" stroke-width=".8" opacity=".65" />
+            <path d="M42.6 21.4C44.8 19.6 46.7 21.1 47.3 24.2C47.9 26.8 49.7 27.2 50.7 24.8C51.5 22.8 53.7 22.6 54.5 24.8C55 26.2 55.7 26.8 56.3 26.4" stroke-width="2" />
+            <path d="M42.9 20.3 44.3 18.2M44.6 20.5 46.2 19.2" stroke-width="1" />
+          </g>
+          <path class="mark-dragon-head" d="M44 21.6C43.6 20.3 42.6 19.7 41.4 19.9L39.4 20.6 40.2 21.3 39.1 22.2 41 22.4C41.9 23.3 43.3 23.1 44 21.6Z" fill="#0F5132" />
+          <circle cx="37.9" cy="21.4" r=".75" fill="#FF6B35" />
+          <g class="mark-leaves">
+            <g transform="translate(32 15.2)">
+              <path d="M0 0C.4-3.4 3.2-5.6 6.6-5.8C6.4-2.6 3.8-.2 0 0Z" fill="#84CC16" transform="rotate(-8) scale(.82)" />
+              <path d="M0 0C.4-3.4 3.2-5.6 6.6-5.8C6.4-2.6 3.8-.2 0 0Z" fill="#16A34A" transform="scale(-.82 .82) rotate(-8)" />
+            </g>
+            <g transform="translate(32 32.8)">
+              <path d="M0 0C.4-3.4 3.2-5.6 6.6-5.8C6.4-2.6 3.8-.2 0 0Z" fill="#16A34A" transform="scale(.82 -.82) rotate(-8)" />
+              <path d="M0 0C.4-3.4 3.2-5.6 6.6-5.8C6.4-2.6 3.8-.2 0 0Z" fill="#84CC16" transform="scale(-.82 -.82) rotate(-8)" />
+            </g>
+          </g>
+        </svg>
+        <div class="brand-text">
+          <div class="brand-title">
+            <span class="brand-word" aria-hidden="true">L<svg class="brand-oo" viewBox="0 0 39.4 24" focusable="false"><circle cx="11" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="4.6" /><circle cx="28.4" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="4.6" /><path d="M24.4 15.6C24.6 11.4 27.6 8.8 31.8 8.6C31.6 12.6 28.8 15.4 24.4 15.6Z" fill="#84CC16" /><path d="M24.8 15.2 29.4 10.8" stroke="#fff" stroke-width=".8" stroke-linecap="round" /></svg>P</span>
+            <span class="badge-city">Đà Nẵng</span>
+          </div>
+          <div class="brand-sub">Giải cứu thực phẩm · Tiết kiệm xanh</div>
         </div>
       </div>
 
