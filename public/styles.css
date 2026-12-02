@@ -5898,6 +5898,7 @@ th {
   }
 }
 
+<<<<<<< HEAD
 /* ==================== Không gian theo vai trò (Người mua / Đối tác Cửa hàng / Quản trị) ==================== */
 /* body[data-space] do applyRoleSpace() gắn; phần tử [data-spaces="buyer provider ..."] chỉ hiện ở không gian liệt kê */
 body[data-space="buyer"] [data-spaces]:not([data-spaces~="buyer"]),
@@ -5993,6 +5994,8 @@ body[data-space="admin"] .tab-btn.active { background: linear-gradient(135deg, #
 @media (prefers-reduced-motion: reduce) {
   .auth-portal-btn { transition: none; }
 }
+=======
+>>>>>>> origin/main
 /* ==================== DIRECT CHAT WORKSPACE ==================== */
 .chat-shell {
   display: grid;
@@ -6649,4 +6652,8 @@ body[data-space="admin"] .tab-btn.active { background: linear-gradient(135deg, #
   .chat-msg {
     max-width: 88%;
   }
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> origin/main

@@ -886,6 +886,10 @@ async function switchView(view, opts = {}) {
     requireLoginForAction(0, 0, 'open_chat_inbox');
     return;
   }
+  if (view === 'chat' && (!state.token || !state.user)) {
+    requireLoginForAction(0, 0, 'open_chat_inbox');
+    return;
+  }
   if (view !== 'product-detail' && window.location.pathname.startsWith('/product/') && !opts.keepUrl) {
     try {
       const fallbackUrl = view === 'rescuer' ? '/cua-hang' : '/';
@@ -5494,7 +5498,10 @@ function bindChatEvents() {
   bindEvents();
   bindCartEvents();
   bindCategoryPanel();
+<<<<<<< HEAD
   bindOrdersUI();
+=======
+>>>>>>> origin/main
   bindChatEvents();
   await ensureSession();
   const target = getRouteTarget();
