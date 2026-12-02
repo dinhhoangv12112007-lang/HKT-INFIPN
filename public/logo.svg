@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 6.5 66 35" width="66" height="35">
+  <title>LOOP Đà Nẵng</title>
+  <defs>
+    <linearGradient id="g" x1="3" y1="24" x2="61" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0F5132"/>
+      <stop offset="0.38" stop-color="#16A34A"/>
+      <stop offset="0.66" stop-color="#84CC16"/>
+      <stop offset="1" stop-color="#65A30D"/>
+    </linearGradient>
+    <linearGradient id="s" x1="33" y1="18" x2="61" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FF6B35" stop-opacity="0"/>
+      <stop offset="0.4" stop-color="#FF6B35"/>
+      <stop offset="0.7" stop-color="#FB923C"/>
+      <stop offset="0.97" stop-color="#FB923C" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 24C38 14 44 11 48 11C55.2 11 61 16.8 61 24C61 31.2 55.2 37 48 37C44 37 38 34 32 24C26 14 20 11 16 11C8.8 11 3 16.8 3 24C3 31.2 8.8 37 16 37C20 37 26 34 32 24Z" fill="none" stroke="url(#g)" stroke-width="6.4" stroke-linejoin="round"/>
+  <path d="M32 24C38 14 44 11 48 11C55.2 11 61 16.8 61 24" fill="none" stroke="url(#s)" stroke-width="6.4" stroke-linecap="butt"/>
+  <rect x="10.2" y="20" width="11.6" height="9.4" rx="1.8" fill="#0F5132"/>
+  <path d="M11.6 20.4C11.6 15.8 20.4 15.8 20.4 20.4Z" fill="#F59E0B"/>
+  <path d="M16 20v9.4" stroke="#84CC16" stroke-width="1.4"/>
+  <g fill="none" stroke="#0F5132" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+    <path d="M41 29.4H56.2"/>
+    <path d="M42.6 21.4C44.8 19.6 46.7 21.1 47.3 24.2C47.9 26.8 49.7 27.2 50.7 24.8C51.5 22.8 53.7 22.6 54.5 24.8C55 26.2 55.7 26.8 56.3 26.4" stroke-width="2.2"/>
+  </g>
+  <path d="M44 21.6C43.6 20.3 42.6 19.7 41.4 19.9L39.4 20.6 40.2 21.3 39.1 22.2 41 22.4C41.9 23.3 43.3 23.1 44 21.6Z" fill="#0F5132" transform="translate(41.6 21.4) scale(1.2) translate(-41.6 -21.4)"/>
+</svg>

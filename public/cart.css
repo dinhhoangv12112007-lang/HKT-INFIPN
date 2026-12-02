@@ -7,6 +7,27 @@
 .cart-icon-btn {
   position: relative;
 }
+/* Nảy giỏ hàng khi thêm sản phẩm thành công (bumpCartIcon) */
+.cart-icon-btn.cart-bump { animation: cartBump 400ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.cart-icon-btn.cart-bump .notif-badge { animation: cartBadgePulse 400ms ease-out; }
+@keyframes cartBump {
+  0% { transform: scale(1) rotate(0); }
+  30% { transform: scale(1.25) rotate(-8deg); }
+  55% { transform: scale(0.92) rotate(5deg); }
+  80% { transform: scale(1.06) rotate(-2deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes cartBadgePulse {
+  0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+  100% { box-shadow: 0 0 0 8px rgba(220, 38, 38, 0); }
+}
+@keyframes cartDrawerIn {
+  from { transform: translateX(32px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cart-icon-btn.cart-bump, .cart-icon-btn.cart-bump .notif-badge, .cart-drawer { animation: none !important; }
+}
 
 /* ── Cart Drawer ─────────────────────────────────────────────── */
 .cart-drawer {
@@ -23,6 +44,7 @@
   flex-direction: column;
   border-left: 1px solid #e5e7eb;
   transition: transform 0.25s ease;
+  animation: cartDrawerIn 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .cart-drawer.hidden {
@@ -94,14 +116,18 @@
   padding: 4px 10px;
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .btn-ghost:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px -8px rgba(239, 68, 68, 0.55);
   background: #fee2e2;
   border-color: #ef4444;
   color: #ef4444;
 }
+
+.btn-ghost:active { transform: scale(0.96); }
 
 /* ── Danh sách sản phẩm ──────────────────────────────────────── */
 .cart-items-list {

@@ -4,9 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LOOP Đà Nẵng · Food Rescue &amp; Circular Community Platform</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="/vendor/flag-icons/css/flag-icons.min.css" />
   <link rel="stylesheet" href="/styles.css" />
@@ -16,18 +17,66 @@
 <body>
   <header class="topbar">
     <div class="container topbar-inner">
-      <div class="brand" id="brandHome" role="button" tabindex="0">
-        <div class="brand-logo" aria-hidden="true">♻</div>
-        <div>
-          <div class="brand-title">LOOP <span class="badge-city">Đà Nẵng</span></div>
-          <div class="brand-sub">Don't waste value. Keep it in the loop.</div>
+      <div class="brand" id="brandHome" role="button" tabindex="0" title="Về trang chủ" aria-label="LOOP Đà Nẵng: giải cứu thực phẩm, tiết kiệm xanh. Về trang chủ">
+        <!-- Logo mark: dải vô cực xanh rừng → xanh bơ, vòng cung phải cam hoàng hôn; trái hộp bánh, phải Cầu Rồng, 2 cụm lá ở điểm giao -->
+        <svg class="brand-mark" viewBox="0 0 64 48" width="48" height="36" aria-hidden="true" focusable="false">
+          <defs>
+            <linearGradient id="lpMarkLoop" x1="3" y1="24" x2="61" y2="24" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#0F5132" />
+              <stop offset="0.38" stop-color="#16A34A" />
+              <stop offset="0.66" stop-color="#84CC16" />
+              <stop offset="1" stop-color="#65A30D" />
+            </linearGradient>
+            <linearGradient id="lpMarkSun" x1="33" y1="18" x2="61" y2="18" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#FF6B35" stop-opacity="0" />
+              <stop offset="0.4" stop-color="#FF6B35" />
+              <stop offset="0.7" stop-color="#FB923C" />
+              <stop offset="0.97" stop-color="#FB923C" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <path class="mark-loop" d="M32 24C38 14 44 11 48 11C55.2 11 61 16.8 61 24C61 31.2 55.2 37 48 37C44 37 38 34 32 24C26 14 20 11 16 11C8.8 11 3 16.8 3 24C3 31.2 8.8 37 16 37C20 37 26 34 32 24Z" fill="none" stroke="url(#lpMarkLoop)" stroke-width="5.4" stroke-linejoin="round" />
+          <path class="mark-sun" d="M32 24C38 14 44 11 48 11C55.2 11 61 16.8 61 24" fill="none" stroke="url(#lpMarkSun)" stroke-width="5.4" stroke-linecap="butt" />
+          <g class="mark-box" transform="translate(-0.4 0.6)">
+            <path d="M10.4 22.2 8.4 19.4h4.4l1.4 2.8z" fill="#65A30D" />
+            <path d="M21.6 22.2l2-2.8h-4.4l-1.4 2.8z" fill="#65A30D" />
+            <path d="M12 22.4C12 18.2 20 18.2 20 22.4Z" fill="#F59E0B" />
+            <path d="M14.2 19.9l.9 1.3M16.6 19.5l.9 1.3" stroke="#FDE68A" stroke-width=".7" stroke-linecap="round" />
+            <rect x="10.4" y="22" width="11.2" height="8.6" rx="1.6" fill="#0F5132" />
+            <path d="M16 22v8.6" stroke="#84CC16" stroke-width="1.2" />
+          </g>
+          <g class="mark-bridge" fill="none" stroke="#0F5132" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M40.8 29.4H56.4" stroke-width="1.6" />
+            <path d="M43.6 29.6v1.8M52.6 29.6v1.8" stroke-width="1.4" />
+            <path d="M45.4 21.6V29.4M49.2 27.2V29.4M53 23.6V29.4" stroke-width=".8" opacity=".65" />
+            <path d="M42.6 21.4C44.8 19.6 46.7 21.1 47.3 24.2C47.9 26.8 49.7 27.2 50.7 24.8C51.5 22.8 53.7 22.6 54.5 24.8C55 26.2 55.7 26.8 56.3 26.4" stroke-width="2" />
+            <path d="M42.9 20.3 44.3 18.2M44.6 20.5 46.2 19.2" stroke-width="1" />
+          </g>
+          <path class="mark-dragon-head" d="M44 21.6C43.6 20.3 42.6 19.7 41.4 19.9L39.4 20.6 40.2 21.3 39.1 22.2 41 22.4C41.9 23.3 43.3 23.1 44 21.6Z" fill="#0F5132" />
+          <circle cx="37.9" cy="21.4" r=".75" fill="#FF6B35" />
+          <g class="mark-leaves">
+            <g transform="translate(32 15.2)">
+              <path d="M0 0C.4-3.4 3.2-5.6 6.6-5.8C6.4-2.6 3.8-.2 0 0Z" fill="#84CC16" transform="rotate(-8) scale(.82)" />
+              <path d="M0 0C.4-3.4 3.2-5.6 6.6-5.8C6.4-2.6 3.8-.2 0 0Z" fill="#16A34A" transform="scale(-.82 .82) rotate(-8)" />
+            </g>
+            <g transform="translate(32 32.8)">
+              <path d="M0 0C.4-3.4 3.2-5.6 6.6-5.8C6.4-2.6 3.8-.2 0 0Z" fill="#16A34A" transform="scale(.82 -.82) rotate(-8)" />
+              <path d="M0 0C.4-3.4 3.2-5.6 6.6-5.8C6.4-2.6 3.8-.2 0 0Z" fill="#84CC16" transform="scale(-.82 -.82) rotate(-8)" />
+            </g>
+          </g>
+        </svg>
+        <div class="brand-text">
+          <div class="brand-title">
+            <span class="brand-word" aria-hidden="true">L<svg class="brand-oo" viewBox="0 0 39.4 24" focusable="false"><circle cx="11" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="4.6" /><circle cx="28.4" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="4.6" /><path d="M24.4 15.6C24.6 11.4 27.6 8.8 31.8 8.6C31.6 12.6 28.8 15.4 24.4 15.6Z" fill="#84CC16" /><path d="M24.8 15.2 29.4 10.8" stroke="#fff" stroke-width=".8" stroke-linecap="round" /></svg>P</span>
+            <span class="badge-city">Đà Nẵng</span>
+          </div>
+          <div class="brand-sub">Giải cứu thực phẩm · Tiết kiệm xanh</div>
         </div>
       </div>
 
       <nav class="role-tabs" aria-label="Chuyển không gian vai trò">
-        <button class="tab-btn active" id="navHomeBtn" data-view="rescuer" type="button" title="Quay về trang chủ">🏠 Trang chủ</button>
-        <button class="tab-btn" data-view="store" type="button">Cửa hàng (Provider)</button>
-        <button class="tab-btn" data-view="admin" type="button">Quản trị viên</button>
+        <button class="tab-btn active" id="navHomeBtn" data-view="rescuer" type="button" title="Quay về trang chủ"><span class="tab-ico" aria-hidden="true">🏠</span> Trang chủ</button>
+        <button class="tab-btn" data-view="store" type="button"><span class="tab-ico" aria-hidden="true">🏪</span> Cửa hàng (Provider)</button>
+        <button class="tab-btn" data-view="admin" type="button"><span class="tab-ico" aria-hidden="true">🛡️</span> Quản trị viên</button>
       </nav>
 
       <div class="topbar-actions">
@@ -65,17 +114,35 @@
     </div>
   </header>
 
-  <!-- Demo Switcher Banner for Pitching -->
-  <div class="demo-strip">
-    <div class="container demo-strip-inner">
-      <div class="demo-strip-text">
-        <strong>Chế độ Demo Đà Nẵng:</strong> Chuyển nhanh vai trò để trải nghiệm đủ vòng tuần hoàn <em>Chụp ảnh AI → Smart Match → Đặt QR → Giao hàng → Impact &amp; BI</em>
+  <!-- Live Eco-Ticker -->
+  <div class="eco-ticker" role="marquee" aria-label="Tin nhanh cộng đồng LOOP Đà Nẵng">
+    <div class="eco-ticker-track">
+      <div class="eco-ticker-group">
+        <span>🥐 Khung giờ vàng giải cứu 17:00 – 21:00 tại Đà Nẵng</span>
+        <span>🌱 Tiết kiệm tới 65% mỗi Surprise Box</span>
+        <span>⚡ Đặt giữ QR trong 10 giây</span>
+        <span>🌊 Từ Sơn Trà tới Liên Chiểu, quán ngon đang chờ bạn</span>
+        <span>♻ Mỗi hộp cứu được là bớt một phần đồ ăn bị bỏ phí</span>
       </div>
-      <div class="demo-strip-btns">
-        <button class="chip-btn" data-demo-role="rescuer">🎓 SV Bách Khoa (Rescuer)</button>
-        <button class="chip-btn" data-demo-role="store">🥐 Tiệm Bánh Mây (Store)</button>
+      <div class="eco-ticker-group" aria-hidden="true">
+        <span>🥐 Khung giờ vàng giải cứu 17:00 – 21:00 tại Đà Nẵng</span>
+        <span>🌱 Tiết kiệm tới 65% mỗi Surprise Box</span>
+        <span>⚡ Đặt giữ QR trong 10 giây</span>
+        <span>🌊 Từ Sơn Trà tới Liên Chiểu, quán ngon đang chờ bạn</span>
+        <span>♻ Mỗi hộp cứu được là bớt một phần đồ ăn bị bỏ phí</span>
       </div>
     </div>
+  </div>
+
+  <!-- Demo Switcher: nút nổi góc dưới trái (class demo-strip để applyDemoAuthVisibility ẩn/hiện) -->
+  <div class="demo-strip demo-fab" id="demoFab">
+    <div class="demo-fab-menu hidden" id="demoFabMenu" role="menu" aria-label="Chọn vai trò Demo">
+      <div class="demo-fab-title">Chế độ Demo Đà Nẵng</div>
+      <p class="demo-fab-note">Đổi vai nhanh để thử trọn vòng: Chụp ảnh AI → Smart Match → Đặt QR → Giao hàng → Impact &amp; BI</p>
+      <button class="chip-btn" data-demo-role="rescuer" role="menuitem">🎓 SV Bách Khoa (Rescuer)</button>
+      <button class="chip-btn" data-demo-role="store" role="menuitem">🥐 Tiệm Bánh Mây (Store)</button>
+    </div>
+    <button type="button" class="demo-fab-toggle" id="demoFabToggle" aria-expanded="false" aria-controls="demoFabMenu">🎬 Demo</button>
   </div>
 
   <!-- Notification Drawer -->
@@ -144,7 +211,7 @@
       <!-- Hero + Community Impact Strip -->
       <div class="hero-card">
         <div class="hero-left">
-          <span class="pill-green">Cơ chế 2 &amp; 3 · Surprise Box &amp; Smart Match tại TP. Đà Nẵng</span>
+          <span class="pill-green">🌅 Surprise Box giá hời · Gợi ý đúng gu bạn tại Đà Nẵng</span>
           <h1>Cứu thực phẩm ngon cuối ngày, tiết kiệm đến 65% tại Đà Nẵng</h1>
           <p>
             Kết nối tiệm bánh, quán cà phê và nhà hàng địa phương quanh Hải Châu, Liên Chiểu, Thanh Khê, Sơn Trà, Ngũ Hành Sơn, Cẩm Lệ với sinh viên và cộng đồng.
@@ -244,15 +311,18 @@
 
       <!-- Rescuer Sub-tabs -->
       <div class="subtabs">
-        <button class="subtab active" data-rescuer-tab="explore">🛍️ Khám phá Surprise Box</button>
-        <button class="subtab" data-rescuer-tab="orders">📱 Đơn hàng &amp; QR nhận hàng (<span id="myOrdersCount">0</span>)</button>
-        <button class="subtab" data-rescuer-tab="impact">🌱 LOOP Impact &amp; Xếp hạng</button>
+        <button type="button" class="subtab active" data-rescuer-tab="explore"><span class="subtab-ico" aria-hidden="true">🛍️</span> Khám phá Surprise Box</button>
+        <button type="button" class="subtab" data-rescuer-tab="orders"><span class="subtab-ico" aria-hidden="true">📱</span> Đơn hàng &amp; QR nhận hàng (<span id="myOrdersCount">0</span>)</button>
+        <button type="button" class="subtab" data-rescuer-tab="impact"><span class="subtab-ico" aria-hidden="true">🌱</span> LOOP Impact &amp; Xếp hạng</button>
       </div>
 
       <!-- Tab: Explore Boxes + Da Nang Map -->
       <div id="rescuer-tab-explore">
         <div class="filters-bar card">
-          <input type="text" id="filterSearch" placeholder="Tìm bánh, cơm trưa, salad, tên quán..." />
+          <div class="filter-search-group">
+            <input type="text" id="filterSearch" placeholder="Tìm bánh, cơm trưa, salad, tên quán..." />
+            <button type="button" class="spin-btn" id="mysterySpinBtn" title="Để LOOP chọn ngẫu nhiên một Box còn hàng cho bạn">🎲 Hôm nay cứu gì?</button>
+          </div>
           <button type="button" class="cat-trigger" id="catTrigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="catPanel">
             <img class="cat-trigger-icon" id="catTriggerIcon" src="/assets/box-cat-all.svg" alt="" />
             <span class="cat-trigger-label" id="catTriggerLabel">Tất cả Box</span>
@@ -288,6 +358,7 @@
             <option value="distance">Gần tôi nhất</option>
             <option value="price">Giá thấp nhất</option>
           </select>
+          <button type="button" class="fav-chip" id="favFilterChip" aria-pressed="false" title="Chỉ hiện các Box bạn đã thả tim">❤️ Đã thích <span class="fav-chip-count" id="favChipCount">0</span></button>
         </div>
 
         <div class="explore-layout">
@@ -331,7 +402,7 @@
     <section id="view-store" class="view-section hidden">
       <div class="card store-header-card">
         <div>
-          <span class="pill-amber">Cơ chế 1 &amp; 5 · LOOP AI &amp; Business Intelligence</span>
+          <span class="pill-amber">✨ Trợ lý AI &amp; số liệu kinh doanh cho quán của bạn</span>
           <h2 id="activeStoreTitle">Bảng điều khiển Cửa hàng</h2>
           <p class="muted" id="activeStoreMeta"></p>
         </div>
@@ -378,7 +449,7 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h3>🤖 Cơ chế 1 — LOOP AI: Chụp ảnh → Tạo Surprise Box</h3>
+              <h3>🤖 Chụp một tấm ảnh, LOOP AI lên Surprise Box giúp bạn</h3>
               <p class="muted">Giảm thao tác nhập liệu cho chủ quán cuối ngày</p>
             </div>
           </div>
@@ -477,7 +548,7 @@
           <div class="card">
             <div class="card-head compact">
               <div>
-                <h3>📊 Cơ chế 5 — LOOP Business Intelligence</h3>
+                <h3>📊 Nhịp kinh doanh của quán hôm nay</h3>
                 <p class="muted">Phân tích dữ liệu thực tế &amp; Trợ lý AI B2B cho cửa hàng</p>
               </div>
             </div>
