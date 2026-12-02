@@ -3205,33 +3205,6 @@ function bindEvents() {
     openAuthModal('register');
   });
 
-  $$('[data-feature-action]').forEach((card) => {
-    card.addEventListener('click', async () => {
-      const act = card.dataset.featureAction;
-      if (act === 'search') {
-        await navigateMainNav('shop');
-        setTimeout(() => $('#filterSearch')?.focus(), 180);
-      } else if (act === 'map' || act === 'reviews') {
-        await navigateMainNav('shop', { noScroll: true });
-        requestAnimationFrame(() => $('#storeMapSection')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' }));
-      } else if (act === 'store-post' || act === 'store-manage') {
-        await switchView('store');
-      } else if (act === 'product-detail') {
-        const firstBox = (state.homeBoxes || state.allBoxes || [])[0];
-        if (firstBox) await openProductDetail(firstBox.id);
-        else await navigateMainNav('shop');
-      } else if (act === 'orders') {
-        await navigateMainNav('shop', { noScroll: true });
-        switchRescuerTab('orders');
-      } else if (act === 'notifications') {
-        $('#cartDrawer')?.classList.add('hidden');
-        $('#notifDrawer')?.classList.toggle('hidden');
-      } else {
-        await navigateMainNav('shop');
-      }
-    });
-  });
-
   $$('[data-demo-role]').forEach((btn) =>
     btn.addEventListener('click', () => {
       setDemoFabOpen(false);
