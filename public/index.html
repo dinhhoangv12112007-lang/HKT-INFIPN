@@ -102,9 +102,6 @@
       </div>
 
       <div class="topbar-actions">
-        <button class="icon-btn" id="chatToggleBtn" title="Tin nhắn trực tiếp giữa người cho &amp; người nhận" aria-label="Tin nhắn trực tiếp">
-          💬 <span class="notif-badge hidden" id="chatBadge">0</span>
-        </button>
         <button class="icon-btn" id="notifToggleBtn" title="Thông báo LOOP Match">
           🔔 <span class="notif-badge hidden" id="notifBadge">0</span>
         </button>
@@ -126,18 +123,11 @@
             </div>
             <div class="user-dropdown-divider"></div>
             <button type="button" class="user-dropdown-item" id="headerProfileBtn" role="menuitem">👤 Hồ sơ cá nhân</button>
-<<<<<<< HEAD
+            <button type="button" class="user-dropdown-item" data-user-view="chat" role="menuitem">💬 Tin nhắn trực tiếp</button>
             <button type="button" class="user-dropdown-item" data-user-view="home" data-spaces="buyer" role="menuitem">🏠 Trang chủ (Giới thiệu)</button>
             <button type="button" class="user-dropdown-item" data-user-view="rescuer" data-spaces="buyer" role="menuitem">🛍️ Cửa hàng thực phẩm</button>
             <button type="button" class="user-dropdown-item" data-user-view="store" data-spaces="provider" role="menuitem">🏪 Kênh Đối tác Cửa hàng</button>
             <button type="button" class="user-dropdown-item" data-user-view="admin" data-spaces="admin" role="menuitem">🛡️ Trung tâm Quản trị</button>
-=======
->>>>>>> origin/main
-            <button type="button" class="user-dropdown-item" data-user-view="chat" role="menuitem">💬 Tin nhắn trực tiếp</button>
-            <button type="button" class="user-dropdown-item" data-user-view="home" role="menuitem">🏠 Trang chủ (Giới thiệu)</button>
-            <button type="button" class="user-dropdown-item" data-user-view="rescuer" role="menuitem">🛍️ Cửa hàng thực phẩm</button>
-            <button type="button" class="user-dropdown-item" data-user-view="store" role="menuitem">🏪 Kênh đối tác (Đăng món)</button>
-            <button type="button" class="user-dropdown-item" data-user-view="admin" role="menuitem">🛡️ Quản trị viên</button>
             <div class="user-dropdown-divider"></div>
             <button type="button" class="user-dropdown-item" id="headerAccountBtn" role="menuitem">🔑 Chuyển tài khoản</button>
             <button type="button" class="user-dropdown-item danger" id="headerLogoutBtn" role="menuitem">🚪 Đăng xuất</button>
@@ -1084,101 +1074,6 @@
     <section id="view-product-detail" class="view-section hidden" data-spaces="buyer" aria-label="Chi tiết sản phẩm">
       <div id="productDetailRoot" class="pd-shell"></div>
     </section>
-
-    <!-- ==================== VIEW 6: DIRECT CHAT ==================== -->
-    <section id="view-chat" class="view-section hidden" aria-label="Tin nhắn trực tiếp">
-      <div class="chat-shell card" id="chatShell">
-        <!-- Left column: Conversations list -->
-        <aside class="chat-sidebar" aria-label="Danh sách cuộc trò chuyện">
-          <div class="chat-sidebar-head">
-            <div>
-              <h2>💬 Tin nhắn LOOP</h2>
-              <p class="small-note muted" id="chatSidebarSub">Trao đổi trực tiếp giữa người cho &amp; người nhận</p>
-            </div>
-            <button type="button" class="icon-btn btn-sm" id="chatRefreshBtn" title="Làm mới hội thoại">🔄</button>
-          </div>
-          <div class="chat-search-wrap">
-            <input type="search" id="chatSearchInput" placeholder="Tìm theo tên người dùng hoặc cửa hàng..." autocomplete="off" />
-          </div>
-          <div class="chat-conv-list" id="chatConvList" role="listbox" aria-label="Cuộc trò chuyện">
-            <div class="chat-empty-state">Đang tải cuộc trò chuyện...</div>
-          </div>
-        </aside>
-
-        <!-- Right column: Active conversation -->
-        <div class="chat-main" aria-label="Nội dung cuộc trò chuyện">
-          <div class="chat-net-banner hidden" id="chatNetBanner" role="status">
-            <span>⚠️ Mất kết nối hoặc chưa đồng bộ được tin nhắn mới.</span>
-            <button type="button" class="btn btn-outline btn-xs" id="chatRetrySyncBtn">Thử lại</button>
-          </div>
-
-          <!-- Placeholder when no conversation is selected -->
-          <div class="chat-no-thread" id="chatNoThread">
-            <div class="chat-empty-ico">💬</div>
-            <h3>Chọn một cuộc trò chuyện để bắt đầu</h3>
-            <p class="muted">Trao đổi tình trạng thực phẩm, địa chỉ, thời gian và xác nhận số lượng nhận ngay tại đây.</p>
-            <button type="button" class="btn btn-primary btn-sm" id="chatBrowseShopBtn">🛍️ Khám phá thực phẩm</button>
-          </div>
-
-          <!-- Active conversation view -->
-          <div class="chat-thread hidden" id="chatActiveThread">
-            <header class="chat-thread-header">
-              <button type="button" class="icon-btn chat-mobile-back" id="chatMobileBackBtn" aria-label="Quay lại danh sách">←</button>
-              <div class="chat-peer-avatar-wrap">
-                <div class="chat-peer-avatar" id="chatPeerAvatar"></div>
-                <span class="chat-online-dot" id="chatPeerOnlineDot" aria-hidden="true"></span>
-              </div>
-              <div class="chat-peer-meta">
-                <div class="chat-peer-title-row">
-                  <strong id="chatPeerName">--</strong>
-                  <span class="badge" id="chatPeerRoleBadge">Thành viên</span>
-                </div>
-                <div class="chat-peer-status" id="chatPeerPresence">Ngoại tuyến</div>
-              </div>
-              <div class="chat-header-actions">
-                <button type="button" class="btn btn-outline btn-xs hidden" id="chatCallPeerBtn">📞 Gọi</button>
-              </div>
-            </header>
-
-            <div class="chat-peer-alert hidden" id="chatPeerAlert" role="alert"></div>
-
-            <!-- Related Product Card -->
-            <div class="chat-product-card" id="chatProductCard"></div>
-
-            <!-- Messages Timeline -->
-            <div class="chat-messages" id="chatMessagesList" aria-live="polite"></div>
-
-            <!-- Quick replies & Exchange Tools -->
-            <div class="chat-tools-bar" id="chatToolsBar">
-              <div class="chat-exchange-btns">
-                <button type="button" class="chip-btn chat-tool-btn" id="chatScheduleToolBtn">📅 Hẹn lịch &amp; SL</button>
-                <button type="button" class="chip-btn chat-tool-btn" id="chatSendAddressBtn">📍 Gửi địa chỉ nhận</button>
-                <button type="button" class="chip-btn chat-tool-btn" id="chatQuickToggleBtn">⚡ Tin nhắn nhanh</button>
-              </div>
-              <div class="chat-quick-replies" id="chatQuickReplies" aria-label="Tin nhắn nhanh có sẵn"></div>
-            </div>
-
-            <!-- Image attachment preview before send -->
-            <div class="chat-image-preview hidden" id="chatImagePreviewBar">
-              <img id="chatPreviewThumb" src="" alt="Xem trước ảnh sắp gửi" />
-              <div class="chat-preview-meta">
-                <strong id="chatPreviewName">image.jpg</strong>
-                <span class="small-note muted" id="chatPreviewSize">0 KB</span>
-              </div>
-              <button type="button" class="btn btn-outline btn-xs danger" id="chatImageRemoveBtn" aria-label="Xóa ảnh">✕ Xóa ảnh</button>
-            </div>
-
-            <!-- Composer -->
-            <form class="chat-composer" id="chatComposerForm">
-              <input type="file" id="chatImageInput" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" />
-              <button type="button" class="icon-btn chat-attach-btn" id="chatAttachImgBtn" title="Gửi hình ảnh thực phẩm (JPEG, PNG, WebP, GIF tối đa 5MB)" aria-label="Đính kèm hình ảnh">📷</button>
-              <textarea id="chatMsgInput" rows="1" maxlength="2000" placeholder="Nhập tin nhắn trao đổi về thực phẩm, thời gian hoặc địa chỉ nhận..."></textarea>
-              <button type="submit" class="btn btn-primary chat-send-btn" id="chatSendBtn">Gửi ➤</button>
-            </form>
-          </div>
-        </div>
-      </div>
-    </section>
   </main>
 
   <!-- ==================== PHẦN 9: FOOTER ==================== -->
@@ -1582,6 +1477,127 @@
   </div>
 
   <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Floating Bottom-Right Direct Chat Dock -->
+  <div class="chat-dock" id="chatDock" aria-label="Tin nhắn trực tiếp LOOP">
+    <div class="chat-dock-panel hidden" id="chatDockPanel" role="dialog" aria-modal="false" aria-labelledby="chatDockTitle">
+      <div class="chat-dock-topbar">
+        <div class="chat-dock-title-wrap">
+          <span class="chat-dock-live-dot" aria-hidden="true"></span>
+          <strong id="chatDockTitle">Tin nhắn trực tiếp LOOP</strong>
+          <span class="chat-dock-unread-chip hidden" id="chatDockTopUnread">0 mới</span>
+        </div>
+        <div class="chat-dock-win-actions">
+          <button type="button" class="chat-win-btn" id="chatRefreshBtn" title="Làm mới hội thoại" aria-label="Làm mới hội thoại">🔄</button>
+          <button type="button" class="chat-win-btn" id="chatDockExpandBtn" title="Phóng to / Thu gọn cửa sổ" aria-label="Phóng to hoặc thu gọn">⤢</button>
+          <button type="button" class="chat-win-btn" id="chatDockCloseBtn" title="Thu gọn hộp thoại" aria-label="Đóng hộp thoại">✕</button>
+        </div>
+      </div>
+
+      <!-- Guest state -->
+      <div class="chat-dock-guest hidden" id="chatDockGuest">
+        <div class="chat-empty-ico">💬</div>
+        <h3>Nhắn tin trực tiếp cùng LOOP</h3>
+        <p class="muted">Đăng nhập để nhắn tin hai chiều với cửa hàng hoặc người nhận, gửi ảnh thực tế, thống nhất lịch và địa điểm nhận thực phẩm.</p>
+        <div class="chat-guest-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="chatDockLoginBtn">Đăng nhập ngay</button>
+          <button type="button" class="btn btn-outline btn-sm" id="chatDockRegisterBtn">Đăng ký tài khoản</button>
+        </div>
+      </div>
+
+      <!-- Authenticated 2-column chat workspace -->
+      <div class="chat-shell" id="chatShell">
+        <!-- Left column: Conversations list -->
+        <aside class="chat-sidebar" aria-label="Danh sách cuộc trò chuyện">
+          <div class="chat-search-wrap">
+            <input type="search" id="chatSearchInput" placeholder="Tìm tên người dùng hoặc quán..." autocomplete="off" />
+          </div>
+          <div class="chat-conv-list" id="chatConvList" role="listbox" aria-label="Cuộc trò chuyện">
+            <div class="chat-empty-state">Đang tải cuộc trò chuyện...</div>
+          </div>
+        </aside>
+
+        <!-- Right column: Active conversation -->
+        <div class="chat-main" aria-label="Nội dung cuộc trò chuyện">
+          <div class="chat-net-banner hidden" id="chatNetBanner" role="status">
+            <span>⚠️ Mất kết nối hoặc chưa đồng bộ được tin nhắn mới.</span>
+            <button type="button" class="btn btn-outline btn-xs" id="chatRetrySyncBtn">Thử lại</button>
+          </div>
+
+          <!-- Placeholder when no conversation is selected -->
+          <div class="chat-no-thread" id="chatNoThread">
+            <div class="chat-empty-ico">💬</div>
+            <h3>Chọn một cuộc trò chuyện</h3>
+            <p class="muted">Trao đổi tình trạng thực phẩm, địa chỉ, thời gian và xác nhận số lượng nhận ngay tại đây.</p>
+            <button type="button" class="btn btn-primary btn-sm" id="chatBrowseShopBtn">🛍️ Khám phá thực phẩm</button>
+          </div>
+
+          <!-- Active conversation view -->
+          <div class="chat-thread hidden" id="chatActiveThread">
+            <header class="chat-thread-header">
+              <button type="button" class="icon-btn chat-mobile-back" id="chatMobileBackBtn" aria-label="Quay lại danh sách">←</button>
+              <div class="chat-peer-avatar-wrap">
+                <div class="chat-peer-avatar" id="chatPeerAvatar"></div>
+                <span class="chat-online-dot" id="chatPeerOnlineDot" aria-hidden="true"></span>
+              </div>
+              <div class="chat-peer-meta">
+                <div class="chat-peer-title-row">
+                  <strong id="chatPeerName">--</strong>
+                  <span class="badge" id="chatPeerRoleBadge">Thành viên</span>
+                </div>
+                <div class="chat-peer-status" id="chatPeerPresence">Ngoại tuyến</div>
+              </div>
+              <div class="chat-header-actions">
+                <button type="button" class="btn btn-outline btn-xs hidden" id="chatCallPeerBtn">📞 Gọi</button>
+              </div>
+            </header>
+
+            <div class="chat-peer-alert hidden" id="chatPeerAlert" role="alert"></div>
+
+            <!-- Related Product Card -->
+            <div class="chat-product-card" id="chatProductCard"></div>
+
+            <!-- Messages Timeline -->
+            <div class="chat-messages" id="chatMessagesList" aria-live="polite"></div>
+
+            <!-- Quick replies & Exchange Tools -->
+            <div class="chat-tools-bar" id="chatToolsBar">
+              <div class="chat-exchange-btns">
+                <button type="button" class="chip-btn chat-tool-btn" id="chatScheduleToolBtn">📅 Hẹn lịch &amp; SL</button>
+                <button type="button" class="chip-btn chat-tool-btn" id="chatSendAddressBtn">📍 Gửi địa chỉ nhận</button>
+                <button type="button" class="chip-btn chat-tool-btn" id="chatQuickToggleBtn">⚡ Tin nhắn nhanh</button>
+              </div>
+              <div class="chat-quick-replies" id="chatQuickReplies" aria-label="Tin nhắn nhanh có sẵn"></div>
+            </div>
+
+            <!-- Image attachment preview before send -->
+            <div class="chat-image-preview hidden" id="chatImagePreviewBar">
+              <img id="chatPreviewThumb" src="" alt="Xem trước ảnh sắp gửi" />
+              <div class="chat-preview-meta">
+                <strong id="chatPreviewName">image.jpg</strong>
+                <span class="small-note muted" id="chatPreviewSize">0 KB</span>
+              </div>
+              <button type="button" class="btn btn-outline btn-xs danger" id="chatImageRemoveBtn" aria-label="Xóa ảnh">✕ Xóa ảnh</button>
+            </div>
+
+            <!-- Composer -->
+            <form class="chat-composer" id="chatComposerForm">
+              <input type="file" id="chatImageInput" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" />
+              <button type="button" class="icon-btn chat-attach-btn" id="chatAttachImgBtn" title="Gửi hình ảnh thực phẩm (JPEG, PNG, WebP, GIF tối đa 5MB)" aria-label="Đính kèm hình ảnh">📷</button>
+              <textarea id="chatMsgInput" rows="1" maxlength="2000" placeholder="Nhập tin nhắn trao đổi..."></textarea>
+              <button type="submit" class="btn btn-primary chat-send-btn" id="chatSendBtn">Gửi ➤</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button type="button" class="chat-dock-fab" id="chatDockFab" aria-expanded="false" aria-controls="chatDockPanel" title="Mở tin nhắn trực tiếp LOOP">
+      <span class="chat-fab-ico" aria-hidden="true">💬</span>
+      <span class="chat-fab-label" id="chatDockFabLabel">Tin nhắn</span>
+      <span class="chat-fab-badge hidden" id="chatBadge">0</span>
+    </button>
+  </div>
 
   <!-- Wide Category Showcase Panel (nội dung do app.js dựng từ BOX_CATEGORIES) -->
   <div id="catPanel" class="cat-overlay hidden" aria-hidden="true">
