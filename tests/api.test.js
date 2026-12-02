@@ -775,3 +775,33 @@ test('Landing page & Shop separation: public stats DB fields, newest sort, and S
     assert.ok(html.includes('view-rescuer'));
   }
 });
+
+test('Login portals: buyer/provider/admin portals only accept their own account type', async () => {
+  const accounts = {
+    buyer: 'rescuer@loop.dn',
+    provider: 'store@loop.dn',
+    admin: 'admin@loop.dn'
+  };
+  const roleByPortal = { buyer: 'rescuer', provider: 'store', admin: 'admin' };
+  for (const [portal, email] of Object.entries(accounts)) {
+    for (const [tryPortal, role] of Object.entries(roleByPortal)) {
+      const r = await req('/api/auth/login', { method: 'POST', body: { email, password: 'loop2026', portal: tryPortal } });
+      if (tryPortal === portal) {
+        assert.equal(r.status, 200, `${email} phải đăng nhập được ở cổng ${tryPortal}`);
+        assert.equal(r.data.user.role, role);
+        assert.ok(r.data.token);
+      } else {
+        assert.equal(r.status, 403, `${email} không được đăng nhập ở cổng ${tryPortal}`);
+        assert.ok(!r.data.token, 'không được cấp token khi sai cổng');
+        assert.ok(r.data.error.includes('cổng'));
+      }
+    }
+  }
+  // Sai mật khẩu vẫn là 401 (không lộ vai trò của email), cổng lạ là 400, không gửi cổng thì hành xử như cũ
+  const wrongPw = await req('/api/auth/login', { method: 'POST', body: { email: 'admin@loop.dn', password: 'sai-mat-khau', portal: 'buyer' } });
+  assert.equal(wrongPw.status, 401);
+  const badPortal = await req('/api/auth/login', { method: 'POST', body: { email: 'admin@loop.dn', password: 'loop2026', portal: 'root' } });
+  assert.equal(badPortal.status, 400);
+  const legacy = await req('/api/auth/login', { method: 'POST', body: { email: 'admin@loop.dn', password: 'loop2026' } });
+  assert.equal(legacy.status, 200);
+});

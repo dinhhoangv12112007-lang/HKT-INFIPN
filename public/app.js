@@ -269,18 +269,14 @@ async function ensureSession() {
   updateUserHeader();
 }
 
-function openAuthModal(mode = 'login') {
-  setAuthTab(mode);
-  showAuthError('');
-  $('#authModal')?.classList.remove('hidden');
-  requestAnimationFrame(() => {
-    const focusEl = mode === 'register' ? $('#regName') : $('#loginEmail');
-    focusEl?.focus();
-  });
-}
-
 /* ---- Không gian theo vai trò: buyer (rescuer/khách) | provider (store) | admin ---- */
-const SPACE_HOME_VIEW = { buyer: 'rescuer', provider: 'store', admin: 'admin' };
+const SPACE_HOME_VIEW = { buyer: 'home', provider: 'store', admin: 'admin' };
+// View mà mỗi không gian được phép mở (profile dùng chung)
+const SPACE_VIEWS = {
+  buyer: ['home', 'rescuer', 'product-detail'],
+  provider: ['store'],
+  admin: ['admin']
+};
 const SPACE_LABEL = { buyer: 'Không gian Người mua', provider: 'Kênh Đối tác Cửa hàng', admin: 'Trung tâm Quản trị' };
 const ROLE_LABEL = { rescuer: 'Người mua', store: 'Đối tác Cửa hàng', admin: 'Quản trị viên' };
 
@@ -345,6 +341,7 @@ async function goBuyerTab(tab) {
 }
 
 /* ---- Cổng đăng nhập / đăng ký theo vai trò ---- */
+const AUTH_PORTAL_NAME = { buyer: 'Người mua', provider: 'Đối tác Cửa hàng', admin: 'Quản trị viên' };
 const AUTH_PORTAL_COPY = {
   buyer: {
     title: 'Chào mừng trở lại LOOP',
@@ -406,33 +403,45 @@ function setAuthPortal(portal) {
   if (copy.regRole) setRegisterRole(copy.regRole);
 }
 
-function openAuthModal({ tab = 'login', portal } = {}) {
+// Nhận 'login' | 'register' hoặc { tab, portal }. Không truyền portal → theo không gian hiện tại (khách = buyer)
+function openAuthModal(arg = 'login') {
+  const opts = typeof arg === 'string' ? { tab: arg } : arg || {};
+  const tab = opts.tab || 'login';
+  setAuthPortal(opts.portal || currentSpace());
   setAuthTab(tab);
-  setAuthPortal(portal || currentSpace());
+  showAuthError('');
   $('#authModal')?.classList.remove('hidden');
+  requestAnimationFrame(() => {
+    const focusEl = tab === 'register' ? $('#regName') : $('#loginEmail');
+    focusEl?.focus();
+  });
 }
 
 function requireAdminLogin() {
   toast('Chỉ tài khoản Quản trị viên mới có quyền truy cập khu vực này. Vui lòng đăng nhập bằng tài khoản Admin.', true);
-<<<<<<< HEAD
   openAuthModal({ tab: 'login', portal: 'admin' });
 }
 
 // Sau khi đăng nhập/đăng ký: đưa người dùng vào đúng không gian theo role thật của tài khoản
 async function enterSpaceAfterAuth(user, greeting) {
   const space = roleToSpace(user.role);
-  const wanted = state.authPortal || 'buyer';
-  if (wanted !== space) {
-    toast(`Tài khoản này là ${ROLE_LABEL[user.role] || user.role}. Đã đưa bạn vào ${SPACE_LABEL[space]}.`);
-  } else {
-    toast(`${greeting} Chào mừng vào ${SPACE_LABEL[space]}.`);
+  toast(`${greeting} Chào mừng vào ${SPACE_LABEL[space]}.`);
+  if (space !== 'buyer') {
+    // Tài khoản Cửa hàng/Quản trị không mua hàng: bỏ thao tác mua dở của khách, vào thẳng không gian của mình
+    state.pendingPurchaseAction = null;
+    await switchView(SPACE_HOME_VIEW[space]);
+    return;
   }
-  await switchView(SPACE_HOME_VIEW[space]);
+  await loadFavoritesFromServer();
   await loadCart();
-  await restorePendingPurchaseAction();
-=======
-  openAuthModal('login');
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
+  if (state.pendingPurchaseAction) {
+    if (state.activeView !== 'product-detail') await switchView('rescuer');
+    await restorePendingPurchaseAction();
+  } else if (state.activeView === 'rescuer') {
+    await loadRescuerWorkspace();
+  } else {
+    await loadPublicStats();
+  }
 }
 
 async function demoLogin(role, switchTab = true) {
@@ -476,11 +485,6 @@ function handleUnauthorizedSession(action, productId, quantity = 1) {
 function requireLoginForAction(productId, quantity, action) {
   if (state.token && state.user) return true;
   state.pendingPurchaseAction = { productId, quantity, action };
-<<<<<<< HEAD
-  $('#boxModal').classList.add('hidden');
-  openAuthModal({ tab: 'login', portal: 'buyer' });
-  toast('Vui lòng đăng nhập để tiếp tục mua hàng.');
-=======
   $('#boxModal')?.classList.add('hidden');
   openAuthModal('login');
   const actionLabel = {
@@ -490,7 +494,6 @@ function requireLoginForAction(productId, quantity, action) {
     buy_now: 'nhận sản phẩm'
   }[action] || 'thực hiện thao tác này';
   toast(`Vui lòng đăng nhập để ${actionLabel}.`);
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   return false;
 }
 
@@ -577,14 +580,9 @@ function updateUserHeader() {
     if (currentBar) currentBar.classList.add('hidden');
     return;
   }
-<<<<<<< HEAD
   const roleLabel = ROLE_LABEL[state.user.role] || state.user.role;
-  $('#userNameLabel').textContent = `${state.user.name} (${roleLabel})`;
-=======
-  const roleLabel = { rescuer: 'Thành viên', store: 'Cửa hàng', admin: 'Admin' }[state.user.role] || state.user.role;
   const shortName = String(state.user.name || '').split('(')[0].trim() || state.user.name;
   $('#userNameLabel').textContent = shortName;
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   renderAvatarEl(avatarEl, state.user, 'L');
   if (userMenuWrap) userMenuWrap.classList.remove('hidden');
   if (guestBtns) guestBtns.classList.add('hidden');
@@ -633,16 +631,8 @@ function logoutUser() {
   if (userPill) userPill.setAttribute('aria-expanded', 'false');
   updateUserHeader();
   setAuthTab('login');
-<<<<<<< HEAD
-  // Đăng xuất luôn quay về không gian Người mua (khách vãng lai)
-  if (state.activeView !== 'rescuer') {
-    switchView('rescuer');
-  } else {
-    syncSpaceNav();
-=======
   if (['profile', 'store', 'admin'].includes(state.activeView)) {
     navigateMainNav('home');
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   }
   toast('Đã đăng xuất. Bạn có thể đăng nhập hoặc đăng ký tài khoản mới.');
 }
@@ -805,30 +795,17 @@ function validateRegisterPhoneInstant(strict = false) {
   return false;
 }
 
-<<<<<<< HEAD
-async function switchView(view) {
-  applyRoleSpace();
-  const space = currentSpace();
-  const home = SPACE_HOME_VIEW[space];
-  // Mỗi vai trò chỉ thấy không gian của mình (+ hồ sơ cá nhân)
-  if (view !== 'profile' && view !== home) {
-    if (view === 'admin') {
-      requireAdminLogin();
-      return;
-    }
-    if (view === 'store' && space === 'buyer') {
-      toast('Kênh Đối tác Cửa hàng chỉ dành cho tài khoản Cửa hàng. Vui lòng đăng nhập hoặc đăng ký tài khoản Đối tác.');
-      openAuthModal({ tab: 'login', portal: 'provider' });
-      return;
-    }
-    view = home;
-=======
 function setMainNavActive(navKey) {
   state.activeNav = navKey;
   $$('#mainNav [data-nav]').forEach((b) => b.classList.toggle('active', b.dataset.nav === navKey));
 }
 
 async function navigateMainNav(navKey, opts = {}) {
+  // Điều hướng công khai (Trang chủ/Cửa hàng/Giới thiệu) chỉ thuộc không gian Người mua
+  if (currentSpace() !== 'buyer') {
+    await goHome();
+    return;
+  }
   ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#storeDetailModal', '#contactSellerModal', '#legalModal', '#authModal'].forEach((sel) => {
     const el = $(sel);
     if (el) el.classList.add('hidden');
@@ -862,10 +839,20 @@ async function navigateMainNav(navKey, opts = {}) {
 }
 
 async function switchView(view, opts = {}) {
-  if (view === 'admin' && state.user?.role !== 'admin') {
-    requireAdminLogin();
-    return;
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
+  applyRoleSpace();
+  const space = currentSpace();
+  // Mỗi vai trò chỉ vào được không gian của mình (+ hồ sơ cá nhân), không tự đổi tài khoản hộ người dùng
+  if (view !== 'profile' && !SPACE_VIEWS[space].includes(view)) {
+    if (view === 'admin') {
+      requireAdminLogin();
+      return;
+    }
+    if (view === 'store' && space === 'buyer') {
+      toast('Kênh Đối tác Cửa hàng chỉ dành cho tài khoản Cửa hàng. Vui lòng đăng nhập hoặc đăng ký tài khoản Đối tác.');
+      openAuthModal({ tab: 'login', portal: 'provider' });
+      return;
+    }
+    view = SPACE_HOME_VIEW[space];
   }
   if (view !== 'product-detail' && window.location.pathname.startsWith('/product/') && !opts.keepUrl) {
     try {
@@ -875,27 +862,14 @@ async function switchView(view, opts = {}) {
     state.pushedDetailInSession = false;
   }
   state.activeView = view;
-<<<<<<< HEAD
-=======
   if (view === 'home') setMainNavActive(opts.nav || 'home');
   else if (view === 'rescuer' || view === 'product-detail') setMainNavActive('shop');
   else setMainNavActive('');
 
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${view}`));
   if (view === 'store') switchProviderTab(state.providerTab || 'boxes');
   syncSpaceNav();
   animatePanel($(`#view-${view}`));
-
-<<<<<<< HEAD
-  if (view === 'rescuer') await loadRescuerWorkspace();
-=======
-  // If user switches to a view requiring higher/different role, auto demo-login cleanly when demo auth is enabled
-  if (state.demoAuthEnabled) {
-    if (view === 'store' && state.user?.role === 'rescuer') {
-      await demoLogin('store', false);
-    }
-  }
 
   if (view === 'home') {
     await Promise.all([loadPublicStats(), loadHomeShowcase()]);
@@ -907,7 +881,6 @@ async function switchView(view, opts = {}) {
       updateMapLabelsVisibility();
     }, 160);
   }
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   if (view === 'store') await loadStoreWorkspace();
   if (view === 'admin') await loadAdminWorkspace();
   if (view === 'profile') await loadProfileWorkspace();
@@ -3528,28 +3501,6 @@ async function loadAdminWorkspace() {
     </table>`;
 }
 
-<<<<<<< HEAD
-async function goHome() {
-  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#authModal'].forEach((sel) => {
-    const el = $(sel);
-    if (el) el.classList.add('hidden');
-  });
-
-  // Trang chủ của mỗi vai trò là không gian riêng của vai trò đó
-  const space = currentSpace();
-  if (space === 'provider') {
-    await goProviderTab('boxes');
-    return;
-  }
-  if (space === 'admin') {
-    if (state.activeView !== 'admin') await switchView('admin');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    return;
-  }
-
-  if (state.activeView !== 'rescuer') {
-    await switchView('rescuer');
-=======
 const LEGAL_DOCS = {
   privacy: {
     title: '🔒 Chính sách bảo mật',
@@ -3580,7 +3531,6 @@ const LEGAL_DOCS = {
         <li>Công bố các thành phần dễ gây dị ứng (gluten, sữa, trứng, hải sản, hạt...).</li>
         <li>Khuyến khích kiểm tra kỹ thông tin tại trang chi tiết trước khi gửi yêu cầu nhận.</li>
       </ul>`
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   }
 };
 
@@ -3592,26 +3542,36 @@ function openLegalModal(docKey) {
   $('#legalModal')?.classList.remove('hidden');
 }
 
+// Trang chủ của mỗi vai trò là không gian riêng của vai trò đó
 async function goHome() {
+  ['#cartDrawer', '#notifDrawer', '#authModal'].forEach((sel) => $(sel)?.classList.add('hidden'));
+  const space = currentSpace();
+  if (space === 'provider') {
+    await goProviderTab('boxes');
+    return;
+  }
+  if (space === 'admin') {
+    if (state.activeView !== 'admin') await switchView('admin');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
   await navigateMainNav('home');
 }
 
 /* ==================== EVENT WIRING ==================== */
 function bindEvents() {
-  $('#brandHome').addEventListener('click', () => navigateMainNav('home'));
+  $('#brandHome').addEventListener('click', () => goHome());
   $('#brandHome').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      navigateMainNav('home');
+      goHome();
     }
   });
-<<<<<<< HEAD
   // Menu topbar riêng cho từng không gian vai trò
   $$('[data-buyer-tab]').forEach((btn) => btn.addEventListener('click', () => goBuyerTab(btn.dataset.buyerTab)));
   $$('[data-provider-tab]').forEach((btn) => btn.addEventListener('click', () => goProviderTab(btn.dataset.providerTab)));
   $$('[data-provider-goto]').forEach((btn) => btn.addEventListener('click', () => goProviderTab(btn.dataset.providerGoto)));
   $$('[data-admin-home]').forEach((btn) => btn.addEventListener('click', () => goHome()));
-=======
   $$('#mainNav [data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => navigateMainNav(btn.dataset.nav));
   });
@@ -3645,7 +3605,6 @@ function bindEvents() {
     openAuthModal('register');
   });
 
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   $$('[data-demo-role]').forEach((btn) =>
     btn.addEventListener('click', () => {
       setDemoFabOpen(false);
@@ -3801,9 +3760,6 @@ function bindEvents() {
 
   // Modals
   $('#closeBoxModalBtn').addEventListener('click', () => $('#boxModal').classList.add('hidden'));
-<<<<<<< HEAD
-  $('#authModalBtn').addEventListener('click', () => openAuthModal({ tab: 'login', portal: 'buyer' }));
-=======
   $('#closeStoreModalBtn')?.addEventListener('click', () => $('#storeDetailModal').classList.add('hidden'));
   $('#storeDetailModal')?.addEventListener('click', (e) => {
     if (e.target === $('#storeDetailModal')) $('#storeDetailModal').classList.add('hidden');
@@ -3814,7 +3770,6 @@ function bindEvents() {
   });
   $('#headerLoginBtn')?.addEventListener('click', () => openAuthModal('login'));
   $('#headerRegisterBtn')?.addEventListener('click', () => openAuthModal('register'));
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   $('#closeAuthModalBtn').addEventListener('click', () => $('#authModal').classList.add('hidden'));
   $('#authModal').addEventListener('click', (e) => {
     if (e.target === $('#authModal')) $('#authModal').classList.add('hidden');
@@ -3837,11 +3792,7 @@ function bindEvents() {
   $('#userPill')?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (!state.user) {
-<<<<<<< HEAD
-      openAuthModal({ tab: 'login', portal: 'buyer' });
-=======
       openAuthModal('login');
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
       return;
     }
     const menu = $('#userDropdown');
@@ -3935,11 +3886,7 @@ function bindEvents() {
   $('#headerAccountBtn')?.addEventListener('click', () => {
     $('#userDropdown')?.classList.add('hidden');
     $('#userPill')?.setAttribute('aria-expanded', 'false');
-<<<<<<< HEAD
-    openAuthModal({ tab: 'login' });
-=======
     openAuthModal('login');
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   });
 
   $('#headerLogoutBtn')?.addEventListener('click', () => {
@@ -4041,34 +3988,21 @@ function bindEvents() {
       submitBtn.innerHTML = '<span>Đang đăng nhập...</span>';
     }
     try {
+      // Mỗi cổng chỉ nhận đúng loại tài khoản: server từ chối (403), client kiểm tra lại để chắc chắn
+      const portal = state.authPortal || 'buyer';
       const data = await api('/api/auth/login', {
         method: 'POST',
-        body: { email: $('#loginEmail').value, password: $('#loginPassword').value }
+        body: { email: $('#loginEmail').value, password: $('#loginPassword').value, portal }
       });
+      if (roleToSpace(data.user.role) !== portal) {
+        throw new Error(`Đây là tài khoản ${ROLE_LABEL[data.user.role] || data.user.role}, không đăng nhập được ở cổng ${AUTH_PORTAL_NAME[portal]}. Vui lòng chọn đúng cổng đăng nhập.`);
+      }
       state.token = data.token;
       state.user = data.user;
       localStorage.setItem('loop_token', state.token);
       updateUserHeader();
       $('#authModal').classList.add('hidden');
-<<<<<<< HEAD
       await enterSpaceAfterAuth(data.user, `Xin chào ${data.user.name}!`);
-=======
-      toast(`Xin chào ${data.user.name}!`);
-      await loadFavoritesFromServer();
-      await loadCart();
-      if (state.pendingPurchaseAction) {
-        if (state.activeView !== 'product-detail') {
-          await switchView('rescuer');
-        }
-        await restorePendingPurchaseAction();
-      } else if (data.user.role === 'store' || data.user.role === 'admin') {
-        await switchView(data.user.role);
-      } else if (state.activeView === 'rescuer') {
-        await loadRescuerWorkspace();
-      } else {
-        await loadPublicStats();
-      }
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
     } catch (err) {
       showAuthError(err.message);
     } finally {
@@ -4120,25 +4054,7 @@ function bindEvents() {
       localStorage.setItem('loop_token', state.token);
       updateUserHeader();
       $('#authModal').classList.add('hidden');
-<<<<<<< HEAD
       await enterSpaceAfterAuth(data.user, 'Đăng ký thành công!');
-=======
-      toast('Đăng ký thành công! Chào mừng bạn đến với LOOP Đà Nẵng.');
-      await loadFavoritesFromServer();
-      await loadCart();
-      if (state.pendingPurchaseAction) {
-        if (state.activeView !== 'product-detail') {
-          await switchView('rescuer');
-        }
-        await restorePendingPurchaseAction();
-      } else if (data.user.role === 'store' || data.user.role === 'admin') {
-        await switchView(data.user.role);
-      } else if (state.activeView === 'rescuer') {
-        await loadRescuerWorkspace();
-      } else {
-        await loadPublicStats();
-      }
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
     } catch (err) {
       showAuthError(err.message);
     } finally {
@@ -4532,11 +4448,7 @@ function bindCartEvents() {
   let cartCheckoutSig = '';
   $('#cartCheckoutBtn').addEventListener('click', async () => {
     if (!state.token || !state.user) {
-<<<<<<< HEAD
-      openAuthModal({ tab: 'login', portal: 'buyer' });
-=======
       openAuthModal('login');
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
       toast('Vui lòng đăng nhập để thanh toán.');
       return;
     }
@@ -4605,12 +4517,6 @@ window.addEventListener('popstate', () => {
   bindCategoryPanel();
   bindOrdersUI();
   await ensureSession();
-<<<<<<< HEAD
-  applyRoleSpace();
-  // Mở đúng không gian theo vai trò của phiên hiện tại (Người mua / Đối tác Cửa hàng / Quản trị)
-  await switchView(SPACE_HOME_VIEW[currentSpace()]);
-  await loadCart(); // Load giỏ hàng lúc khởi động để hiển thị badge
-=======
   const target = getRouteTarget();
   if (target.type === 'product-detail') {
     await Promise.all([loadRescuerWorkspace(), loadCart()]);
@@ -4622,5 +4528,4 @@ window.addEventListener('popstate', () => {
     await Promise.all([loadNotifications(), loadCart()]);
     await switchView(target.view, { keepUrl: true });
   }
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
 })();

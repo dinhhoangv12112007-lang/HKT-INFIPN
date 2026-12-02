@@ -73,20 +73,13 @@
         </div>
       </div>
 
-<<<<<<< HEAD
       <!-- Thanh điều hướng theo không gian vai trò: body[data-space] quyết định nhóm nào hiện (xem applyRoleSpace) -->
       <!-- Không gian Người mua (Rescuer / khách vãng lai) -->
-      <nav class="role-tabs space-nav" data-spaces="buyer" aria-label="Điều hướng Người mua">
-        <button class="tab-btn active" id="navHomeBtn" data-buyer-tab="explore" type="button" title="Quay về trang chủ"><span class="tab-ico" aria-hidden="true">🏠</span> Trang chủ</button>
-        <button class="tab-btn" data-buyer-tab="orders" type="button"><span class="tab-ico" aria-hidden="true">📱</span> Đơn hàng &amp; QR</button>
-        <button class="tab-btn" data-buyer-tab="impact" type="button"><span class="tab-ico" aria-hidden="true">🌱</span> Impact &amp; Xếp hạng</button>
-=======
-      <nav class="role-tabs main-nav" id="mainNav" aria-label="Điều hướng chính">
+      <nav class="role-tabs main-nav space-nav" id="mainNav" data-spaces="buyer" aria-label="Điều hướng Người mua">
         <button class="tab-btn active" id="navHomeBtn" data-nav="home" type="button"><span class="tab-ico" aria-hidden="true">🏠</span> Trang chủ</button>
         <button class="tab-btn" id="navShopBtn" data-nav="shop" type="button"><span class="tab-ico" aria-hidden="true">🛍️</span> Cửa hàng</button>
         <button class="tab-btn" id="navHowBtn" data-nav="how-it-works" type="button"><span class="tab-ico" aria-hidden="true">⚙️</span> Cách hoạt động</button>
         <button class="tab-btn" id="navAboutBtn" data-nav="about" type="button"><span class="tab-ico" aria-hidden="true">🌱</span> Về chúng tôi</button>
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
       </nav>
 
       <!-- Không gian Đối tác Cửa hàng (Provider Portal) -->
@@ -130,16 +123,10 @@
             </div>
             <div class="user-dropdown-divider"></div>
             <button type="button" class="user-dropdown-item" id="headerProfileBtn" role="menuitem">👤 Hồ sơ cá nhân</button>
-<<<<<<< HEAD
-            <button type="button" class="user-dropdown-item" data-user-view="rescuer" data-spaces="buyer" role="menuitem">🏠 Trang chủ (Khám phá)</button>
+            <button type="button" class="user-dropdown-item" data-user-view="home" data-spaces="buyer" role="menuitem">🏠 Trang chủ (Giới thiệu)</button>
+            <button type="button" class="user-dropdown-item" data-user-view="rescuer" data-spaces="buyer" role="menuitem">🛍️ Cửa hàng thực phẩm</button>
             <button type="button" class="user-dropdown-item" data-user-view="store" data-spaces="provider" role="menuitem">🏪 Kênh Đối tác Cửa hàng</button>
             <button type="button" class="user-dropdown-item" data-user-view="admin" data-spaces="admin" role="menuitem">🛡️ Trung tâm Quản trị</button>
-=======
-            <button type="button" class="user-dropdown-item" data-user-view="home" role="menuitem">🏠 Trang chủ (Giới thiệu)</button>
-            <button type="button" class="user-dropdown-item" data-user-view="rescuer" role="menuitem">🛍️ Cửa hàng thực phẩm</button>
-            <button type="button" class="user-dropdown-item" data-user-view="store" role="menuitem">🏪 Kênh đối tác (Đăng món)</button>
-            <button type="button" class="user-dropdown-item" data-user-view="admin" role="menuitem">🛡️ Quản trị viên</button>
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
             <div class="user-dropdown-divider"></div>
             <button type="button" class="user-dropdown-item" id="headerAccountBtn" role="menuitem">🔑 Chuyển tài khoản</button>
             <button type="button" class="user-dropdown-item danger" id="headerLogoutBtn" role="menuitem">🚪 Đăng xuất</button>
@@ -245,13 +232,8 @@
   <!-- ==================== END GIỎ HÀNG DRAWER ==================== -->
 
   <main class="container main-content">
-<<<<<<< HEAD
-    <!-- ==================== VIEW 1: FOOD RESCUER ==================== -->
-    <section id="view-rescuer" class="view-section" data-spaces="buyer">
-      <!-- Hero + Community Impact Strip -->
-=======
     <!-- ==================== VIEW 0: TRANG CHỦ — GIỚI THIỆU DỰ ÁN LOOP ==================== -->
-    <section id="view-home" class="view-section" aria-label="Trang chủ giới thiệu dự án LOOP">
+    <section id="view-home" class="view-section" data-spaces="buyer" aria-label="Trang chủ giới thiệu dự án LOOP">
       <!-- Phần 1: Hero Banner -->
       <section class="lp-hero" id="homeHero" aria-labelledby="lpHeroTitle">
         <div class="lp-hero-copy">
@@ -510,9 +492,8 @@
     </section>
 
     <!-- ==================== VIEW 1: CỬA HÀNG (KHU VỰC TÌM KIẾM, MUA & NHẬN THỰC PHẨM) ==================== -->
-    <section id="view-rescuer" class="view-section hidden" aria-label="Cửa hàng thực phẩm LOOP">
+    <section id="view-rescuer" class="view-section hidden" data-spaces="buyer" aria-label="Cửa hàng thực phẩm LOOP">
       <!-- Shop Header + Live Stats -->
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
       <div class="hero-card">
         <div class="hero-left">
           <span class="pill-green">🛍️ Khu vực Cửa hàng LOOP · Tìm kiếm, mua &amp; nhận thực phẩm</span>
@@ -1088,13 +1069,13 @@
     </section>
 
     <!-- ==================== VIEW 5: PRODUCT DETAIL ==================== -->
-    <section id="view-product-detail" class="view-section hidden" aria-label="Chi tiết sản phẩm">
+    <section id="view-product-detail" class="view-section hidden" data-spaces="buyer" aria-label="Chi tiết sản phẩm">
       <div id="productDetailRoot" class="pd-shell"></div>
     </section>
   </main>
 
   <!-- ==================== PHẦN 9: FOOTER ==================== -->
-  <footer class="lp-footer" id="mainFooter">
+  <footer class="lp-footer" id="mainFooter" data-spaces="buyer">
     <div class="container lp-footer-grid">
       <div class="lp-footer-brand">
         <div class="brand-word" style="font-size:1.35rem;color:#fff">LOOP <span class="badge-city">Đà Nẵng</span></div>
@@ -1325,26 +1306,15 @@
           <div class="role-card-grid" id="regRoleCards">
             <label class="role-choice-card selected">
               <input type="radio" name="regRoleRadio" value="rescuer" checked />
-<<<<<<< HEAD
               <div class="role-card-icon">🛍️</div>
               <div class="role-card-title">Người mua</div>
               <div class="role-card-desc">Giải cứu Surprise Box giá tốt</div>
-=======
-              <div class="role-card-icon">🌱</div>
-              <div class="role-card-title">Thành viên cộng đồng</div>
-              <div class="role-card-desc">Tìm, nhận và mua thực phẩm giá tốt</div>
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
             </label>
             <label class="role-choice-card">
               <input type="radio" name="regRoleRadio" value="store" />
               <div class="role-card-icon">🏪</div>
-<<<<<<< HEAD
               <div class="role-card-title">Đối tác Cửa hàng</div>
               <div class="role-card-desc">Đăng Box bằng AI, quét QR giao hàng</div>
-=======
-              <div class="role-card-title">Cửa hàng / Đối tác</div>
-              <div class="role-card-desc">Đăng chia sẻ thực phẩm cuối ngày</div>
->>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
             </label>
           </div>
           <input type="hidden" id="regRole" value="rescuer" />

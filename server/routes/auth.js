@@ -172,14 +172,29 @@ authRouter.post('/register', (req, res) => {
   });
 });
 
+// Cổng đăng nhập (tùy chọn): mỗi cổng chỉ nhận đúng loại tài khoản của nó
+const PORTAL_ROLE = { buyer: 'rescuer', provider: 'store', admin: 'admin' };
+const PORTAL_NAME = { buyer: 'Người mua', provider: 'Đối tác Cửa hàng', admin: 'Quản trị viên' };
+const ROLE_PORTAL = { rescuer: 'buyer', store: 'provider', admin: 'admin' };
+
 authRouter.post('/login', (req, res) => {
-  const { email, password } = req.body || {};
+  const { email, password, portal } = req.body || {};
   if (!email || !password) {
     return res.status(400).json({ error: 'Vui lòng nhập email và mật khẩu.' });
+  }
+  if (portal !== undefined && !PORTAL_ROLE[portal]) {
+    return res.status(400).json({ error: 'Cổng đăng nhập không hợp lệ.' });
   }
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(String(email).trim().toLowerCase());
   if (!user || !bcrypt.compareSync(String(password), user.passwordHash)) {
     return res.status(401).json({ error: 'Email hoặc mật khẩu không chính xác.' });
+  }
+  // Chỉ kiểm tra sau khi đúng mật khẩu để không lộ email nào thuộc vai trò nào
+  if (portal && user.role !== PORTAL_ROLE[portal]) {
+    const actual = PORTAL_NAME[ROLE_PORTAL[user.role]] || user.role;
+    return res.status(403).json({
+      error: `Đây là tài khoản ${actual}, không đăng nhập được ở cổng ${PORTAL_NAME[portal]}. Vui lòng chọn đúng cổng đăng nhập.`
+    });
   }
   return res.json({
     token: signToken(user),
