@@ -33,7 +33,22 @@ const state = {
   detailReturnView: 'rescuer',
   detailReturnTab: 'explore',
   detailReturnScrollY: 0,
-  pushedDetailInSession: false
+  pushedDetailInSession: false,
+  chatConversations: [],
+  chatUnreadTotal: 0,
+  activeChatId: null,
+  chatMessagesByConv: new Map(),
+  chatOptimisticMsgsByConv: new Map(),
+  chatSse: null,
+  chatPollTimer: null,
+  chatPresenceTimer: null,
+  chatPendingImageFile: null,
+  chatPendingImagePreviewUrl: '',
+  chatShowQuickReplies: true,
+  chatSearchQuery: '',
+  chatNetworkError: false,
+  chatLoadingMsgs: false,
+  chatFirstUnreadMsgId: null
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -328,7 +343,8 @@ function requireLoginForAction(productId, quantity, action) {
   openAuthModal('login');
   const actionLabel = {
     toggle_favorite: 'lưu sản phẩm yêu thích',
-    contact_seller: 'liên hệ người đăng',
+    contact_seller: 'nhắn tin trao đổi với người đăng',
+    open_chat_inbox: 'mở hộp thư tin nhắn',
     add_to_cart: 'thêm vào giỏ hàng',
     buy_now: 'nhận sản phẩm'
   }[action] || 'thực hiện thao tác này';
@@ -342,6 +358,10 @@ async function restorePendingPurchaseAction() {
   state.pendingPurchaseAction = null;
   const { productId, quantity, action } = pending;
   try {
+    if (action === 'open_chat_inbox') {
+      await switchView('chat');
+      return;
+    }
     const { box } = await api(`/api/boxes/${productId}`);
     if (action === 'toggle_favorite') {
       await api(`/api/favorites/${box.id}`, { method: 'POST' });
@@ -352,7 +372,7 @@ async function restorePendingPurchaseAction() {
       return;
     }
     if (action === 'contact_seller') {
-      await openProductDetail(box.id, { openContact: true, skipHistory: state.activeView === 'product-detail' });
+      await startProductChat(box);
       return;
     }
     if (!box || box.status !== 'active' || box.quantityLeft <= 0) {
@@ -431,9 +451,11 @@ function updateUserHeader() {
     currentBar.classList.remove('hidden');
     currentText.textContent = `${state.user.name} · ${state.user.email} (${roleLabel})`;
   }
+  startChatRealtime();
 }
 
 function logoutUser() {
+  closeChatRealtime();
   state.token = '';
   state.user = null;
   state.notifications = [];
@@ -441,6 +463,12 @@ function logoutUser() {
   state.favorites = new Set();
   state.favOnly = false;
   state.cart = { items: [], selectedTotal: 0, selectedSaved: 0, count: 0 };
+  state.chatConversations = [];
+  state.chatUnreadTotal = 0;
+  state.activeChatId = null;
+  state.chatMessagesByConv = new Map();
+  state.chatOptimisticMsgsByConv = new Map();
+  updateChatUnreadBadge(0);
   localStorage.removeItem('loop_token');
   updateFavChip();
   $$('[data-fav-box]').forEach((btn) => {
@@ -468,7 +496,7 @@ function logoutUser() {
   if (userPill) userPill.setAttribute('aria-expanded', 'false');
   updateUserHeader();
   setAuthTab('login');
-  if (['profile', 'store', 'admin'].includes(state.activeView)) {
+  if (['profile', 'store', 'admin', 'chat'].includes(state.activeView)) {
     navigateMainNav('home');
   }
   toast('Đã đăng xuất. Bạn có thể đăng nhập hoặc đăng ký tài khoản mới.');
@@ -675,12 +703,21 @@ async function switchView(view, opts = {}) {
     requireAdminLogin();
     return;
   }
+  if (view === 'chat' && (!state.token || !state.user)) {
+    requireLoginForAction(0, 0, 'open_chat_inbox');
+    return;
+  }
   if (view !== 'product-detail' && window.location.pathname.startsWith('/product/') && !opts.keepUrl) {
     try {
       const fallbackUrl = view === 'rescuer' ? '/cua-hang' : '/';
       window.history.replaceState({ view }, '', fallbackUrl);
     } catch {}
     state.pushedDetailInSession = false;
+  }
+  if (view === 'chat' && !opts.keepUrl && window.location.pathname !== '/tin-nhan') {
+    try {
+      window.history.pushState({ view: 'chat' }, '', '/tin-nhan');
+    } catch {}
   }
   state.activeView = view;
   if (view === 'home') setMainNavActive(opts.nav || 'home');
@@ -710,6 +747,7 @@ async function switchView(view, opts = {}) {
   if (view === 'store') await loadStoreWorkspace();
   if (view === 'admin') await loadAdminWorkspace();
   if (view === 'profile') await loadProfileWorkspace();
+  if (view === 'chat') await loadChatWorkspace(opts);
 }
 
 function renderProfileView(user) {
@@ -2529,9 +2567,9 @@ function renderProductDetail(box, opts = {}) {
   // Favorite button
   $('#pdFavBtn')?.addEventListener('click', () => toggleFavorite(box.id, $('#pdFavBtn')));
 
-  // Contact seller buttons
-  $('#pdContactBtn')?.addEventListener('click', () => openContactSellerModal(box));
-  $('#pdSellerContactBtn')?.addEventListener('click', () => openContactSellerModal(box));
+  // Contact seller buttons -> open direct chat for this product
+  $('#pdContactBtn')?.addEventListener('click', () => startProductChat(box));
+  $('#pdSellerContactBtn')?.addEventListener('click', () => startProductChat(box));
 
   // Quantity & Claim / Cart
   const qtyInput = $('#pdOrderQty');
@@ -2785,12 +2823,18 @@ async function loadMyOrders() {
             <div class="small-note muted">🏪 ${esc(o.storeName)} (${esc(o.storeDistrict)})</div>
             <div class="small-note muted">💳 Thanh toán: ${({ momo: '💜 Ví MoMo (Mô phỏng)', vnpay: '🔵 VNPay QR (Mô phỏng)', cash: '💵 Tiền mặt tại quầy' }[o.paymentMethod] || esc(o.paymentMethod))}</div>
             <div class="small-note muted">🕒 Nhận: ${esc(o.pickupWindow)} · SL: ${o.quantity} · Tổng: <b>${fmtVnd(o.totalVnd)}</b> (Tiết kiệm ${fmtVnd(o.savedVnd)})</div>
-            ${o.cancelMinutesLeft > 0 ? `<div class="small-note muted" style="margin-top:6px">Còn ${o.cancelMinutesLeft} phút để hủy</div>
-            <button class="btn btn-ghost" type="button" data-cancel-order="${o.id}">Hủy đơn hàng</button>` : ''}
+            <div class="row-actions" style="margin-top:8px">
+              <button class="btn btn-outline btn-xs" type="button" data-order-chat-box="${o.boxId}">💬 Nhắn tin cửa hàng</button>
+              ${o.cancelMinutesLeft > 0 ? `<button class="btn btn-ghost btn-xs" type="button" data-cancel-order="${o.id}">Hủy đơn hàng</button>` : ''}
+            </div>
+            ${o.cancelMinutesLeft > 0 ? `<div class="small-note muted" style="margin-top:4px">Còn ${o.cancelMinutesLeft} phút để hủy</div>` : ''}
           </div>
         </div>`;
       })
       .join('');
+    list.querySelectorAll('[data-order-chat-box]').forEach((btn) => {
+      btn.addEventListener('click', () => startProductChatByBoxId(Number(btn.dataset.orderChatBox)));
+    });
     list.querySelectorAll('[data-cancel-order]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         if (!confirm('Bạn chắc chắn muốn hủy đơn hàng này?')) return;
@@ -3380,6 +3424,8 @@ function bindEvents() {
       $('#boxModal').classList.add('hidden');
       $('#storeDetailModal')?.classList.add('hidden');
       $('#contactSellerModal')?.classList.add('hidden');
+      $('#chatExchangeModal')?.classList.add('hidden');
+      $('#chatImageModal')?.classList.add('hidden');
       $('#legalModal')?.classList.add('hidden');
       $('#cartDrawer').classList.add('hidden');
       $('#notifDrawer').classList.add('hidden');
@@ -4111,6 +4157,7 @@ function getRouteTarget() {
   if (p === '/doi-tac' || p === '/store') return { type: 'view', view: 'store' };
   if (p === '/admin') return { type: 'view', view: 'admin' };
   if (p === '/profile') return { type: 'view', view: 'profile' };
+  if (p === '/tin-nhan' || p === '/chat') return { type: 'view', view: 'chat' };
   return { type: 'nav', nav: 'home' };
 }
 
@@ -4127,10 +4174,898 @@ window.addEventListener('popstate', () => {
   }
 });
 
+/* ==================== DIRECT CHAT (NGƯỜI CHO <-> NGƯỜI NHẬN) ==================== */
+const CHAT_QUICK_REPLIES_RECEIVER = [
+  { label: 'Xin chào, sản phẩm này còn không ạ?', text: 'Xin chào, sản phẩm này còn không ạ?' },
+  { label: 'Tôi có thể nhận thực phẩm vào lúc nào?', text: 'Tôi có thể nhận thực phẩm vào lúc nào?' },
+  { label: 'Bạn cho tôi xin địa chỉ nhận nhé!', text: 'Bạn cho tôi xin địa chỉ nhận nhé!' },
+  { label: 'Tôi muốn đăng ký nhận sản phẩm này.', text: 'Tôi muốn đăng ký nhận sản phẩm này.' },
+  { label: 'Cảm ơn bạn đã chia sẻ!', text: 'Cảm ơn bạn đã chia sẻ!' }
+];
+
+const CHAT_QUICK_REPLIES_GIVER = [
+  { label: 'Xin chào, sản phẩm vẫn còn nhé!', text: 'Xin chào, sản phẩm vẫn còn nhé!' },
+  { label: 'Bạn có thể đến nhận vào lúc...', text: 'Bạn có thể đến nhận vào lúc ' },
+  { label: 'Đây là địa chỉ nhận thực phẩm của mình.', text: 'Đây là địa chỉ nhận thực phẩm của mình.', appendAddress: true },
+  { label: 'Sản phẩm đã có người đăng ký nhận.', text: 'Sản phẩm đã có người đăng ký nhận.' },
+  { label: 'Cảm ơn bạn đã quan tâm!', text: 'Cảm ơn bạn đã quan tâm!' }
+];
+
+function parseUtcIso(ts) {
+  if (!ts) return null;
+  const iso = String(ts).includes('T') ? String(ts) : `${String(ts).replace(' ', 'T')}Z`;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function fmtChatClock(ts) {
+  const d = parseUtcIso(ts) || new Date();
+  return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+}
+
+function fmtChatRelative(ts) {
+  const d = parseUtcIso(ts);
+  if (!d) return '';
+  const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
+  if (diffMin < 1) return 'Vừa xong';
+  if (diffMin < 60) return `${diffMin}p`;
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  }
+  return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+}
+
+function updateChatUnreadBadge(total) {
+  state.chatUnreadTotal = Number(total || 0);
+  const badge = $('#chatBadge');
+  if (badge) {
+    badge.textContent = state.chatUnreadTotal > 99 ? '99+' : String(state.chatUnreadTotal);
+    badge.classList.toggle('hidden', state.chatUnreadTotal <= 0);
+  }
+  const storeUnread = $('#storeChatUnread');
+  if (storeUnread) {
+    storeUnread.textContent = String(state.chatUnreadTotal);
+  }
+}
+
+async function refreshChatUnreadCount() {
+  if (!state.token || !state.user) return;
+  try {
+    const data = await api('/api/chat/unread-count');
+    updateChatUnreadBadge(data.unreadTotal || 0);
+  } catch {}
+}
+
+function closeChatRealtime() {
+  if (state.chatSse) {
+    try { state.chatSse.close(); } catch {}
+    state.chatSse = null;
+  }
+  if (state.chatPollTimer) {
+    clearInterval(state.chatPollTimer);
+    state.chatPollTimer = null;
+  }
+  if (state.chatPresenceTimer) {
+    clearInterval(state.chatPresenceTimer);
+    state.chatPresenceTimer = null;
+  }
+}
+
+function startChatRealtime() {
+  if (!state.token || !state.user) return;
+  refreshChatUnreadCount();
+
+  if (!state.chatPresenceTimer) {
+    state.chatPresenceTimer = setInterval(async () => {
+      if (!state.token || !state.user || document.hidden) return;
+      try {
+        const res = await api('/api/chat/heartbeat', { method: 'POST' });
+        updateChatUnreadBadge(res.unreadTotal || 0);
+        if (state.activeView === 'chat') {
+          setChatNetworkError(false);
+        }
+      } catch {
+        if (state.activeView === 'chat') setChatNetworkError(true);
+      }
+    }, 30000);
+  }
+
+  if (!state.chatPollTimer) {
+    state.chatPollTimer = setInterval(async () => {
+      if (!state.token || !state.user || state.activeView !== 'chat') return;
+      await syncActiveChatQuietly();
+    }, 5000);
+  }
+
+  if (state.chatSse || typeof window.EventSource !== 'function') return;
+  try {
+    const es = new EventSource(`/api/chat/stream?token=${encodeURIComponent(state.token)}`);
+    state.chatSse = es;
+
+    es.addEventListener('connected', (e) => {
+      setChatNetworkError(false);
+      try {
+        const data = JSON.parse(e.data || '{}');
+        updateChatUnreadBadge(data.unreadTotal || 0);
+      } catch {}
+    });
+
+    es.addEventListener('new_message', async (e) => {
+      try {
+        const payload = JSON.parse(e.data || '{}');
+        const convId = Number(payload.conversationId);
+        const msg = payload.message;
+        const isMine = Number(msg?.senderUserId) === Number(state.user?.id);
+        const myUnread = isMine ? payload.senderUnread : payload.recipientUnread;
+        if (typeof myUnread === 'number') updateChatUnreadBadge(myUnread);
+
+        if (convId && msg) {
+          const existing = state.chatMessagesByConv.get(convId) || [];
+          if (!existing.some((m) => Number(m.id) === Number(msg.id))) {
+            state.chatMessagesByConv.set(convId, [...existing, msg]);
+          }
+          if (state.activeView === 'chat' && Number(state.activeChatId) === convId) {
+            renderChatMessages(convId, { scrollToBottom: true });
+            if (!isMine) {
+              api(`/api/chat/conversations/${convId}/read`, { method: 'POST' })
+                .then((r) => updateChatUnreadBadge(r.unreadTotal || 0))
+                .catch(() => {});
+            }
+          } else if (!isMine && state.activeView !== 'chat') {
+            toast(`💬 Tin nhắn mới: ${(msg.content || 'Đã gửi hình ảnh/thông tin').slice(0, 60)}`);
+          }
+          await loadChatConversations(true);
+        }
+      } catch {}
+    });
+
+    es.addEventListener('messages_read', (e) => {
+      try {
+        const payload = JSON.parse(e.data || '{}');
+        const convId = Number(payload.conversationId);
+        const ids = new Set((payload.messageIds || []).map(Number));
+        const list = state.chatMessagesByConv.get(convId);
+        if (list && ids.size > 0) {
+          list.forEach((m) => {
+            if (ids.has(Number(m.id))) {
+              m.isRead = true;
+              m.status = 'read';
+              m.readAt = payload.readAt || new Date().toISOString();
+            }
+          });
+          if (state.activeView === 'chat' && Number(state.activeChatId) === convId) {
+            renderChatMessages(convId, { scrollToBottom: false });
+          }
+        }
+      } catch {}
+    });
+
+    es.onerror = () => {
+      if (state.activeView === 'chat' && navigator.onLine === false) {
+        setChatNetworkError(true);
+      }
+    };
+  } catch {
+    state.chatSse = null;
+  }
+}
+
+function setChatNetworkError(isErr) {
+  state.chatNetworkError = Boolean(isErr);
+  const banner = $('#chatNetBanner');
+  if (banner) banner.classList.toggle('hidden', !state.chatNetworkError);
+}
+
+async function syncActiveChatQuietly() {
+  if (!state.token || !state.user) return;
+  try {
+    await loadChatConversations(true);
+    if (state.activeChatId) {
+      const msgs = state.chatMessagesByConv.get(Number(state.activeChatId)) || [];
+      const lastId = msgs.length > 0 ? Number(msgs[msgs.length - 1].id || 0) : 0;
+      const data = await api(`/api/chat/conversations/${state.activeChatId}/messages?afterId=${lastId}&markRead=1`);
+      updateChatUnreadBadge(data.unreadTotal || 0);
+      if (data.conversation) {
+        updateSingleConversationInState(data.conversation);
+        renderChatThreadHeaderAndProduct(data.conversation);
+      }
+      if (Array.isArray(data.messages) && data.messages.length > 0) {
+        const existing = state.chatMessagesByConv.get(Number(state.activeChatId)) || [];
+        const seen = new Set(existing.map((m) => Number(m.id)));
+        const merged = [...existing];
+        data.messages.forEach((m) => {
+          if (!seen.has(Number(m.id))) merged.push(m);
+        });
+        state.chatMessagesByConv.set(Number(state.activeChatId), merged);
+        renderChatMessages(Number(state.activeChatId), { scrollToBottom: true });
+      }
+    }
+    setChatNetworkError(false);
+  } catch {
+    setChatNetworkError(true);
+  }
+}
+
+function updateSingleConversationInState(conv) {
+  if (!conv) return;
+  const idx = state.chatConversations.findIndex((c) => Number(c.id) === Number(conv.id));
+  if (idx >= 0) state.chatConversations[idx] = conv;
+  else state.chatConversations.unshift(conv);
+}
+
+async function startProductChatByBoxId(boxId) {
+  if (!requireLoginForAction(Number(boxId), 1, 'contact_seller')) return;
+  try {
+    const { box } = await api(`/api/boxes/${Number(boxId)}`);
+    await startProductChat(box);
+  } catch (err) {
+    toast(err.message || 'Không thể mở cuộc trò chuyện cho sản phẩm này.', true);
+  }
+}
+
+async function startProductChat(box) {
+  if (!box || !box.id) return;
+  if (!requireLoginForAction(box.id, 1, 'contact_seller')) return;
+  try {
+    const data = await api('/api/chat/conversations/start', {
+      method: 'POST',
+      body: { boxId: box.id }
+    });
+    const conv = data.conversation;
+    updateSingleConversationInState(conv);
+    await switchView('chat', { selectConvId: conv.id });
+  } catch (err) {
+    if (err.status === 401) {
+      handleUnauthorizedSession('contact_seller', box.id, 1);
+      return;
+    }
+    if (err.status === 400 && String(err.message || '').includes('chính mình')) {
+      toast('Bạn là người đăng sản phẩm này. Mở hộp thư để trả lời người nhận!');
+      await switchView('chat');
+      return;
+    }
+    toast(err.message || 'Không thể bắt đầu cuộc trò chuyện.', true);
+  }
+}
+
+async function loadChatWorkspace(opts = {}) {
+  if (!state.token || !state.user) return;
+  startChatRealtime();
+  await loadChatConversations(true);
+
+  const targetId = opts.selectConvId
+    ? Number(opts.selectConvId)
+    : (state.activeChatId && state.chatConversations.some((c) => Number(c.id) === Number(state.activeChatId)))
+      ? Number(state.activeChatId)
+      : (state.chatConversations[0] ? Number(state.chatConversations[0].id) : null);
+
+  if (targetId) {
+    await openChatConversation(targetId);
+  } else {
+    state.activeChatId = null;
+    $('#chatNoThread')?.classList.remove('hidden');
+    $('#chatActiveThread')?.classList.add('hidden');
+    $('#chatShell')?.classList.remove('is-thread-open');
+  }
+}
+
+async function loadChatConversations(preserveSelection = true) {
+  const listEl = $('#chatConvList');
+  if (!state.token || !state.user) return;
+  try {
+    const q = encodeURIComponent(state.chatSearchQuery || '');
+    const data = await api(`/api/chat/conversations?q=${q}`);
+    state.chatConversations = data.conversations || [];
+    updateChatUnreadBadge(data.unreadTotal || 0);
+    setChatNetworkError(false);
+    renderChatConversations(preserveSelection);
+  } catch (err) {
+    setChatNetworkError(true);
+    if (listEl) {
+      listEl.innerHTML = `<div class="chat-empty-state"><p>Không tải được danh sách hội thoại.</p><button type="button" class="btn btn-outline btn-xs" id="chatConvRetryBtn">Thử lại</button></div>`;
+      $('#chatConvRetryBtn')?.addEventListener('click', () => loadChatConversations(preserveSelection));
+    }
+  }
+}
+
+function renderChatConversations() {
+  const listEl = $('#chatConvList');
+  if (!listEl) return;
+  const items = state.chatConversations || [];
+  if (items.length === 0) {
+    const isSearch = Boolean(state.chatSearchQuery.trim());
+    listEl.innerHTML = isSearch
+      ? `<div class="chat-empty-state"><p>Không tìm thấy cuộc trò chuyện nào khớp "<strong>${esc(state.chatSearchQuery)}</strong>".</p></div>`
+      : `<div class="chat-empty-state"><p>Chưa có cuộc trò chuyện nào.</p><p class="small-note muted">Nhấn "Liên hệ người đăng" ở bất kỳ sản phẩm nào để bắt đầu trao đổi.</p><button type="button" class="btn btn-primary btn-xs" id="chatEmptyExploreBtn">🛍️ Khám phá ngay</button></div>`;
+    $('#chatEmptyExploreBtn')?.addEventListener('click', () => navigateMainNav('shop'));
+    return;
+  }
+
+  listEl.innerHTML = items.map((conv) => {
+    const active = Number(conv.id) === Number(state.activeChatId);
+    const unread = Number(conv.unreadCount || 0);
+    const peer = conv.peer || {};
+    const product = conv.product || {};
+    const preview = conv.lastMessageText
+      ? ((Number(conv.lastSenderUserId) === Number(state.user?.id) ? 'Bạn: ' : '') + conv.lastMessageText)
+      : 'Chưa có tin nhắn — hãy gửi lời chào!';
+    return `
+      <button type="button" class="chat-conv-item${active ? ' active' : ''}${unread > 0 ? ' is-unread' : ''}" data-conv-id="${conv.id}" role="option" aria-selected="${active}">
+        <div class="chat-peer-avatar-wrap">
+          <div class="chat-peer-avatar" data-conv-avatar="${conv.id}"></div>
+          <span class="chat-online-dot${peer.isOnline ? ' online' : ''}" title="${esc(peer.presenceLabel || '')}"></span>
+        </div>
+        <div class="chat-conv-body">
+          <div class="chat-conv-top">
+            <span class="chat-conv-name">${esc(peer.name || 'Người dùng LOOP')}</span>
+            <span class="chat-conv-time">${esc(fmtChatRelative(conv.lastMessageAt))}</span>
+          </div>
+          <div class="chat-conv-product">📦 ${esc(product.title || 'Sản phẩm LOOP')}</div>
+          <div class="chat-conv-bottom">
+            <span class="chat-conv-preview">${esc(preview)}</span>
+            ${unread > 0 ? `<span class="chat-unread-pill">${unread > 99 ? '99+' : unread}</span>` : ''}
+          </div>
+        </div>
+      </button>`;
+  }).join('');
+
+  items.forEach((conv) => {
+    const av = listEl.querySelector(`[data-conv-avatar="${conv.id}"]`);
+    const peer = conv.peer || {};
+    renderAvatarEl(av, { name: peer.name, avatar: peer.avatar }, (peer.name || 'L').charAt(0).toUpperCase());
+  });
+
+  listEl.querySelectorAll('[data-conv-id]').forEach((btn) => {
+    btn.addEventListener('click', () => openChatConversation(Number(btn.dataset.convId)));
+  });
+}
+
+function renderChatThreadHeaderAndProduct(conv) {
+  if (!conv) return;
+  const peer = conv.peer || {};
+  const product = conv.product || {};
+  const store = conv.store || {};
+
+  renderAvatarEl($('#chatPeerAvatar'), { name: peer.name, avatar: peer.avatar }, (peer.name || 'L').charAt(0).toUpperCase());
+  const dot = $('#chatPeerOnlineDot');
+  if (dot) dot.classList.toggle('online', Boolean(peer.isOnline));
+
+  if ($('#chatPeerName')) $('#chatPeerName').textContent = peer.name || 'Người dùng LOOP';
+  const roleLabel = conv.viewerRoleInChat === 'giver' ? 'Người nhận' : 'Người cho · Cửa hàng';
+  if ($('#chatPeerRoleBadge')) $('#chatPeerRoleBadge').textContent = roleLabel;
+  const presEl = $('#chatPeerPresence');
+  if (presEl) {
+    presEl.textContent = peer.presenceLabel || 'Ngoại tuyến';
+    presEl.classList.toggle('is-online', Boolean(peer.isOnline));
+  }
+
+  const callBtn = $('#chatCallPeerBtn');
+  const phone = peer.phone || store.phone || '';
+  if (callBtn) {
+    if (phone && !peer.isUnavailable) {
+      callBtn.classList.remove('hidden');
+      callBtn.onclick = () => { window.location.href = `tel:${phone}`; };
+      callBtn.textContent = `📞 ${phone}`;
+    } else {
+      callBtn.classList.add('hidden');
+    }
+  }
+
+  const alertEl = $('#chatPeerAlert');
+  const composerDisable = Boolean(peer.isUnavailable);
+  if (alertEl) {
+    if (peer.accountStatus === 'locked') {
+      alertEl.textContent = '⚠️ Tài khoản đối phương đã bị khóa. Bạn chỉ có thể xem lại lịch sử trò chuyện.';
+      alertEl.classList.remove('hidden');
+    } else if (peer.accountStatus === 'missing') {
+      alertEl.textContent = '⚠️ Người dùng này không còn tồn tại trên hệ thống. Không thể gửi tin nhắn mới.';
+      alertEl.classList.remove('hidden');
+    } else {
+      alertEl.classList.add('hidden');
+    }
+  }
+  if ($('#chatMsgInput')) $('#chatMsgInput').disabled = composerDisable;
+  if ($('#chatSendBtn')) $('#chatSendBtn').disabled = composerDisable;
+  if ($('#chatAttachImgBtn')) $('#chatAttachImgBtn').disabled = composerDisable;
+
+  const prodEl = $('#chatProductCard');
+  if (prodEl) {
+    const priceText = product.rescuePrice === 0 ? 'Miễn phí' : fmtVnd(product.rescuePrice);
+    const canOpenDetail = Boolean(product.id && product.status !== 'removed' && product.status !== 'deleted');
+    prodEl.innerHTML = `
+      <div class="chat-product-left">
+        <img class="chat-product-thumb" src="${esc(product.imageUrl || '/assets/bakery-box.svg')}" alt="${esc(product.title || 'Sản phẩm')}" />
+        <div class="chat-product-info">
+          <div class="chat-product-title">${esc(product.title || 'Sản phẩm LOOP')}</div>
+          <div class="chat-product-meta">
+            <strong>${esc(priceText)}</strong>
+            <span>· SL còn: <b>${Number(product.quantityLeft || 0)}</b>/${Number(product.quantityTotal || 0)}</span>
+            ${product.pickupStart ? `<span>· 🕒 ${esc(product.pickupStart)}–${esc(product.pickupEnd)}</span>` : ''}
+            <span class="chat-product-status${product.isUnavailable ? ' unavailable' : ''}">${esc(product.statusLabel || 'Đang mở')}</span>
+          </div>
+          ${store.name ? `<div class="small-note muted" style="margin-top:2px">🏪 ${esc(store.name)}${store.address ? ` · ${esc(store.address)}` : ''}</div>` : ''}
+        </div>
+      </div>
+      <div>
+        ${canOpenDetail
+          ? `<button type="button" class="btn btn-outline btn-xs" id="chatOpenDetailBtn">Xem chi tiết →</button>`
+          : `<span class="small-note muted">Sản phẩm ngừng hiển thị</span>`}
+      </div>`;
+    $('#chatOpenDetailBtn')?.addEventListener('click', () => openProductDetail(product.id));
+  }
+
+  renderQuickRepliesForConversation(conv);
+}
+
+function renderQuickRepliesForConversation(conv) {
+  const wrap = $('#chatQuickReplies');
+  if (!wrap) return;
+  wrap.classList.toggle('hidden', !state.chatShowQuickReplies);
+  const list = conv?.viewerRoleInChat === 'giver' ? CHAT_QUICK_REPLIES_GIVER : CHAT_QUICK_REPLIES_RECEIVER;
+  wrap.innerHTML = list.map((item, idx) => `
+    <button type="button" class="chat-quick-chip" data-quick-idx="${idx}">${esc(item.label)}</button>
+  `).join('');
+
+  wrap.querySelectorAll('[data-quick-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tpl = list[Number(btn.dataset.quickIdx)];
+      if (!tpl) return;
+      let text = tpl.text;
+      if (tpl.appendAddress && conv?.store?.address) {
+        text = `${text} ${conv.store.address}${conv.product?.pickupStart ? ` (nhận ${conv.product.pickupStart}–${conv.product.pickupEnd})` : ''}`;
+      }
+      const input = $('#chatMsgInput');
+      if (input) {
+        input.value = text;
+        input.focus();
+        input.dispatchEvent(new Event('input'));
+      }
+    });
+  });
+}
+
+async function openChatConversation(convId) {
+  const id = Number(convId);
+  if (!id) return;
+  state.activeChatId = id;
+  state.chatLoadingMsgs = true;
+  state.chatFirstUnreadMsgId = null;
+
+  $('#chatNoThread')?.classList.add('hidden');
+  $('#chatActiveThread')?.classList.remove('hidden');
+  $('#chatShell')?.classList.add('is-thread-open');
+  renderChatConversations();
+
+  const conv = state.chatConversations.find((c) => Number(c.id) === id);
+  if (conv) renderChatThreadHeaderAndProduct(conv);
+
+  const msgContainer = $('#chatMessagesList');
+  if (msgContainer) {
+    msgContainer.innerHTML = '<div class="chat-empty-state" role="status">Đang tải tin nhắn...</div>';
+  }
+
+  try {
+    const data = await api(`/api/chat/conversations/${id}/messages?markRead=1`);
+    state.chatLoadingMsgs = false;
+    setChatNetworkError(false);
+    updateChatUnreadBadge(data.unreadTotal || 0);
+    if (data.conversation) {
+      updateSingleConversationInState(data.conversation);
+      renderChatThreadHeaderAndProduct(data.conversation);
+    }
+    const msgs = data.messages || [];
+    state.chatMessagesByConv.set(id, msgs);
+    renderChatMessages(id, { scrollToBottom: true });
+    renderChatConversations();
+  } catch (err) {
+    state.chatLoadingMsgs = false;
+    setChatNetworkError(true);
+    if (msgContainer) {
+      msgContainer.innerHTML = `<div class="chat-empty-state is-error"><p>Không tải được tin nhắn (${esc(err.message || 'Lỗi kết nối')}).</p><button type="button" class="btn btn-outline btn-xs" id="chatMsgRetryBtn">Thử lại</button></div>`;
+      $('#chatMsgRetryBtn')?.addEventListener('click', () => openChatConversation(id));
+    }
+  }
+}
+
+function renderMessageCardBody(m) {
+  const meta = m.metadata || {};
+  if (m.messageType === 'pickup_info' || m.messageType === 'schedule_confirm') {
+    const title = m.messageType === 'schedule_confirm' ? '📅 Xác nhận lịch & số lượng nhận' : '📦 Thông tin nhận thực phẩm';
+    const mapsLink = meta.lat && meta.lng
+      ? `https://www.google.com/maps?q=${meta.lat},${meta.lng}`
+      : (meta.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(meta.address)}` : '');
+    return `
+      <div class="chat-card-msg">
+        <div class="chat-card-msg-head">${title}</div>
+        ${meta.pickupDate || meta.pickupTime ? `<div class="chat-card-msg-row">🕒 <strong>Thời gian:</strong> ${esc([meta.pickupDate, meta.pickupTime].filter(Boolean).join(' · '))}</div>` : ''}
+        ${meta.quantity ? `<div class="chat-card-msg-row">🔢 <strong>Số lượng:</strong> ${Number(meta.quantity)} phần</div>` : ''}
+        ${meta.foodCondition ? `<div class="chat-card-msg-row">🍽️ <strong>Tình trạng:</strong> ${esc(meta.foodCondition)}</div>` : ''}
+        ${meta.address ? `<div class="chat-card-msg-row">📍 <strong>Địa điểm:</strong> ${esc(meta.address)}</div>` : ''}
+        ${meta.note ? `<div class="chat-card-msg-row">📝 ${esc(meta.note)}</div>` : ''}
+        ${m.content ? `<div class="chat-card-msg-row">${esc(m.content)}</div>` : ''}
+        ${mapsLink ? `<a href="${mapsLink}" target="_blank" rel="noopener noreferrer" class="small-note" style="color:inherit;text-decoration:underline;margin-top:2px">🗺️ Mở vị trí trên Google Maps ↗</a>` : ''}
+      </div>`;
+  }
+  if (m.messageType === 'location') {
+    const mapsLink = meta.lat && meta.lng
+      ? `https://www.google.com/maps?q=${meta.lat},${meta.lng}`
+      : (meta.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(meta.address)}` : '');
+    return `
+      <div class="chat-card-msg">
+        <div class="chat-card-msg-head">📍 Địa chỉ nhận thực phẩm</div>
+        ${meta.storeName ? `<div class="chat-card-msg-row"><strong>${esc(meta.storeName)}</strong></div>` : ''}
+        ${meta.address ? `<div class="chat-card-msg-row">${esc(meta.address)}</div>` : ''}
+        ${meta.pickupWindow ? `<div class="chat-card-msg-row">🕒 Khung giờ nhận: ${esc(meta.pickupWindow)}</div>` : ''}
+        ${m.content && !meta.address ? `<div class="chat-card-msg-row">${esc(m.content)}</div>` : ''}
+        ${mapsLink ? `<a href="${mapsLink}" target="_blank" rel="noopener noreferrer" class="small-note" style="color:inherit;text-decoration:underline;margin-top:2px">🗺️ Xem chỉ đường Google Maps ↗</a>` : ''}
+      </div>`;
+  }
+  return '';
+}
+
+function renderChatMessages(convId, opts = {}) {
+  const listEl = $('#chatMessagesList');
+  if (!listEl || Number(state.activeChatId) !== Number(convId)) return;
+
+  const persisted = state.chatMessagesByConv.get(Number(convId)) || [];
+  const optimistic = state.chatOptimisticMsgsByConv.get(Number(convId)) || [];
+  const allMsgs = [...persisted, ...optimistic];
+
+  if (allMsgs.length === 0) {
+    listEl.innerHTML = `<div class="chat-empty-state"><p>Chưa có tin nhắn nào trong cuộc trò chuyện này.</p><p class="small-note muted">Hãy gửi lời chào hoặc chọn tin nhắn nhanh bên dưới để bắt đầu trao đổi.</p></div>`;
+    return;
+  }
+
+  let lastDateStr = '';
+  const html = allMsgs.map((m) => {
+    const mine = Number(m.senderUserId) === Number(state.user?.id);
+    const dt = parseUtcIso(m.createdAt) || new Date();
+    const dateStr = dt.toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+    let dividerHtml = '';
+    if (dateStr !== lastDateStr) {
+      lastDateStr = dateStr;
+      dividerHtml += `<div class="chat-date-divider">${esc(dateStr)}</div>`;
+    }
+
+    const imgHtml = (m.imageUrl || m.localPreviewUrl)
+      ? `<img class="chat-msg-img" src="${esc(m.imageUrl || m.localPreviewUrl)}" alt="Hình ảnh thực phẩm" data-zoom-img="${esc(m.imageUrl || m.localPreviewUrl)}" />`
+      : '';
+    const cardHtml = renderMessageCardBody(m);
+    const textHtml = !cardHtml && m.content ? `<div>${esc(m.content)}</div>` : '';
+
+    let statusHtml = '';
+    if (mine) {
+      if (m._localStatus === 'sending') {
+        statusHtml = '<span class="chat-msg-status">⏳ Đang gửi</span>';
+      } else if (m._localStatus === 'failed') {
+        statusHtml = `<button type="button" class="link-btn chat-msg-status is-failed" data-retry-local="${esc(m.clientMsgId)}">⚠️ Không gửi được · Thử lại</button>`;
+      } else if (m.isRead || m.status === 'read') {
+        statusHtml = '<span class="chat-msg-status is-read">✓✓ Đã xem</span>';
+      } else {
+        statusHtml = '<span class="chat-msg-status">✓ Đã gửi</span>';
+      }
+    }
+
+    return `${dividerHtml}
+      <div class="chat-msg ${mine ? 'is-mine' : 'is-theirs'}${!mine && !m.isRead ? ' is-new-incoming' : ''}">
+        <div class="chat-bubble">${imgHtml}${cardHtml}${textHtml}</div>
+        <div class="chat-msg-meta">
+          <span>${esc(fmtChatClock(m.createdAt))}</span>
+          ${statusHtml}
+        </div>
+      </div>`;
+  }).join('');
+
+  listEl.innerHTML = html;
+
+  listEl.querySelectorAll('[data-zoom-img]').forEach((img) => {
+    img.addEventListener('click', () => {
+      const lb = $('#chatLightboxImg');
+      if (lb) lb.src = img.dataset.zoomImg;
+      $('#chatImageModal')?.classList.remove('hidden');
+    });
+  });
+
+  listEl.querySelectorAll('[data-retry-local]').forEach((btn) => {
+    btn.addEventListener('click', () => retryFailedLocalMessage(Number(convId), btn.dataset.retryLocal));
+  });
+
+  if (opts.scrollToBottom !== false) {
+    requestAnimationFrame(() => {
+      listEl.scrollTop = listEl.scrollHeight;
+    });
+  }
+}
+
+function clearPendingChatImage() {
+  if (state.chatPendingImagePreviewUrl) {
+    try { URL.revokeObjectURL(state.chatPendingImagePreviewUrl); } catch {}
+  }
+  state.chatPendingImageFile = null;
+  state.chatPendingImagePreviewUrl = '';
+  const bar = $('#chatImagePreviewBar');
+  if (bar) bar.classList.add('hidden');
+  if ($('#chatImageInput')) $('#chatImageInput').value = '';
+}
+
+function selectChatImageFile(file) {
+  if (!file) return;
+  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+  if (!allowed.includes(file.type)) {
+    toast('Chỉ hỗ trợ ảnh định dạng JPEG, PNG, WebP hoặc GIF.', true);
+    if ($('#chatImageInput')) $('#chatImageInput').value = '';
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    toast('Dung lượng ảnh vượt quá giới hạn 5MB.', true);
+    if ($('#chatImageInput')) $('#chatImageInput').value = '';
+    return;
+  }
+  clearPendingChatImage();
+  state.chatPendingImageFile = file;
+  state.chatPendingImagePreviewUrl = URL.createObjectURL(file);
+  if ($('#chatPreviewThumb')) $('#chatPreviewThumb').src = state.chatPendingImagePreviewUrl;
+  if ($('#chatPreviewName')) $('#chatPreviewName').textContent = file.name || 'image';
+  if ($('#chatPreviewSize')) $('#chatPreviewSize').textContent = `${Math.max(1, Math.round(file.size / 1024))} KB`;
+  $('#chatImagePreviewBar')?.classList.remove('hidden');
+}
+
+function addOptimisticMessage(convId, payload) {
+  const clientMsgId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const optMsg = {
+    id: clientMsgId,
+    conversationId: Number(convId),
+    senderUserId: Number(state.user?.id),
+    messageType: payload.messageType || 'text',
+    content: payload.content || '',
+    localPreviewUrl: payload.localPreviewUrl || '',
+    metadata: payload.metadata || {},
+    clientMsgId,
+    _localStatus: 'sending',
+    _retryPayload: payload,
+    createdAt: new Date().toISOString()
+  };
+  const existing = state.chatOptimisticMsgsByConv.get(Number(convId)) || [];
+  state.chatOptimisticMsgsByConv.set(Number(convId), [...existing, optMsg]);
+  renderChatMessages(convId, { scrollToBottom: true });
+  return optMsg;
+}
+
+function settleOptimisticMessage(convId, clientMsgId, persistedMsg, failedErr = null) {
+  const optList = state.chatOptimisticMsgsByConv.get(Number(convId)) || [];
+  if (persistedMsg) {
+    state.chatOptimisticMsgsByConv.set(
+      Number(convId),
+      optList.filter((m) => m.clientMsgId !== clientMsgId)
+    );
+    const msgs = state.chatMessagesByConv.get(Number(convId)) || [];
+    if (!msgs.some((m) => Number(m.id) === Number(persistedMsg.id))) {
+      state.chatMessagesByConv.set(Number(convId), [...msgs, persistedMsg]);
+    }
+  } else {
+    state.chatOptimisticMsgsByConv.set(
+      Number(convId),
+      optList.map((m) => (m.clientMsgId === clientMsgId ? { ...m, _localStatus: 'failed', _error: failedErr } : m))
+    );
+  }
+  renderChatMessages(convId, { scrollToBottom: Boolean(persistedMsg) });
+}
+
+async function dispatchChatMessage(convId, payload, existingClientMsgId = '') {
+  const opt = existingClientMsgId
+    ? (state.chatOptimisticMsgsByConv.get(Number(convId)) || []).find((m) => m.clientMsgId === existingClientMsgId)
+    : addOptimisticMessage(convId, payload);
+  if (!opt) return;
+
+  opt._localStatus = 'sending';
+  renderChatMessages(convId, { scrollToBottom: false });
+
+  try {
+    let body;
+    if (payload.file) {
+      const fd = new FormData();
+      fd.append('image', payload.file);
+      fd.append('messageType', 'image');
+      fd.append('content', payload.content || '');
+      fd.append('clientMsgId', opt.clientMsgId);
+      body = fd;
+    } else {
+      body = {
+        messageType: payload.messageType || 'text',
+        content: payload.content || '',
+        metadata: payload.metadata || {},
+        clientMsgId: opt.clientMsgId
+      };
+    }
+
+    const res = await api(`/api/chat/conversations/${convId}/messages`, { method: 'POST', body });
+    setChatNetworkError(false);
+    settleOptimisticMessage(convId, opt.clientMsgId, res.message);
+    if (res.conversation) {
+      updateSingleConversationInState(res.conversation);
+      renderChatConversations();
+    }
+  } catch (err) {
+    setChatNetworkError(true);
+    settleOptimisticMessage(convId, opt.clientMsgId, null, err.message);
+    toast(err.message || 'Không gửi được tin nhắn.', true);
+  }
+}
+
+function retryFailedLocalMessage(convId, clientMsgId) {
+  const optList = state.chatOptimisticMsgsByConv.get(Number(convId)) || [];
+  const item = optList.find((m) => m.clientMsgId === clientMsgId);
+  if (!item || !item._retryPayload) return;
+  dispatchChatMessage(convId, item._retryPayload, clientMsgId);
+}
+
+function bindChatEvents() {
+  $('#chatToggleBtn')?.addEventListener('click', () => {
+    $('#cartDrawer')?.classList.add('hidden');
+    $('#notifDrawer')?.classList.add('hidden');
+    switchView('chat');
+  });
+
+  $('#storeChatInboxBtn')?.addEventListener('click', () => switchView('chat'));
+  $('#chatBrowseShopBtn')?.addEventListener('click', () => navigateMainNav('shop'));
+  $('#chatRefreshBtn')?.addEventListener('click', () => syncActiveChatQuietly());
+  $('#chatRetrySyncBtn')?.addEventListener('click', () => syncActiveChatQuietly());
+
+  $('#chatMobileBackBtn')?.addEventListener('click', () => {
+    $('#chatShell')?.classList.remove('is-thread-open');
+  });
+
+  let chatSearchTimer;
+  $('#chatSearchInput')?.addEventListener('input', (e) => {
+    state.chatSearchQuery = e.target.value || '';
+    clearTimeout(chatSearchTimer);
+    chatSearchTimer = setTimeout(() => loadChatConversations(true), 220);
+  });
+
+  $('#chatAttachImgBtn')?.addEventListener('click', () => $('#chatImageInput')?.click());
+  $('#chatImageInput')?.addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (file) selectChatImageFile(file);
+  });
+  $('#chatImageRemoveBtn')?.addEventListener('click', () => clearPendingChatImage());
+
+  $('#chatQuickToggleBtn')?.addEventListener('click', () => {
+    state.chatShowQuickReplies = !state.chatShowQuickReplies;
+    $('#chatQuickReplies')?.classList.toggle('hidden', !state.chatShowQuickReplies);
+  });
+
+  $('#chatScheduleToolBtn')?.addEventListener('click', () => {
+    const conv = state.chatConversations.find((c) => Number(c.id) === Number(state.activeChatId));
+    if (!conv) return;
+    const today = new Date().toISOString().slice(0, 10);
+    if ($('#chatExDate') && !$('#chatExDate').value) $('#chatExDate').value = today;
+    if ($('#chatExTime') && conv.product?.pickupStart) {
+      $('#chatExTime').value = `${conv.product.pickupStart} - ${conv.product.pickupEnd}`;
+    }
+    if ($('#chatExAddress') && conv.store?.address) {
+      $('#chatExAddress').value = conv.store.address;
+    }
+    if ($('#chatExCondition') && conv.product?.storageCondition) {
+      $('#chatExCondition').value = conv.product.expiryNote || conv.product.storageCondition;
+    }
+    $('#chatExchangeModal')?.classList.remove('hidden');
+  });
+
+  $('#closeChatExchangeBtn')?.addEventListener('click', () => $('#chatExchangeModal')?.classList.add('hidden'));
+  $('#cancelChatExchangeBtn')?.addEventListener('click', () => $('#chatExchangeModal')?.classList.add('hidden'));
+  $('#chatExchangeModal')?.addEventListener('click', (e) => {
+    if (e.target === $('#chatExchangeModal')) $('#chatExchangeModal').classList.add('hidden');
+  });
+
+  $('#chatExchangeForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.activeChatId) return;
+    const convId = Number(state.activeChatId);
+    const conv = state.chatConversations.find((c) => Number(c.id) === convId);
+    const metadata = {
+      pickupDate: $('#chatExDate')?.value || '',
+      pickupTime: $('#chatExTime')?.value.trim() || '',
+      quantity: Number($('#chatExQty')?.value || 1),
+      foodCondition: $('#chatExCondition')?.value.trim() || '',
+      address: $('#chatExAddress')?.value.trim() || '',
+      note: $('#chatExNote')?.value.trim() || '',
+      lat: conv?.store?.lat,
+      lng: conv?.store?.lng
+    };
+    const messageType = $('#chatExType')?.value || 'schedule_confirm';
+    $('#chatExchangeModal')?.classList.add('hidden');
+    await dispatchChatMessage(convId, {
+      messageType,
+      content: metadata.note || `${metadata.pickupDate} ${metadata.pickupTime}`.trim(),
+      metadata
+    });
+  });
+
+  $('#chatSendAddressBtn')?.addEventListener('click', async () => {
+    if (!state.activeChatId) return;
+    const conv = state.chatConversations.find((c) => Number(c.id) === Number(state.activeChatId));
+    if (!conv) return;
+    if (conv.viewerRoleInChat === 'receiver' && !conv.store?.address) {
+      const input = $('#chatMsgInput');
+      if (input) {
+        input.value = 'Bạn cho tôi xin địa chỉ và khung giờ nhận thực phẩm nhé!';
+        input.focus();
+      }
+      return;
+    }
+    const store = conv.store || {};
+    await dispatchChatMessage(conv.id, {
+      messageType: 'location',
+      content: store.address || 'Địa chỉ nhận thực phẩm',
+      metadata: {
+        storeName: store.name || conv.peer?.name || '',
+        address: store.address || '',
+        district: store.district || '',
+        pickupWindow: conv.product?.pickupStart ? `${conv.product.pickupStart} – ${conv.product.pickupEnd}` : '',
+        lat: store.lat,
+        lng: store.lng
+      }
+    });
+  });
+
+  $('#chatMsgInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      $('#chatComposerForm')?.requestSubmit();
+    }
+  });
+
+  $('#chatComposerForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!state.activeChatId) return;
+    const input = $('#chatMsgInput');
+    const content = (input?.value || '').trim();
+    const file = state.chatPendingImageFile;
+    if (!file && !content) {
+      toast('Vui lòng nhập tin nhắn hoặc chọn hình ảnh.', true);
+      return;
+    }
+    const localPreviewUrl = state.chatPendingImagePreviewUrl || '';
+    if (input) input.value = '';
+    const savedFile = file;
+    state.chatPendingImageFile = null;
+    state.chatPendingImagePreviewUrl = '';
+    $('#chatImagePreviewBar')?.classList.add('hidden');
+    if ($('#chatImageInput')) $('#chatImageInput').value = '';
+
+    await dispatchChatMessage(state.activeChatId, {
+      messageType: savedFile ? 'image' : 'text',
+      content,
+      file: savedFile,
+      localPreviewUrl
+    });
+    if (localPreviewUrl) {
+      setTimeout(() => { try { URL.revokeObjectURL(localPreviewUrl); } catch {} }, 10000);
+    }
+  });
+
+  $('#closeChatImageBtn')?.addEventListener('click', () => $('#chatImageModal')?.classList.add('hidden'));
+  $('#chatImageModal')?.addEventListener('click', (e) => {
+    if (e.target === $('#chatImageModal')) $('#chatImageModal').classList.add('hidden');
+  });
+
+  window.addEventListener('offline', () => {
+    if (state.activeView === 'chat') setChatNetworkError(true);
+  });
+  window.addEventListener('online', () => {
+    if (state.activeView === 'chat') {
+      setChatNetworkError(false);
+      syncActiveChatQuietly();
+    }
+  });
+}
+
 (async function boot() {
   bindEvents();
   bindCartEvents();
   bindCategoryPanel();
+  bindChatEvents();
   await ensureSession();
   const target = getRouteTarget();
   if (target.type === 'product-detail') {
