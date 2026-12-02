@@ -15,7 +15,10 @@ const state = {
   aiImageUrl: '/assets/bakery-box.svg',
   aiGeneratedUsed: false,
   map: null,
-  mapLayerGroup: null
+  mapLayerGroup: null,
+  favorites: loadFavorites(), // Set boxId, lưu ở localStorage['loop_favorites']
+  favOnly: false,
+  spinning: false
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -39,6 +42,119 @@ function toast(msg, isError = false) {
   el.textContent = msg;
   $('#toastContainer').appendChild(el);
   setTimeout(() => el.remove(), 3800);
+}
+
+/* ==================== HIỆU ỨNG TƯƠNG TÁC ==================== */
+function prefersReducedMotion() {
+  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+}
+
+// Chạy lại 1 class animation (gỡ, ép reflow, gắn lại; tự gỡ khi xong)
+function replayAnimation(el, cls) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
+}
+
+// Chuyển cảnh tab/view: fade + trượt 6px trong 240ms
+function animatePanel(el) {
+  replayAnimation(el, 'panel-enter');
+}
+
+function bumpCartIcon() {
+  replayAnimation($('#cartToggleBtn'), 'cart-bump');
+}
+
+// Đếm số tăng mượt từ giá trị đang hiển thị (lần đầu là 0) lên `to`
+function animateCount(el, to, format, duration = 800) {
+  if (!el) return;
+  const target = Number(to) || 0;
+  const from = Number(el.dataset.countVal) || 0;
+  el.dataset.countVal = String(target);
+  if (from === target || prefersReducedMotion()) {
+    el.textContent = format(target);
+    return;
+  }
+  const decimals = Math.min(2, (String(target).split('.')[1] || '').length);
+  const t0 = performance.now();
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    const val = from + (target - from) * eased;
+    el.textContent = format(p < 1 ? Number(val.toFixed(decimals)) : target);
+    if (p < 1 && el.dataset.countVal === String(target)) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// Pháo giấy ~35 mảnh xanh rừng / xanh lime / cam hoàng hôn, rơi trong 2s rồi tự dọn
+function launchEcoConfetti(count = 35) {
+  if (prefersReducedMotion()) return;
+  const colors = ['#0F5132', '#84CC16', '#FF6B35', '#157347', '#A3E635', '#F97316'];
+  const layer = document.createElement('div');
+  layer.className = 'eco-confetti';
+  layer.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < count; i++) {
+    const piece = document.createElement('i');
+    const size = 6 + Math.random() * 6;
+    const isStrip = Math.random() < 0.5;
+    piece.style.left = `${Math.random() * 100}vw`;
+    piece.style.width = `${size}px`;
+    piece.style.height = `${isStrip ? size * 0.45 : size}px`;
+    piece.style.background = colors[i % colors.length];
+    piece.style.borderRadius = !isStrip && Math.random() < 0.4 ? '50%' : '2px';
+    piece.style.setProperty('--dx', `${Math.round((Math.random() * 2 - 1) * 90)}px`);
+    piece.style.setProperty('--rot', `${Math.round((Math.random() * 2 - 1) * 540)}deg`);
+    piece.style.animationDelay = `${(Math.random() * 0.35).toFixed(2)}s`;
+    piece.style.animationDuration = `${(1.3 + Math.random() * 0.35).toFixed(2)}s`;
+    layer.appendChild(piece);
+  }
+  document.body.appendChild(layer);
+  setTimeout(() => layer.remove(), 2050);
+}
+
+/* ==================== YÊU THÍCH (localStorage) ==================== */
+function loadFavorites() {
+  try {
+    const arr = JSON.parse(localStorage.getItem('loop_favorites') || '[]');
+    return new Set(Array.isArray(arr) ? arr.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveFavorites() {
+  try {
+    localStorage.setItem('loop_favorites', JSON.stringify([...state.favorites]));
+  } catch {}
+}
+
+function updateFavChip() {
+  const chip = $('#favFilterChip');
+  if (!chip) return;
+  chip.setAttribute('aria-pressed', String(state.favOnly));
+  $('#favChipCount').textContent = state.favorites.size;
+}
+
+function toggleFavorite(boxId, btn) {
+  const isFav = !state.favorites.has(boxId);
+  if (isFav) state.favorites.add(boxId);
+  else state.favorites.delete(boxId);
+  saveFavorites();
+  updateFavChip();
+  if (btn) {
+    btn.classList.toggle('is-fav', isFav);
+    btn.setAttribute('aria-pressed', String(isFav));
+    btn.setAttribute('aria-label', isFav ? 'Bỏ thích Box này' : 'Thả tim Box này');
+    if (isFav) replayAnimation(btn, 'pop');
+  }
+  // Đang lọc "Đã thích" mà bỏ tim thì thẻ đó phải biến khỏi danh sách
+  if (state.favOnly && !isFav) {
+    applyClientBoxFilters();
+    renderBoxes();
+  }
 }
 
 async function api(url, opts = {}) {
@@ -172,6 +288,7 @@ async function restorePendingPurchaseAction() {
     if (action === 'add_to_cart') {
       await api('/api/cart/add', { method: 'POST', body: { boxId: box.id, quantity } });
       toast(`🛒 Đã thêm "${box.title}" vào giỏ hàng!`);
+      bumpCartIcon();
       await loadCart();
     } else if (action === 'buy_now') {
       await openBoxModal(box.id, { initialQty: quantity, showBuyNow: true });
@@ -427,6 +544,7 @@ async function switchView(view) {
   state.activeView = view;
   $$('.tab-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${view}`));
+  animatePanel($(`#view-${view}`));
 
   // If user switches to a view requiring higher/different role, auto demo-login cleanly when demo auth is enabled
   if (state.demoAuthEnabled) {
@@ -486,10 +604,11 @@ async function loadProfileWorkspace() {
 async function loadPublicStats() {
   try {
     const { stats } = await api('/api/public/stats');
-    $('#statRescuedBoxes').textContent = stats.rescuedBoxes;
-    $('#statRescuedKg').textContent = `${stats.rescuedKg} kg`;
-    $('#statSavedVnd').textContent = fmtVnd(stats.savedVnd);
-    $('#statActiveStores').textContent = stats.activeStores;
+    // Đếm tăng mượt trong 800ms (lần đầu từ 0, các lần sau từ số đang hiển thị)
+    animateCount($('#statRescuedBoxes'), stats.rescuedBoxes, (v) => String(v));
+    animateCount($('#statRescuedKg'), stats.rescuedKg, (v) => `${v} kg`);
+    animateCount($('#statSavedVnd'), stats.savedVnd, (v) => fmtVnd(Math.round(v)));
+    animateCount($('#statActiveStores'), stats.activeStores, (v) => String(v));
   } catch {}
 }
 
@@ -718,18 +837,28 @@ async function loadStoresAndBoxes() {
     api(`/api/stores?lat=${state.smartProfile?.lat || 16.0738}&lng=${state.smartProfile?.lng || 108.1499}`)
   ]);
   state.allBoxes = boxesRes.boxes;
-  state.boxes = cat === 'all' ? boxesRes.boxes : boxesRes.boxes.filter((b) => b.category === cat);
+  applyClientBoxFilters(cat);
   state.stores = storesRes.stores;
   updateCategoryUI();
   renderBoxes();
   renderDanangMap();
 }
 
+// Lọc phía client: loại Box và chip "❤️ Đã thích"
+function applyClientBoxFilters(cat = $('#filterCategory').value) {
+  let list = state.allBoxes || [];
+  if (cat !== 'all') list = list.filter((b) => b.category === cat);
+  if (state.favOnly) list = list.filter((b) => state.favorites.has(Number(b.id)));
+  state.boxes = list;
+}
+
 function renderListingHeader() {
   const count = $('#listingCount');
   if (!count) return;
   count.textContent = state.boxes.length;
+  updateFavChip();
   const chips = [];
+  if (state.favOnly) chips.push('❤️ Đã thích');
   const cat = $('#filterCategory').value;
   const q = $('#filterSearch').value.trim();
   const dist = $('#filterDistrict').value;
@@ -791,7 +920,10 @@ function renderBoxes() {
   const grid = $('#boxesGrid');
   renderListingHeader();
   if (state.boxes.length === 0) {
-    grid.innerHTML = '<div class="card full-span listing-empty"><p class="muted">Không có Surprise Box nào khớp bộ lọc hiện tại. Hãy thử mở rộng khoảng cách hoặc mức giá.</p></div>';
+    const msg = state.favOnly
+      ? 'Chưa có Box yêu thích nào đang mở bán khớp bộ lọc. Bấm ♥ trên thẻ để lưu Box bạn thích nhé!'
+      : 'Không có Surprise Box nào khớp bộ lọc hiện tại. Hãy thử mở rộng khoảng cách hoặc mức giá.';
+    grid.innerHTML = `<div class="card full-span listing-empty"><p class="muted">${esc(msg)}</p></div>`;
     return;
   }
   const now = new Date();
@@ -801,11 +933,13 @@ function renderBoxes() {
       const total = Math.max(b.quantityTotal || b.quantityLeft, b.quantityLeft, 1);
       const stockPct = Math.round((b.quantityLeft / total) * 100);
       const low = b.quantityLeft <= 2;
+      const fav = state.favorites.has(Number(b.id));
       return `
-      <article class="box-card${low ? ' is-low' : ''}">
+      <article class="box-card${low ? ' is-low' : ''}" data-box-id="${b.id}">
         <div class="box-img-wrap">
           ${foodImg(b.imageUrl, b.category, b.title)}
           <div class="box-badges">
+            <button type="button" class="fav-btn${fav ? ' is-fav' : ''}" data-fav-box="${b.id}" aria-pressed="${fav}" aria-label="${fav ? 'Bỏ thích Box này' : 'Thả tim Box này'}">♥</button>
             <span class="badge-cat">${esc(catLabel(b.category))}</span>
           </div>
           <span class="discount-tag">-${pct}%</span>
@@ -843,6 +977,61 @@ function renderBoxes() {
   $$('[data-open-box]').forEach((btn) => {
     btn.addEventListener('click', () => openBoxModal(Number(btn.dataset.openBox)));
   });
+  $$('#boxesGrid [data-fav-box]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation(); // không mở modal chi tiết gói
+      toggleFavorite(Number(btn.dataset.favBox), btn);
+    });
+  });
+}
+
+// 🎲 Hôm nay cứu gì?: viền sáng nhảy ngẫu nhiên qua 4–5 thẻ trong 1.1s rồi mở gói được chọn
+async function mysterySpin() {
+  if (state.spinning) return;
+  const candidates = state.boxes.filter((b) => b.quantityLeft > 0 && b.status === 'active');
+  if (candidates.length === 0) {
+    toast('Hiện chưa có Box nào còn hàng khớp bộ lọc. Thử bỏ bớt bộ lọc nhé!', true);
+    return;
+  }
+  const selectedBox = candidates[Math.floor(Math.random() * candidates.length)];
+  const cards = $$('#boxesGrid .box-card[data-box-id]');
+  const winnerCard = cards.find((c) => Number(c.dataset.boxId) === Number(selectedBox.id));
+  const btn = $('#mysterySpinBtn');
+
+  state.spinning = true;
+  btn.disabled = true;
+  btn.classList.add('is-spinning');
+  toast('🎲 Đang tung xúc xắc tìm Box chân ái cho bạn...');
+
+  const duration = 1100;
+  const hops = 4 + Math.floor(Math.random() * 2); // 4–5 bước nhảy, bước cuối là thẻ trúng
+  const clear = () => cards.forEach((c) => c.classList.remove('spin-highlight', 'spin-winner'));
+  if (!prefersReducedMotion() && cards.length > 1) {
+    $('#boxesGrid').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    let prev = null;
+    for (let i = 0; i < hops; i++) {
+      const isLast = i === hops - 1;
+      let card = isLast ? winnerCard : null;
+      if (!card) {
+        const pool = cards.filter((c) => c !== prev && c !== winnerCard);
+        card = (pool.length ? pool : cards)[Math.floor(Math.random() * (pool.length || cards.length))];
+      }
+      clear();
+      if (card) card.classList.add(isLast ? 'spin-winner' : 'spin-highlight');
+      prev = card;
+      await new Promise((r) => setTimeout(r, duration / hops));
+    }
+  } else {
+    winnerCard?.classList.add('spin-winner');
+    await new Promise((r) => setTimeout(r, duration));
+  }
+
+  clear();
+  btn.classList.remove('is-spinning');
+  btn.disabled = false;
+  state.spinning = false;
+  await openBoxModal(selectedBox.id);
 }
 
 function renderDanangMap() {
@@ -996,6 +1185,7 @@ async function openBoxModal(boxId, opts = {}) {
         await api('/api/cart/add', { method: 'POST', body: { boxId: box.id, quantity: qty } });
         toast(`🛒 Đã thêm "${box.title}" vào giỏ hàng!`);
         $('#boxModal').classList.add('hidden');
+        bumpCartIcon();
         await loadCart();
       } catch (err) {
         toast(err.message, true);
@@ -1082,6 +1272,7 @@ async function showOrderSuccessModal(placedOrders) {
     switchRescuerTab('orders');
   });
   $('#orderSuccessModal').classList.remove('hidden');
+  launchEcoConfetti();
 }
 
 async function loadMyOrders() {
@@ -1199,6 +1390,7 @@ function switchRescuerTab(tab) {
   $('#rescuer-tab-explore').classList.toggle('hidden', tab !== 'explore');
   $('#rescuer-tab-orders').classList.toggle('hidden', tab !== 'orders');
   $('#rescuer-tab-impact').classList.toggle('hidden', tab !== 'impact');
+  animatePanel($(`#rescuer-tab-${tab}`));
   if (tab === 'explore' && state.map) setTimeout(() => state.map.invalidateSize(), 100);
   if (tab === 'orders') loadMyOrders();
   if (tab === 'impact') {
@@ -1538,6 +1730,13 @@ function bindEvents() {
     $(id).addEventListener('input', loadStoresAndBoxes);
     $(id).addEventListener('change', loadStoresAndBoxes);
   });
+  $('#mysterySpinBtn').addEventListener('click', mysterySpin);
+  $('#favFilterChip').addEventListener('click', () => {
+    state.favOnly = !state.favOnly;
+    applyClientBoxFilters();
+    renderBoxes();
+  });
+  updateFavChip();
 
   // Notifications drawer
   $('#notifToggleBtn').addEventListener('click', () => {

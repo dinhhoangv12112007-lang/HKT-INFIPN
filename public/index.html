@@ -25,9 +25,9 @@
       </div>
 
       <nav class="role-tabs" aria-label="Chuyển không gian vai trò">
-        <button class="tab-btn active" id="navHomeBtn" data-view="rescuer" type="button" title="Quay về trang chủ">🏠 Trang chủ</button>
-        <button class="tab-btn" data-view="store" type="button">Cửa hàng (Provider)</button>
-        <button class="tab-btn" data-view="admin" type="button">Quản trị viên</button>
+        <button class="tab-btn active" id="navHomeBtn" data-view="rescuer" type="button" title="Quay về trang chủ"><span class="tab-ico" aria-hidden="true">🏠</span> Trang chủ</button>
+        <button class="tab-btn" data-view="store" type="button"><span class="tab-ico" aria-hidden="true">🏪</span> Cửa hàng (Provider)</button>
+        <button class="tab-btn" data-view="admin" type="button"><span class="tab-ico" aria-hidden="true">🛡️</span> Quản trị viên</button>
       </nav>
 
       <div class="topbar-actions">
@@ -262,15 +262,18 @@
 
       <!-- Rescuer Sub-tabs -->
       <div class="subtabs">
-        <button class="subtab active" data-rescuer-tab="explore">🛍️ Khám phá Surprise Box</button>
-        <button class="subtab" data-rescuer-tab="orders">📱 Đơn hàng &amp; QR nhận hàng (<span id="myOrdersCount">0</span>)</button>
-        <button class="subtab" data-rescuer-tab="impact">🌱 LOOP Impact &amp; Xếp hạng</button>
+        <button type="button" class="subtab active" data-rescuer-tab="explore"><span class="subtab-ico" aria-hidden="true">🛍️</span> Khám phá Surprise Box</button>
+        <button type="button" class="subtab" data-rescuer-tab="orders"><span class="subtab-ico" aria-hidden="true">📱</span> Đơn hàng &amp; QR nhận hàng (<span id="myOrdersCount">0</span>)</button>
+        <button type="button" class="subtab" data-rescuer-tab="impact"><span class="subtab-ico" aria-hidden="true">🌱</span> LOOP Impact &amp; Xếp hạng</button>
       </div>
 
       <!-- Tab: Explore Boxes + Da Nang Map -->
       <div id="rescuer-tab-explore">
         <div class="filters-bar card">
-          <input type="text" id="filterSearch" placeholder="Tìm bánh, cơm trưa, salad, tên quán..." />
+          <div class="filter-search-group">
+            <input type="text" id="filterSearch" placeholder="Tìm bánh, cơm trưa, salad, tên quán..." />
+            <button type="button" class="spin-btn" id="mysterySpinBtn" title="Để LOOP chọn ngẫu nhiên một Box còn hàng cho bạn">🎲 Hôm nay cứu gì?</button>
+          </div>
           <button type="button" class="cat-trigger" id="catTrigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="catPanel">
             <img class="cat-trigger-icon" id="catTriggerIcon" src="/assets/box-cat-all.svg" alt="" />
             <span class="cat-trigger-label" id="catTriggerLabel">Tất cả Box</span>
@@ -306,6 +309,7 @@
             <option value="distance">Gần tôi nhất</option>
             <option value="price">Giá thấp nhất</option>
           </select>
+          <button type="button" class="fav-chip" id="favFilterChip" aria-pressed="false" title="Chỉ hiện các Box bạn đã thả tim">❤️ Đã thích <span class="fav-chip-count" id="favChipCount">0</span></button>
         </div>
 
         <div class="explore-layout">
