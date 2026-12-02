@@ -1097,7 +1097,7 @@ async function loadMyImpact() {
       <div class="small-note muted">Tiến độ: <strong>${impact.monthlyChallenge.current}/${impact.monthlyChallenge.target} gói</strong> (${impact.monthlyChallenge.percent}%)</div>
     </div>
 
-    <div class="card">
+    <div class="card" id="impactBadgesSection" style="scroll-margin-top:84px">
       <h3>🏅 Huy hiệu LOOP Impact</h3>
       <div class="badges-grid">
         ${impact.badges
@@ -1148,7 +1148,17 @@ function switchRescuerTab(tab) {
   $('#rescuer-tab-impact').classList.toggle('hidden', tab !== 'impact');
   if (tab === 'explore' && state.map) setTimeout(() => state.map.invalidateSize(), 100);
   if (tab === 'orders') loadMyOrders();
-  if (tab === 'impact') loadMyImpact();
+  if (tab === 'impact') {
+    loadMyImpact()
+      .catch(() => {})
+      .then(() => {
+        if (state.rescuerTab !== 'impact') return;
+        requestAnimationFrame(() => {
+          const badges = $('#impactBadgesSection');
+          if (badges) badges.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      });
+  }
 }
 
 /* ==================== VIEW 2: STORE ==================== */
