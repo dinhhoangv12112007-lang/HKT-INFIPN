@@ -300,7 +300,7 @@ export function seedIfEmpty() {
 }
 
 // Đồng bộ bộ sản phẩm ảnh thật (server/foodCatalog.js) vào DB. Idempotent, nhận diện sản phẩm theo imageUrl:
-// - Có sẵn (cùng imageUrl): không đụng tới (giữ tồn kho đã bán).
+// - Có sẵn (cùng imageUrl): không đụng tới (giữ tồn kho đã bán), trừ bước điều chỉnh giá 2026-12-02 bên dưới.
 // - Có gói seed cũ trùng `legacyTitle`: cập nhật tại chỗ (giữ id và lịch sử đơn).
 // - Chưa có: thêm mới.
 export function syncFoodCatalog() {
@@ -328,9 +328,20 @@ export function syncFoodCatalog() {
   ];
   const insertBox = db.prepare(`INSERT INTO food_boxes (storeId, ${fields.join(', ')}) VALUES (?, ${fields.map(() => '?').join(', ')})`);
   const updateBox = db.prepare(`UPDATE food_boxes SET ${fields.map((f) => `${f} = ?`).join(', ')} WHERE id = ?`);
+  const updatePrice = db.prepare('UPDATE food_boxes SET originalPrice = ?, rescuePrice = ? WHERE id = ?');
+  // Điều chỉnh giá 2026-12-02: gói có giá bán > 30.000đ giảm 10% cả giá bán lẫn giá gốc (làm tròn nghìn).
+  // DB cũ còn đúng giá seed trước điều chỉnh (giảm 10% rồi làm tròn ra đúng giá catalog mới) thì cập nhật;
+  // giá cửa hàng đã tự sửa thì giữ nguyên. Idempotent vì giá mới giảm tiếp 10% không còn khớp catalog.
+  const cut10 = (v) => Math.round((v * 0.9) / 1000) * 1000;
 
   for (const p of FOOD_PRODUCTS) {
-    if (db.prepare('SELECT id FROM food_boxes WHERE imageUrl = ?').get(p.img)) continue;
+    const existing = db.prepare('SELECT id, originalPrice, rescuePrice FROM food_boxes WHERE imageUrl = ?').get(p.img);
+    if (existing) {
+      if (existing.rescuePrice > 30000 && cut10(existing.rescuePrice) === p.rescuePrice && cut10(existing.originalPrice) === p.originalPrice) {
+        updatePrice.run(p.originalPrice, p.rescuePrice, existing.id);
+      }
+      continue;
+    }
     const legacy = p.legacyTitle ? db.prepare('SELECT id FROM food_boxes WHERE title = ? ORDER BY id LIMIT 1').get(p.legacyTitle) : null;
     if (legacy) {
       updateBox.run(...values(p), legacy.id);

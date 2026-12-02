@@ -657,6 +657,18 @@ rescuerRouter.post('/orders/:id/cancel', requireAuth, (req, res) => {
   }
 });
 
+// Người mua tự xác nhận đã nhận hàng (đơn reserved -> picked_up).
+rescuerRouter.post('/orders/:id/receive', requireAuth, (req, res) => {
+  const order = db.prepare('SELECT id, status FROM orders WHERE id = ? AND userId = ?').get(req.params.id, req.user.id);
+  if (!order) return res.status(404).json({ error: 'Không tìm thấy đơn hàng.' });
+  if (order.status !== 'reserved') {
+    return res.status(409).json({ error: 'Chỉ xác nhận được đơn đang chờ nhận.' });
+  }
+  const upd = db.prepare("UPDATE orders SET status = 'picked_up', pickedUpAt = datetime('now') WHERE id = ? AND status = 'reserved'").run(order.id);
+  if (upd.changes === 0) return res.status(409).json({ error: 'Đơn đã được xử lý.' });
+  return res.json({ ok: true, message: 'Đã xác nhận nhận hàng.' });
+});
+
 rescuerRouter.get('/orders/mine', requireAuth, async (req, res) => {
   const rows = db.prepare(`
     SELECT o.*, fb.title AS boxTitle, fb.imageUrl AS boxImageUrl, fb.category AS boxCategory, fb.allergens, fb.storageCondition,

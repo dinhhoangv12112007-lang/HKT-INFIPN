@@ -285,19 +285,179 @@ async function ensureSession() {
   updateUserHeader();
 }
 
-function openAuthModal(mode = 'login') {
-  setAuthTab(mode);
+/* ---- Không gian theo vai trò: buyer (rescuer/khách) | provider (store) | admin ---- */
+const SPACE_HOME_VIEW = { buyer: 'home', provider: 'store', admin: 'admin' };
+// View mà mỗi không gian được phép mở (profile dùng chung)
+const SPACE_VIEWS = {
+  buyer: ['home', 'rescuer', 'product-detail'],
+  provider: ['store'],
+  admin: ['admin']
+};
+const SPACE_LABEL = { buyer: 'Không gian Người mua', provider: 'Kênh Đối tác Cửa hàng', admin: 'Trung tâm Quản trị' };
+const ROLE_LABEL = { rescuer: 'Người mua', store: 'Đối tác Cửa hàng', admin: 'Quản trị viên' };
+
+function roleToSpace(role) {
+  if (role === 'store') return 'provider';
+  if (role === 'admin') return 'admin';
+  return 'buyer';
+}
+
+function currentSpace() {
+  return roleToSpace(state.user?.role);
+}
+
+// Gắn body[data-space]; CSS ẩn mọi phần tử [data-spaces] không thuộc không gian hiện tại
+function applyRoleSpace() {
+  const space = currentSpace();
+  document.body.dataset.space = space;
+  if (space !== 'buyer') $('#cartDrawer')?.classList.add('hidden');
+  $$('[data-demo-role]').forEach((b) => {
+    b.classList.toggle('active', Boolean(state.user) && roleToSpace(b.dataset.demoRole) === space);
+  });
+}
+
+// Đồng bộ trạng thái active của menu topbar theo view/tab đang mở
+function syncSpaceNav() {
+  const v = state.activeView;
+  const setActive = (b, on) => {
+    b.classList.toggle('active', on);
+    if (on) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  };
+  $$('[data-buyer-tab]').forEach((b) => setActive(b, v === 'rescuer' && b.dataset.buyerTab === (state.rescuerTab || 'explore')));
+  $$('[data-provider-tab]').forEach((b) => setActive(b, v === 'store' && b.dataset.providerTab === (state.providerTab || 'boxes')));
+  $$('[data-admin-home]').forEach((b) => setActive(b, v === 'admin'));
+}
+
+function switchProviderTab(tab) {
+  state.providerTab = tab;
+  $$('[data-provider-panel]').forEach((p) => p.classList.toggle('hidden', p.dataset.providerPanel !== tab));
+  syncSpaceNav();
+  animatePanel($(`#provider-panel-${tab}`));
+}
+
+async function goProviderTab(tab) {
+  state.providerTab = tab;
+  if (state.activeView !== 'store') {
+    await switchView('store');
+    if (state.activeView !== 'store') return;
+  } else {
+    switchProviderTab(tab);
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function goBuyerTab(tab) {
+  if (tab === 'explore') {
+    await goHome();
+    return;
+  }
+  if (state.activeView !== 'rescuer') await switchView('rescuer');
+  if (state.activeView === 'rescuer') switchRescuerTab(tab);
+}
+
+/* ---- Cổng đăng nhập / đăng ký theo vai trò ---- */
+const AUTH_PORTAL_NAME = { buyer: 'Người mua', provider: 'Đối tác Cửa hàng', admin: 'Quản trị viên' };
+const AUTH_PORTAL_COPY = {
+  buyer: {
+    title: 'Chào mừng trở lại LOOP',
+    sub: 'Đăng nhập để giải cứu Surprise Box và nhận hàng bằng mã QR tại Đà Nẵng.',
+    submit: 'Đăng nhập Người mua',
+    register: 'Đăng ký miễn phí ngay',
+    regRole: 'rescuer'
+  },
+  provider: {
+    title: 'Kênh Đối tác Cửa hàng',
+    sub: 'Quản lý Surprise Box, đăng Box bằng AI và quét QR giao hàng cho khách.',
+    submit: 'Vào Kênh Đối tác Cửa hàng',
+    register: 'Đăng ký trở thành Đối tác',
+    regRole: 'store'
+  },
+  admin: {
+    title: 'Trung tâm Quản trị LOOP',
+    sub: 'Chỉ dành cho tài khoản Quản trị viên hệ thống.',
+    submit: 'Đăng nhập Quản trị',
+    register: null,
+    regRole: null
+  }
+};
+
+function setRegisterRole(role) {
+  const r = role === 'store' ? 'store' : 'rescuer';
+  $('#regRole').value = r;
+  $$('input[name="regRoleRadio"]').forEach((radio) => {
+    radio.checked = radio.value === r;
+    radio.closest('.role-choice-card')?.classList.toggle('selected', radio.checked);
+  });
+  const label = $('#registerSubmitLabel');
+  if (label) label.textContent = r === 'store' ? 'Tạo tài khoản Đối tác Cửa hàng' : 'Tạo tài khoản Người mua';
+  const note = $('#regRoleNote');
+  if (note) {
+    note.textContent =
+      r === 'store'
+        ? 'Sau khi tạo tài khoản, bạn vào Kênh Đối tác Cửa hàng để khai báo thông tin quán (chờ Admin duyệt) rồi đăng Surprise Box.'
+        : 'Sau khi tạo tài khoản, bạn vào thẳng không gian mua sắm & giải cứu thực phẩm.';
+  }
+}
+
+function setAuthPortal(portal) {
+  const p = AUTH_PORTAL_COPY[portal] ? portal : 'buyer';
+  const copy = AUTH_PORTAL_COPY[p];
+  state.authPortal = p;
+  $$('[data-auth-portal]').forEach((b) => {
+    const on = b.dataset.authPortal === p;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-checked', String(on));
+  });
+  $('#loginPortalTitle').textContent = copy.title;
+  $('#loginPortalSub').textContent = copy.sub;
+  $('#loginSubmitLabel').textContent = copy.submit;
+  $$('.fill-chip[data-portal]').forEach((c) => c.classList.toggle('hidden', c.dataset.portal !== p));
+  $('#loginRegisterHint')?.classList.toggle('hidden', !copy.register);
+  if (copy.register) $('#loginRegisterLink').textContent = copy.register;
+  $('#authModal .auth-shell')?.setAttribute('data-portal', p);
+  if (copy.regRole) setRegisterRole(copy.regRole);
+}
+
+// Nhận 'login' | 'register' hoặc { tab, portal }. Không truyền portal → theo không gian hiện tại (khách = buyer)
+function openAuthModal(arg = 'login') {
+  const opts = typeof arg === 'string' ? { tab: arg } : arg || {};
+  const tab = opts.tab || 'login';
+  setAuthPortal(opts.portal || currentSpace());
+  setAuthTab(tab);
   showAuthError('');
   $('#authModal')?.classList.remove('hidden');
   requestAnimationFrame(() => {
-    const focusEl = mode === 'register' ? $('#regName') : $('#loginEmail');
+    const focusEl = tab === 'register' ? $('#regName') : $('#loginEmail');
     focusEl?.focus();
   });
 }
 
 function requireAdminLogin() {
   toast('Chỉ tài khoản Quản trị viên mới có quyền truy cập khu vực này. Vui lòng đăng nhập bằng tài khoản Admin.', true);
-  openAuthModal('login');
+  openAuthModal({ tab: 'login', portal: 'admin' });
+}
+
+// Sau khi đăng nhập/đăng ký: đưa người dùng vào đúng không gian theo role thật của tài khoản
+async function enterSpaceAfterAuth(user, greeting) {
+  const space = roleToSpace(user.role);
+  toast(`${greeting} Chào mừng vào ${SPACE_LABEL[space]}.`);
+  if (space !== 'buyer') {
+    // Tài khoản Cửa hàng/Quản trị không mua hàng: bỏ thao tác mua dở của khách, vào thẳng không gian của mình
+    state.pendingPurchaseAction = null;
+    await switchView(SPACE_HOME_VIEW[space]);
+    return;
+  }
+  await loadFavoritesFromServer();
+  await loadCart();
+  if (state.pendingPurchaseAction) {
+    if (state.activeView !== 'product-detail') await switchView('rescuer');
+    await restorePendingPurchaseAction();
+  } else if (state.activeView === 'rescuer') {
+    await loadRescuerWorkspace();
+  } else {
+    await loadPublicStats();
+  }
 }
 
 async function demoLogin(role, switchTab = true) {
@@ -316,9 +476,10 @@ async function demoLogin(role, switchTab = true) {
   updateUserHeader();
   await loadFavoritesFromServer();
   if (switchTab) {
-    await switchView(role);
+    const space = roleToSpace(data.user.role);
+    await switchView(SPACE_HOME_VIEW[space]);
     await loadCart();
-    toast(`Đã chuyển sang tài khoản: ${data.user.name}`);
+    toast(`Đã chuyển sang ${SPACE_LABEL[space]}: ${data.user.name}`);
     await restorePendingPurchaseAction();
   }
 }
@@ -357,6 +518,10 @@ async function restorePendingPurchaseAction() {
   const pending = state.pendingPurchaseAction;
   if (!pending || !state.token || !state.user) return;
   state.pendingPurchaseAction = null;
+  if (currentSpace() !== 'buyer') {
+    toast('Tài khoản Cửa hàng/Quản trị không mua hàng. Hãy đăng nhập tài khoản Người mua để tiếp tục đặt Box.', true);
+    return;
+  }
   const { productId, quantity, action } = pending;
   try {
     if (action === 'open_chat_inbox') {
@@ -420,9 +585,7 @@ function renderAvatarEl(el, user, fallbackChar = '?') {
 }
 
 function updateUserHeader() {
-  $$('[data-view="admin"], [data-user-view="admin"]').forEach((el) => {
-    el.classList.toggle('hidden', state.user?.role !== 'admin');
-  });
+  applyRoleSpace();
   const avatarEl = $('#userAvatar');
   const caretEl = $('#userPillCaret');
   const userMenuWrap = $('#userMenuWrap');
@@ -439,7 +602,7 @@ function updateUserHeader() {
     syncChatDockAuthState();
     return;
   }
-  const roleLabel = { rescuer: 'Thành viên', store: 'Cửa hàng', admin: 'Admin' }[state.user.role] || state.user.role;
+  const roleLabel = ROLE_LABEL[state.user.role] || state.user.role;
   const shortName = String(state.user.name || '').split('(')[0].trim() || state.user.name;
   $('#userNameLabel').textContent = shortName;
   renderAvatarEl(avatarEl, state.user, 'L');
@@ -669,6 +832,11 @@ function setMainNavActive(navKey) {
 }
 
 async function navigateMainNav(navKey, opts = {}) {
+  // Điều hướng công khai (Trang chủ/Cửa hàng/Giới thiệu) chỉ thuộc không gian Người mua
+  if (currentSpace() !== 'buyer') {
+    await goHome();
+    return;
+  }
   ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#storeDetailModal', '#contactSellerModal', '#legalModal', '#authModal'].forEach((sel) => {
     const el = $(sel);
     if (el) el.classList.add('hidden');
@@ -710,6 +878,21 @@ async function switchView(view, opts = {}) {
     await openChatDock(opts);
     return;
   }
+  applyRoleSpace();
+  const space = currentSpace();
+  // Mỗi vai trò chỉ vào được không gian của mình (+ hồ sơ cá nhân), không tự đổi tài khoản hộ người dùng
+  if (view !== 'profile' && !SPACE_VIEWS[space].includes(view)) {
+    if (view === 'admin') {
+      requireAdminLogin();
+      return;
+    }
+    if (view === 'store' && space === 'buyer') {
+      toast('Kênh Đối tác Cửa hàng chỉ dành cho tài khoản Cửa hàng. Vui lòng đăng nhập hoặc đăng ký tài khoản Đối tác.');
+      openAuthModal({ tab: 'login', portal: 'provider' });
+      return;
+    }
+    view = SPACE_HOME_VIEW[space];
+  }
   if (view === 'admin' && state.user?.role !== 'admin') {
     requireAdminLogin();
     return;
@@ -727,14 +910,9 @@ async function switchView(view, opts = {}) {
   else setMainNavActive('');
 
   $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${view}`));
+  if (view === 'store') switchProviderTab(state.providerTab || 'boxes');
+  syncSpaceNav();
   animatePanel($(`#view-${view}`));
-
-  // If user switches to a view requiring higher/different role, auto demo-login cleanly when demo auth is enabled
-  if (state.demoAuthEnabled) {
-    if (view === 'store' && state.user?.role === 'rescuer') {
-      await demoLogin('store', false);
-    }
-  }
 
   if (view === 'home') {
     await Promise.all([loadPublicStats(), loadHomeShowcase()]);
@@ -778,8 +956,8 @@ async function loadProfileWorkspace() {
   }
   if (!state.token) {
     toast('Vui lòng đăng nhập để xem hồ sơ cá nhân.', true);
-    $('#authModal')?.classList.remove('hidden');
     await switchView('rescuer');
+    openAuthModal({ tab: 'login' });
     return;
   }
   try {
@@ -1870,7 +2048,7 @@ async function openStoreDetailModal(storeId) {
                   ${foodImg(b.imageUrl, b.category, b.title, 'compact-thumb')}
                   <div style="flex:1;min-width:0;text-align:left">
                     <strong>${esc(b.title)}</strong>
-                    <div class="small-note muted" style="margin:2px 0 0">Còn ${b.quantityLeft}/${b.quantityTotal} · Nhận ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</div>
+                    <div class="small-note muted" style="margin:2px 0 0">Còn ${Math.min(b.quantityLeft, b.quantityTotal)}/${b.quantityTotal} · Nhận ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</div>
                   </div>
                   <div class="price-now">${b.rescuePrice === 0 ? 'Miễn phí' : fmtVnd(b.rescuePrice)}</div>
                 </button>`).join('')}
@@ -2800,12 +2978,252 @@ async function showOrderSuccessModal(placedOrders) {
   launchEcoConfetti();
 }
 
+/* ==================== ĐƠN HÀNG: 3 TAB (Chờ nhận / Đã nhận / Đã hủy) ==================== */
+const ORDER_TABS = {
+  reserved: { label: 'Chờ nhận', icon: '⏳', empty: 'Các đơn bạn đã đặt và đang chờ đến lấy sẽ hiện ở đây.' },
+  picked_up: { label: 'Đã nhận', icon: '✅', empty: 'Những đơn bạn đã nhận thành công sẽ hiện ở đây.' },
+  cancelled: { label: 'Đã hủy', icon: '🚫', empty: 'Những đơn đã hủy sẽ hiện ở đây.' }
+};
+// Gộp các trạng thái đơn về 3 nhóm hiển thị.
+const ORDER_GROUP = { reserved: 'reserved', pending: 'reserved', ready: 'reserved', picked_up: 'picked_up', completed: 'picked_up', cancelled: 'cancelled', expired: 'cancelled' };
+const orderGroup = (o) => ORDER_GROUP[o.status] || 'reserved';
+const PAYMENT_LABELS = { momo: '💜 Ví MoMo', vnpay: '🔵 VNPay QR', cash: '💵 Tiền mặt tại quầy' };
+
+// Dữ liệu mẫu (cùng cấu trúc với /api/orders/mine) để xem giao diện cả 3 trạng thái.
+const MOCK_ORDERS = [
+  { id: 'mock-1', status: 'reserved', orderCode: 'LOOP-DEMO-101', createdAt: '2026-12-02 03:10:00', boxTitle: 'Combo cà phê & Croissant', boxCategory: 'Cafe Box', boxImageUrl: '/assets/food/cafe/cafe-box-croissant-ca-phe-01.png', storeName: 'The Coffee House', storeDistrict: 'Hải Châu', pickupWindow: '20:00 - 21:30', quantity: 2, totalVnd: 58000, savedVnd: 62000, paymentMethod: 'cash', cancelMinutesLeft: 45 },
+  { id: 'mock-2', status: 'reserved', orderCode: 'LOOP-DEMO-102', createdAt: '2026-12-02 04:25:00', boxTitle: 'Salad gà ngô khay lớn', boxCategory: 'Healthy Box', boxImageUrl: '/assets/food/healthy/healthy-box-salad-ga-ngo-01.png', storeName: 'Green Bowl Đà Nẵng', storeDistrict: 'Sơn Trà', pickupWindow: '19:30 - 20:30', quantity: 1, totalVnd: 39000, savedVnd: 41000, paymentMethod: 'momo', cancelMinutesLeft: 0 },
+  { id: 'mock-3', status: 'picked_up', orderCode: 'LOOP-DEMO-097', createdAt: '2026-12-01 11:40:00', boxTitle: 'Cơm gà chiên giòn', boxCategory: 'Lunch Box', boxImageUrl: '/assets/food/lunch/lunch-box-com-ga-chien-01.png', storeName: 'Cơm Nhà Mình', storeDistrict: 'Thanh Khê', pickupWindow: '18:00 - 19:00', quantity: 1, totalVnd: 35000, savedVnd: 30000, paymentMethod: 'vnpay', cancelMinutesLeft: 0 },
+  { id: 'mock-4', status: 'picked_up', orderCode: 'LOOP-DEMO-089', createdAt: '2026-11-29 10:05:00', boxTitle: 'Hộp macaron mix vị', boxCategory: 'Bakery Box', boxImageUrl: '/assets/food/bakery/bakery-macaron-tin-01.png', storeName: 'Lan Box', storeDistrict: 'Hải Châu', pickupWindow: '20:30 - 21:30', quantity: 3, totalVnd: 120000, savedVnd: 130000, paymentMethod: 'cash', cancelMinutesLeft: 0 },
+  { id: 'mock-5', status: 'cancelled', cancelReason: 'Bạn bận đột xuất nên không kịp đến lấy.', orderCode: 'LOOP-DEMO-081', createdAt: '2026-11-27 12:15:00', boxTitle: 'Bánh ngọt kraft box', boxCategory: 'Bakery Box', boxImageUrl: '/assets/food/bakery/bakery-pastry-kraft-box-01.png', storeName: 'Phúc Long', storeDistrict: 'Ngũ Hành Sơn', pickupWindow: '20:00 - 21:00', quantity: 1, totalVnd: 45000, savedVnd: 40000, paymentMethod: 'cash', cancelMinutesLeft: 0 }
+];
+
+const ordersUI = { tab: 'reserved', demo: false, mock: null, real: [] };
+
+function fmtOrderDate(str) {
+  const d = new Date(`${String(str || '').replace(' ', 'T')}Z`);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+const isOrdersDemo = () => ordersUI.demo || ordersUI.real.length === 0;
+
+function currentOrders() {
+  if (isOrdersDemo()) {
+    if (!ordersUI.mock) ordersUI.mock = MOCK_ORDERS.map((o) => ({ ...o }));
+    return ordersUI.mock;
+  }
+  return ordersUI.real;
+}
+
+// Hộp thoại xác nhận dạng modal (thay cho confirm() của trình duyệt).
+function confirmDialog({ title, message, confirmText = 'Xác nhận', cancelText = 'Quay lại', danger = false }) {
+  return new Promise((resolve) => {
+    const prevFocus = document.activeElement;
+    const wrap = document.createElement('div');
+    wrap.className = 'oc-dialog-backdrop';
+    wrap.innerHTML = `
+      <div class="oc-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ocDlgTitle" aria-describedby="ocDlgMsg">
+        <div class="oc-dialog-ico ${danger ? 'is-danger' : ''}" aria-hidden="true">${danger ? '🗑️' : '📦'}</div>
+        <h4 id="ocDlgTitle">${esc(title)}</h4>
+        <p id="ocDlgMsg">${esc(message)}</p>
+        <div class="oc-dialog-actions">
+          <button type="button" class="oc-btn oc-btn-ghost" data-dlg="no">${esc(cancelText)}</button>
+          <button type="button" class="oc-btn ${danger ? 'oc-btn-danger' : 'oc-btn-primary'}" data-dlg="yes">${esc(confirmText)}</button>
+        </div>
+      </div>`;
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(false); }
+    };
+    const close = (val) => {
+      document.removeEventListener('keydown', onKey, true);
+      wrap.classList.add('is-closing');
+      setTimeout(() => wrap.remove(), 160);
+      prevFocus?.focus?.();
+      resolve(val);
+    };
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) return close(false);
+      const b = e.target.closest('[data-dlg]');
+      if (b) close(b.dataset.dlg === 'yes');
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(wrap);
+    wrap.querySelector('[data-dlg="no"]').focus();
+  });
+}
+
+function orderCardHtml(o) {
+  const st = orderGroup(o);
+  const tab = ORDER_TABS[st] || { label: st };
+  const canCancel = o.cancelMinutesLeft > 0;
+  const date = fmtOrderDate(o.createdAt);
+  const pay = PAYMENT_LABELS[o.paymentMethod] || esc(o.paymentMethod);
+  let reason = '';
+  if (st === 'cancelled') {
+    reason = `<div class="oc-reason"><span aria-hidden="true">💬</span><span><b>Lý do hủy:</b> ${esc(o.cancelReason || 'Bạn đã hủy đơn này.')}</span></div>`;
+  }
+  let actions = '';
+  if (st === 'reserved') {
+    actions = `
+      <button type="button" class="oc-btn oc-btn-primary" data-oc-act="receive" data-id="${esc(o.id)}">✅ Đã nhận được hàng</button>
+      <button type="button" class="oc-btn oc-btn-outline-danger" data-oc-act="cancel" data-id="${esc(o.id)}" ${canCancel ? '' : 'disabled title="Chỉ hủy được đơn tiền mặt trong 60 phút đầu"'}>Hủy đơn</button>
+      ${o.qrDataUrl ? `<button type="button" class="oc-btn oc-btn-ghost" data-oc-act="qr" data-id="${esc(o.id)}" aria-expanded="false">▦ Mã QR</button>` : ''}`;
+  } else if (st === 'picked_up') {
+    actions = `
+      <button type="button" class="oc-btn oc-btn-primary" data-oc-act="reorder" data-id="${esc(o.id)}">🔁 Đặt lại</button>
+      <button type="button" class="oc-btn oc-btn-ghost" data-oc-act="detail" data-id="${esc(o.id)}" aria-expanded="false">Xem chi tiết</button>`;
+  } else {
+    actions = `<button type="button" class="oc-btn oc-btn-primary" data-oc-act="reorder" data-id="${esc(o.id)}">🔁 Đặt lại</button>`;
+  }
+  const hint = st === 'reserved' && canCancel ? `<div class="oc-hint">⏱ Còn ${o.cancelMinutesLeft} phút để hủy</div>` : '';
+  return `
+    <article class="oc-card oc-${esc(st)}" data-order-id="${esc(o.id)}">
+      <header class="oc-head">
+        <div class="oc-code"><code>${esc(o.orderCode)}</code><span class="oc-date">${esc(date)}</span></div>
+        <span class="oc-badge oc-badge-${esc(st)}">${esc(tab.label)}</span>
+      </header>
+      <div class="oc-body">
+        ${foodImg(o.boxImageUrl, o.boxCategory, o.boxTitle, 'oc-thumb')}
+        <div class="oc-info">
+          <h4 class="oc-title">${esc(o.boxTitle)}</h4>
+          <div class="oc-meta">🏪 ${esc(o.storeName)}${o.storeDistrict ? ` · ${esc(o.storeDistrict)}` : ''}</div>
+          <div class="oc-meta">🕒 Nhận: ${esc(o.pickupWindow)} · SL: <b>${Number(o.quantity) || 0}</b></div>
+        </div>
+        <div class="oc-total"><span>Tổng tiền</span><b class="mono">${fmtVnd(o.totalVnd)}</b></div>
+      </div>
+      ${reason}
+      ${hint}
+      <div class="oc-extra hidden" data-oc-extra="detail">
+        <div>💳 Thanh toán: ${pay}</div>
+        <div>💚 Tiết kiệm: <b>${fmtVnd(o.savedVnd)}</b></div>
+        ${o.qrToken ? `<div>🔑 Mã QR: <code>${esc(o.qrToken)}</code></div>` : ''}
+      </div>
+      ${o.qrDataUrl ? `<div class="oc-extra oc-qr-wrap hidden" data-oc-extra="qr"><img class="oc-qr" src="${o.qrDataUrl}" alt="QR ${esc(o.orderCode)}" /><span>Đưa mã này cho cửa hàng khi đến lấy hàng.</span></div>` : ''}
+      <footer class="oc-actions">${actions}</footer>
+    </article>`;
+}
+
+function renderOrdersView(animate = false) {
+  const list = $('#myOrdersList');
+  if (!list) return;
+  const orders = currentOrders();
+  const demo = isOrdersDemo();
+  const counts = { reserved: 0, picked_up: 0, cancelled: 0 };
+  orders.forEach((o) => { counts[orderGroup(o)] += 1; });
+  $$('[data-orders-tab]').forEach((b) => {
+    const on = b.dataset.ordersTab === ordersUI.tab;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  $$('[data-count-for]').forEach((el) => { el.textContent = counts[el.dataset.countFor]; });
+  $('#ordersDemoNote').classList.toggle('hidden', !demo);
+  const toggle = $('#ordersDemoToggle');
+  toggle.classList.toggle('hidden', ordersUI.real.length === 0);
+  toggle.setAttribute('aria-pressed', String(ordersUI.demo));
+  toggle.textContent = ordersUI.demo ? '← Quay lại đơn thật' : '👀 Xem dữ liệu mẫu';
+
+  const rows = orders.filter((o) => orderGroup(o) === ordersUI.tab);
+  list.innerHTML = rows.length
+    ? rows.map(orderCardHtml).join('')
+    : `<div class="oc-empty"><div class="oc-empty-ico" aria-hidden="true">${ORDER_TABS[ordersUI.tab].icon}</div><h4>Chưa có đơn hàng nào</h4><p>${esc(ORDER_TABS[ordersUI.tab].empty)}</p></div>`;
+  if (animate) animatePanel(list);
+}
+
+function setOrdersTab(tab) {
+  if (!ORDER_TABS[tab] || ordersUI.tab === tab) return;
+  ordersUI.tab = tab;
+  renderOrdersView(true);
+}
+
+async function handleOrderAction(btn) {
+  const { ocAct: act, id } = btn.dataset;
+  const card = btn.closest('.oc-card');
+  const order = currentOrders().find((o) => String(o.id) === String(id));
+  if (!order) return;
+  const mock = isOrdersDemo();
+
+  if (act === 'qr' || act === 'detail') {
+    const box = card.querySelector(`[data-oc-extra="${act}"]`);
+    const open = box.classList.toggle('hidden') === false;
+    btn.setAttribute('aria-expanded', String(open));
+    if (act === 'detail') btn.textContent = open ? 'Thu gọn' : 'Xem chi tiết';
+    return;
+  }
+
+  if (act === 'reorder') {
+    switchRescuerTab('explore');
+    if (!mock && order.boxId) openBoxModal(order.boxId).catch(() => toast('Gói này hiện không còn để đặt lại.', true));
+    else toast(mock ? 'Đây là đơn mẫu — hãy chọn một Surprise Box ở tab Khám phá.' : 'Hãy chọn một Surprise Box ở tab Khám phá.');
+    return;
+  }
+
+  if (act === 'receive') {
+    btn.disabled = true;
+    try {
+      if (mock) order.status = 'picked_up';
+      else {
+        await api(`/api/orders/${order.id}/receive`, { method: 'POST' });
+        await loadMyOrders();
+      }
+      toast('Đã xác nhận nhận hàng — đơn chuyển sang "Đã nhận".');
+      renderOrdersView(true);
+    } catch (err) {
+      toast(err.message, true);
+      btn.disabled = false;
+    }
+    return;
+  }
+
+  if (act === 'cancel') {
+    const ok = await confirmDialog({
+      title: 'Hủy đơn hàng này?',
+      message: `Đơn ${order.orderCode} (${order.boxTitle}) sẽ chuyển sang mục "Đã hủy" và suất hàng được trả lại cho cửa hàng.`,
+      confirmText: 'Hủy đơn',
+      cancelText: 'Giữ đơn',
+      danger: true
+    });
+    if (!ok) return;
+    btn.disabled = true;
+    try {
+      if (mock) {
+        order.status = 'cancelled';
+        order.cancelReason = 'Bạn đã hủy đơn này.';
+      } else {
+        await api(`/api/orders/${order.id}/cancel`, { method: 'POST' });
+        await loadMyOrders();
+        loadStoresAndBoxes();
+      }
+      toast('Đã hủy đơn hàng.');
+      renderOrdersView(true);
+    } catch (err) {
+      toast(err.message, true);
+      btn.disabled = false;
+    }
+  }
+}
+
+function bindOrdersUI() {
+  $$('[data-orders-tab]').forEach((b) => b.addEventListener('click', () => setOrdersTab(b.dataset.ordersTab)));
+  $('#myOrdersList').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-oc-act]');
+    if (btn && !btn.disabled) handleOrderAction(btn);
+  });
+  $('#ordersDemoToggle').addEventListener('click', () => {
+    ordersUI.demo = !ordersUI.demo;
+    ordersUI.mock = null; // mỗi lần bật lại, dữ liệu mẫu được khôi phục nguyên bản
+    renderOrdersView(true);
+  });
+}
+
 async function loadMyOrders() {
   if (!state.token) return;
   try {
     const { orders } = await api('/api/orders/mine');
     state.orders = orders;
+    ordersUI.real = orders;
     $('#myOrdersCount').textContent = orders.length;
+    renderOrdersView();
     const list = $('#myOrdersList');
     if (orders.length === 0) {
       list.innerHTML = '<div class="card"><p class="muted">Bạn chưa đặt gói thực phẩm nào. Hãy chọn một Surprise Box ở tab Khám phá!</p></div>';
@@ -2921,6 +3339,7 @@ function switchRescuerTab(tab) {
   $('#rescuer-tab-explore').classList.toggle('hidden', tab !== 'explore');
   $('#rescuer-tab-orders').classList.toggle('hidden', tab !== 'orders');
   $('#rescuer-tab-impact').classList.toggle('hidden', tab !== 'impact');
+  syncSpaceNav();
   animatePanel($(`#rescuer-tab-${tab}`));
   if (tab === 'explore' && state.map) setTimeout(() => state.map.invalidateSize(), 100);
   if (tab === 'orders') loadMyOrders();
@@ -2945,8 +3364,15 @@ async function loadStoreWorkspace(selectedId) {
   sel.innerHTML = data.stores.map((s) => `<option value="${s.id}" ${s.id === data.activeStore?.id ? 'selected' : ''}>${esc(s.name)} (${s.verified ? 'Đã duyệt' : 'Chờ duyệt'})</option>`).join('');
 
   if (!data.activeStore) {
+    // Đối tác mới: chưa có quán → mở sẵn form khai báo cửa hàng, xóa dữ liệu của tài khoản trước
     $('#activeStoreTitle').textContent = 'Bạn chưa có cửa hàng nào';
-    $('#activeStoreMeta').textContent = 'Nhấn "+ Đăng ký cửa hàng mới" để bắt đầu.';
+    $('#activeStoreMeta').textContent = 'Khai báo thông tin quán bên dưới, chờ Admin duyệt rồi bắt đầu đăng Surprise Box.';
+    $('#registerStoreCard')?.classList.remove('hidden');
+    const empty = '<p class="muted small-note">Chưa có cửa hàng. Hãy đăng ký cửa hàng trước.</p>';
+    $('#storeOrdersList').innerHTML = empty;
+    $('#storeBoxesList').innerHTML = empty;
+    $('#storeBiMetrics').innerHTML = '';
+    $('#storeBiCharts').innerHTML = empty;
     return;
   }
 
@@ -2995,7 +3421,7 @@ async function loadStoreWorkspace(selectedId) {
             ${foodImg(b.imageUrl, b.category, b.title, 'compact-thumb')}
             <div style="flex:1">
               <strong>${esc(b.title)}</strong><br>
-              <span class="muted">${esc(catLabel(b.category))} · ${fmtVnd(b.rescuePrice)} · Còn ${b.quantityLeft}/${b.quantityTotal} · ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</span>
+              <span class="muted">${esc(catLabel(b.category))} · ${fmtVnd(b.rescuePrice)} · Còn ${Math.min(b.quantityLeft, b.quantityTotal)}/${b.quantityTotal} · ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</span>
             </div>
             <button class="btn btn-outline btn-sm" data-toggle-box="${b.id}" data-next-status="${b.status === 'active' ? 'paused' : 'active'}">
               ${b.status === 'active' ? 'Tạm ẩn' : 'Mở lại'}
@@ -3017,8 +3443,14 @@ async function loadStoreWorkspace(selectedId) {
 
   // Business Intelligence
   const m = data.metrics;
+  const biTotal = Math.max(0, Number(m.totalPostedUnits) || 0);
+  m.soldUnits = Math.min(biTotal, Math.max(0, Number(m.soldUnits) || 0));
+  (m.byCategory || []).forEach((c) => {
+    c.posted = Math.max(0, Number(c.posted) || 0);
+    c.booked = Math.min(c.posted, Math.max(0, Number(c.booked) || 0));
+  });
   $('#storeBiMetrics').innerHTML = `
-    <div class="stat-tile"><div class="stat-val">${m.soldUnits}/${m.totalPostedUnits}</div><div class="stat-lbl">Đã bán (${m.sellThroughRate}%)</div></div>
+    <div class="stat-tile"><div class="stat-val">${m.soldUnits}/${biTotal}</div><div class="stat-lbl">Đã bán (${m.sellThroughRate}%)</div></div>
     <div class="stat-tile"><div class="stat-val">${fmtVnd(m.recoveredVnd)}</div><div class="stat-lbl">Doanh thu thu hồi</div></div>
     <div class="stat-tile"><div class="stat-val">${m.divertedKg} kg</div><div class="stat-lbl">Thực phẩm cứu được</div></div>
   `;
@@ -3204,19 +3636,36 @@ function openLegalModal(docKey) {
   $('#legalModal')?.classList.remove('hidden');
 }
 
+// Trang chủ của mỗi vai trò là không gian riêng của vai trò đó
 async function goHome() {
+  ['#cartDrawer', '#notifDrawer', '#authModal'].forEach((sel) => $(sel)?.classList.add('hidden'));
+  const space = currentSpace();
+  if (space === 'provider') {
+    await goProviderTab('boxes');
+    return;
+  }
+  if (space === 'admin') {
+    if (state.activeView !== 'admin') await switchView('admin');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
   await navigateMainNav('home');
 }
 
 /* ==================== EVENT WIRING ==================== */
 function bindEvents() {
-  $('#brandHome').addEventListener('click', () => navigateMainNav('home'));
+  $('#brandHome').addEventListener('click', () => goHome());
   $('#brandHome').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      navigateMainNav('home');
+      goHome();
     }
   });
+  // Menu topbar riêng cho từng không gian vai trò
+  $$('[data-buyer-tab]').forEach((btn) => btn.addEventListener('click', () => goBuyerTab(btn.dataset.buyerTab)));
+  $$('[data-provider-tab]').forEach((btn) => btn.addEventListener('click', () => goProviderTab(btn.dataset.providerTab)));
+  $$('[data-provider-goto]').forEach((btn) => btn.addEventListener('click', () => goProviderTab(btn.dataset.providerGoto)));
+  $$('[data-admin-home]').forEach((btn) => btn.addEventListener('click', () => goHome()));
   $$('#mainNav [data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => navigateMainNav(btn.dataset.nav));
   });
@@ -3556,6 +4005,13 @@ function bindEvents() {
     btn.addEventListener('click', () => setAuthTab(btn.dataset.authTab));
   });
 
+  $$('[data-auth-portal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setAuthPortal(btn.dataset.authPortal);
+      showAuthError('');
+    });
+  });
+
   $$('[data-quick-demo]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       await demoLogin(btn.dataset.quickDemo, true);
@@ -3582,10 +4038,9 @@ function bindEvents() {
 
   $$('input[name="regRoleRadio"]').forEach((radio) => {
     radio.addEventListener('change', () => {
-      $('#regRole').value = radio.value;
-      $$('#regRoleCards .role-choice-card').forEach((card) => {
-        card.classList.toggle('selected', card.querySelector('input').checked);
-      });
+      setRegisterRole(radio.value);
+      // Chọn vai trò khi đăng ký cũng quyết định không gian mong muốn sau khi tạo tài khoản
+      state.authPortal = radio.value === 'store' ? 'provider' : 'buyer';
     });
   });
 
@@ -3630,30 +4085,21 @@ function bindEvents() {
       submitBtn.innerHTML = '<span>Đang đăng nhập...</span>';
     }
     try {
+      // Mỗi cổng chỉ nhận đúng loại tài khoản: server từ chối (403), client kiểm tra lại để chắc chắn
+      const portal = state.authPortal || 'buyer';
       const data = await api('/api/auth/login', {
         method: 'POST',
-        body: { email: $('#loginEmail').value, password: $('#loginPassword').value }
+        body: { email: $('#loginEmail').value, password: $('#loginPassword').value, portal }
       });
+      if (roleToSpace(data.user.role) !== portal) {
+        throw new Error(`Đây là tài khoản ${ROLE_LABEL[data.user.role] || data.user.role}, không đăng nhập được ở cổng ${AUTH_PORTAL_NAME[portal]}. Vui lòng chọn đúng cổng đăng nhập.`);
+      }
       state.token = data.token;
       state.user = data.user;
       localStorage.setItem('loop_token', state.token);
       updateUserHeader();
       $('#authModal').classList.add('hidden');
-      toast(`Xin chào ${data.user.name}!`);
-      await loadFavoritesFromServer();
-      await loadCart();
-      if (state.pendingPurchaseAction) {
-        if (state.activeView !== 'product-detail') {
-          await switchView('rescuer');
-        }
-        await restorePendingPurchaseAction();
-      } else if (data.user.role === 'store' || data.user.role === 'admin') {
-        await switchView(data.user.role);
-      } else if (state.activeView === 'rescuer') {
-        await loadRescuerWorkspace();
-      } else {
-        await loadPublicStats();
-      }
+      await enterSpaceAfterAuth(data.user, `Xin chào ${data.user.name}!`);
     } catch (err) {
       showAuthError(err.message);
     } finally {
@@ -3705,21 +4151,7 @@ function bindEvents() {
       localStorage.setItem('loop_token', state.token);
       updateUserHeader();
       $('#authModal').classList.add('hidden');
-      toast('Đăng ký thành công! Chào mừng bạn đến với LOOP Đà Nẵng.');
-      await loadFavoritesFromServer();
-      await loadCart();
-      if (state.pendingPurchaseAction) {
-        if (state.activeView !== 'product-detail') {
-          await switchView('rescuer');
-        }
-        await restorePendingPurchaseAction();
-      } else if (data.user.role === 'store' || data.user.role === 'admin') {
-        await switchView(data.user.role);
-      } else if (state.activeView === 'rescuer') {
-        await loadRescuerWorkspace();
-      } else {
-        await loadPublicStats();
-      }
+      await enterSpaceAfterAuth(data.user, 'Đăng ký thành công!');
     } catch (err) {
       showAuthError(err.message);
     } finally {
@@ -3851,6 +4283,7 @@ function bindEvents() {
       });
       toast(`Đã đăng bán thành công! Gửi LOOP Match! đến ${res.matchedUsersCount} người dùng phù hợp.`);
       await loadStoreWorkspace($('#storeSelector').value);
+      switchProviderTab('boxes');
     } catch (err) {
       toast(err.message, true);
     }
@@ -5117,6 +5550,7 @@ function bindChatEvents() {
   bindEvents();
   bindCartEvents();
   bindCategoryPanel();
+  bindOrdersUI();
   bindChatEvents();
   await ensureSession();
   const target = getRouteTarget();

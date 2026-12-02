@@ -96,7 +96,7 @@ export const FOOD_PRODUCTS = [
     store: 1, img: food('bakery', 'bakery-pastry-kraft-box-01.png'), legacyTitle: 'Bakery Surprise Box — Bánh Ngọt & Croissant Cuối Ngày',
     title: 'Khay Pastry Kraft Cuối Ngày — Croissant, Danish & Muffin', category: 'Bakery Box',
     description: 'Hộp kraft 6 chiếc ngẫu nhiên: croissant bơ, pain au chocolat, danish mứt dâu, bánh cuộn quế và muffin socola nướng trong ngày.',
-    originalPrice: 180000, rescuePrice: 85000, quantityTotal: 8, quantityLeft: 6, weightKg: 0.8, pickup: ['17:30', '20:30'],
+    originalPrice: 162000, rescuePrice: 77000, quantityTotal: 8, quantityLeft: 6, weightKg: 0.8, pickup: ['17:30', '20:30'],
     expiryNote: 'Ngon nhất trong 24 giờ kể từ khi nhận', storageCondition: 'Nhiệt độ phòng thoáng mát, hâm lò 3 phút cho giòn lại',
     allergens: 'Bột mì (Gluten), Trứng, Sữa/Bơ', dietaryTags: ['sweet', 'pastry']
   },
@@ -104,7 +104,7 @@ export const FOOD_PRODUCTS = [
     store: 1, img: food('mixed', 'mixed-box-sandwich-canape-01.png'), legacyTitle: 'Combo Bánh Mì Ngũ Cốc & Sandwich Sinh Viên',
     title: 'Hộp Sandwich & Canapé Tiệc Trà', category: 'Mixed Box',
     description: 'Sandwich tam giác kẹp nguội, trứng, dưa leo kèm canapé vỏ ngàn lớp nhân kem phô mai, cá ngừ — phần dư sau tiệc buổi chiều.',
-    originalPrice: 150000, rescuePrice: 69000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.7, pickup: EVENING,
+    originalPrice: 135000, rescuePrice: 62000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.7, pickup: EVENING,
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Ngăn mát 2–6°C',
     allergens: 'Bột mì, Trứng, Sữa, Cá', dietaryTags: ['quick-meal']
   },
@@ -112,7 +112,7 @@ export const FOOD_PRODUCTS = [
     store: 2, img: food('bakery', 'bakery-cookie-dessert-plate-01.png'), legacyTitle: 'Sông Hàn Pastry & Muffin Mystery Box',
     title: 'Khay Bánh Quy Bơ & 3 Loại Sốt Chấm', category: 'Bakery Box',
     description: 'Bánh quy bơ nướng giòn rắc đường kèm 3 hũ sốt chấm: socola hạt phỉ, kem phô mai chip socola và custard vani.',
-    originalPrice: 120000, rescuePrice: 55000, quantityTotal: 6, quantityLeft: 3, weightKg: 0.5, pickup: ['17:00', '20:00'],
+    originalPrice: 108000, rescuePrice: 50000, quantityTotal: 6, quantityLeft: 3, weightKg: 0.5, pickup: ['17:00', '20:00'],
     expiryNote: 'Bánh dùng trong 2 ngày, sốt dùng trong 24 giờ', storageCondition: 'Sốt để ngăn mát, bánh để hộp kín',
     allergens: 'Bột mì, Trứng, Sữa, Hạt phỉ', dietaryTags: ['sweet', 'pastry', 'cafe']
   },
@@ -128,7 +128,7 @@ export const FOOD_PRODUCTS = [
     store: 4, img: food('healthy', 'healthy-box-ca-hoi-mang-tay-01.png'), legacyTitle: 'Healthy Salad & Granola Bowl Box',
     title: 'Cá Hồi Áp Chảo & Măng Tây Healthy Box', category: 'Healthy Box',
     description: 'Phi lê cá hồi áp chảo chanh vàng, măng tây xanh và salad rau củ trong hộp giấy kraft, nấu trong ngày.',
-    originalPrice: 160000, rescuePrice: 75000, quantityTotal: 5, quantityLeft: 3, weightKg: 0.45, pickup: ['16:30', '19:30'],
+    originalPrice: 144000, rescuePrice: 68000, quantityTotal: 5, quantityLeft: 3, weightKg: 0.45, pickup: ['16:30', '19:30'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Ngăn mát 2–6°C, hâm nóng nhẹ trước khi ăn',
     allergens: 'Cá hồi', dietaryTags: ['healthy', 'low-sugar']
   },
@@ -136,7 +136,7 @@ export const FOOD_PRODUCTS = [
     store: 5, img: food('bakery', 'bakery-brownie-strawberry-01.png'), legacyTitle: 'Mỹ An Sweet Treat Box (Gần ĐH Kinh Tế)',
     title: 'Hộp 4 Bánh Socola Dâu Tây', category: 'Bakery Box',
     description: '4 bánh gato socola nhiều tầng phủ kem ganache, dâu tây tươi và miếng socola đen, đựng hộp giấy trắng.',
-    originalPrice: 140000, rescuePrice: 65000, quantityTotal: 5, quantityLeft: 4, weightKg: 0.5, pickup: EVENING,
+    originalPrice: 126000, rescuePrice: 59000, quantityTotal: 5, quantityLeft: 4, weightKg: 0.5, pickup: EVENING,
     expiryNote: 'Dùng trong 24 giờ', storageCondition: 'Bắt buộc giữ lạnh 2–6°C',
     allergens: 'Bột mì, Trứng, Sữa, Socola', dietaryTags: ['sweet']
   },
@@ -144,7 +144,7 @@ export const FOOD_PRODUCTS = [
     store: 6, img: food('healthy', 'healthy-box-sandwich-ga-01.png'), legacyTitle: 'Hòa Xuân Sourdough & Bagel Rescue Box',
     title: 'Lunch Box Sandwich Gà Nguyên Cám & Rau Củ', category: 'Healthy Box',
     description: '2 sandwich gà xé bánh mì nguyên cám kèm dưa leo, cà rốt, đậu que, kiwi, dâu, khoai tây chiên và sốt hummus.',
-    originalPrice: 110000, rescuePrice: 49000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.6, pickup: ['17:00', '20:00'],
+    originalPrice: 99000, rescuePrice: 44000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.6, pickup: ['17:00', '20:00'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Ngăn mát 2–6°C',
     allergens: 'Bột mì, Mè (hummus), Sữa', dietaryTags: ['healthy']
   },
@@ -154,7 +154,7 @@ export const FOOD_PRODUCTS = [
     store: 2, img: food('bakery', 'bakery-macaron-tin-01.png'),
     title: 'Hộp Thiếc Bánh Hạnh Nhân Isgro (Hàng Nhập)', category: 'Bakery Box',
     description: 'Hộp thiếc tròn bánh hạnh nhân kiểu Ý nhãn Isgro Pastries: vị vani và socola trắng rưới socola đen, hàng nhập còn hạn ngắn.',
-    originalPrice: 220000, rescuePrice: 110000, quantityTotal: 4, quantityLeft: 2, weightKg: 0.4, pickup: ['17:00', '20:00'],
+    originalPrice: 198000, rescuePrice: 99000, quantityTotal: 4, quantityLeft: 2, weightKg: 0.4, pickup: ['17:00', '20:00'],
     expiryNote: 'Hạn dùng in trên hộp còn 5 ngày', storageCondition: 'Nhiệt độ phòng, tránh nắng',
     allergens: 'Hạnh nhân, Trứng, Sữa', dietaryTags: ['sweet']
   },
@@ -162,7 +162,7 @@ export const FOOD_PRODUCTS = [
     store: 'lan-box', img: food('bakery', 'bakery-lan-box-pastry-01.png'),
     title: 'Lan Box Pastry — Croissant, Pain au Chocolat & Bánh Gối', category: 'Bakery Box',
     description: 'Hộp giấy Lan Box gồm croissant, pain au chocolat, danish trứng, bánh cuộn nho và bánh gối ngàn lớp nhân mặn ra lò buổi sáng.',
-    originalPrice: 150000, rescuePrice: 69000, quantityTotal: 6, quantityLeft: 5, weightKg: 0.7, pickup: EVENING,
+    originalPrice: 135000, rescuePrice: 62000, quantityTotal: 6, quantityLeft: 5, weightKg: 0.7, pickup: EVENING,
     expiryNote: 'Ngon nhất trong 24 giờ', storageCondition: 'Nhiệt độ phòng, hâm lò cho giòn lại',
     allergens: 'Bột mì (Gluten), Trứng, Sữa/Bơ', dietaryTags: ['pastry']
   },
@@ -196,7 +196,7 @@ export const FOOD_PRODUCTS = [
     store: 'seoul-bento', img: food('lunch', 'lunch-box-com-chien-3-ngan-01.png'),
     title: 'Bento Cơm Chiên & Gà Teriyaki 3 Ngăn', category: 'Lunch Box',
     description: 'Cơm chiên trứng, gà nướng sốt teriyaki, gà viên sốt cay kiểu Hàn và salad bắp cải tím.',
-    originalPrice: 65000, rescuePrice: 32000, quantityTotal: 8, quantityLeft: 6, weightKg: 0.6, pickup: ['19:00', '21:00'],
+    originalPrice: 59000, rescuePrice: 29000, quantityTotal: 8, quantityLeft: 6, weightKg: 0.6, pickup: ['19:00', '21:00'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Hâm lại bằng lò vi sóng 1–2 phút',
     allergens: 'Trứng, Đậu nành, Mè', dietaryTags: ['hot-meal']
   },
@@ -204,7 +204,7 @@ export const FOOD_PRODUCTS = [
     store: 'seoul-bento', img: food('lunch', 'lunch-box-com-ga-sot-01.png'),
     title: 'Cơm Gà Sốt Cay Hàn Quốc & Trứng Cuộn', category: 'Lunch Box',
     description: 'Cơm trắng rắc mè đen, gà chiên sốt cay ngọt, trứng cuộn tamagoyaki, xúc xích, kim chi và salad.',
-    originalPrice: 70000, rescuePrice: 35000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.6, pickup: ['19:00', '21:00'],
+    originalPrice: 63000, rescuePrice: 32000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.6, pickup: ['19:00', '21:00'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Hâm lại bằng lò vi sóng',
     allergens: 'Trứng, Đậu nành, Mè, Bột mì', dietaryTags: ['hot-meal']
   },
@@ -212,7 +212,7 @@ export const FOOD_PRODUCTS = [
     store: 'seoul-bento', img: food('lunch', 'lunch-box-com-ga-chien-01.png'),
     title: 'Combo 2 Hộp Cơm Gà Chiên Giòn & Cơm Chiên', category: 'Lunch Box',
     description: 'Combo 2 hộp: cơm chiên và cơm trắng kèm gà chiên giòn, gà viên sốt cam và salad rau tím, hợp ăn chung 2 người.',
-    originalPrice: 120000, rescuePrice: 59000, quantityTotal: 4, quantityLeft: 3, weightKg: 1.1, pickup: ['19:00', '21:00'],
+    originalPrice: 108000, rescuePrice: 53000, quantityTotal: 4, quantityLeft: 3, weightKg: 1.1, pickup: ['19:00', '21:00'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Hâm lại bằng lò vi sóng',
     allergens: 'Trứng, Đậu nành, Bột mì', dietaryTags: ['hot-meal']
   },
@@ -220,7 +220,7 @@ export const FOOD_PRODUCTS = [
     store: 'hana-bento', img: food('lunch', 'lunch-box-com-tonkatsu-01.png'),
     title: 'Cơm Tonkatsu Heo Chiên Xù & Salad', category: 'Lunch Box',
     description: 'Thịt heo chiên xù kiểu Nhật cắt lát, cơm trắng, salad bắp cải cà chua và lát chanh.',
-    originalPrice: 85000, rescuePrice: 42000, quantityTotal: 6, quantityLeft: 5, weightKg: 0.6, pickup: ['19:30', '21:30'],
+    originalPrice: 77000, rescuePrice: 38000, quantityTotal: 6, quantityLeft: 5, weightKg: 0.6, pickup: ['19:30', '21:30'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Hâm lò nướng để giữ lớp vỏ giòn',
     allergens: 'Bột mì, Trứng, Đậu nành', dietaryTags: ['hot-meal']
   },
@@ -228,7 +228,7 @@ export const FOOD_PRODUCTS = [
     store: 'hana-bento', img: food('lunch', 'lunch-box-bento-nhieu-mon-01.png'),
     title: 'Bento Nhật 4 Ngăn & Súp Miso', category: 'Lunch Box',
     description: 'Cơm nắm rắc mè, cá nướng teriyaki, trứng luộc, rau củ xào, cải chíp kèm súp miso và hộp trái cây.',
-    originalPrice: 95000, rescuePrice: 45000, quantityTotal: 5, quantityLeft: 3, weightKg: 0.75, pickup: ['19:30', '21:30'],
+    originalPrice: 86000, rescuePrice: 41000, quantityTotal: 5, quantityLeft: 3, weightKg: 0.75, pickup: ['19:30', '21:30'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Ngăn mát, hâm nóng phần cơm và súp',
     allergens: 'Cá, Trứng, Đậu nành, Mè', dietaryTags: ['hot-meal']
   },
@@ -238,7 +238,7 @@ export const FOOD_PRODUCTS = [
     store: 'fit-kitchen', img: food('healthy', 'healthy-box-ga-rau-khay-01.png'),
     title: 'Khay Ức Gà Nướng, Khoai Lang & Gạo Lứt Đen', category: 'Healthy Box',
     description: 'Ức gà nướng thảo mộc, khoai lang tím và vàng hấp, gạo lứt đen hạt điều, bông cải và hũ sốt mè rang.',
-    originalPrice: 75000, rescuePrice: 35000, quantityTotal: 8, quantityLeft: 6, weightKg: 0.55, pickup: ['17:00', '20:00'],
+    originalPrice: 68000, rescuePrice: 32000, quantityTotal: 8, quantityLeft: 6, weightKg: 0.55, pickup: ['17:00', '20:00'],
     expiryNote: 'Dùng trong 24 giờ', storageCondition: 'Ngăn mát 2–6°C',
     allergens: 'Mè, Hạt điều', dietaryTags: ['healthy', 'low-sugar']
   },
@@ -246,7 +246,7 @@ export const FOOD_PRODUCTS = [
     store: 'fit-kitchen', img: food('healthy', 'healthy-box-xien-ga-nhieu-hop-01.png'),
     title: 'Gà Xiên Ớt Chuông, Bánh Mì Đen & Salad', category: 'Healthy Box',
     description: 'Xiên ức gà nướng ớt chuông hành tây, 3 lát bánh mì đen, salad rau mầm cà chua bi và sốt sữa chua.',
-    originalPrice: 80000, rescuePrice: 39000, quantityTotal: 7, quantityLeft: 5, weightKg: 0.5, pickup: ['17:00', '20:00'],
+    originalPrice: 72000, rescuePrice: 35000, quantityTotal: 7, quantityLeft: 5, weightKg: 0.5, pickup: ['17:00', '20:00'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Ngăn mát 2–6°C',
     allergens: 'Bột mì, Sữa chua', dietaryTags: ['healthy']
   },
@@ -254,7 +254,7 @@ export const FOOD_PRODUCTS = [
     store: 'fit-kitchen', img: food('healthy', 'healthy-box-ga-trai-cay-01.png'),
     title: 'Eat Clean Box Gà, Gạo Lứt & Trái Cây', category: 'Healthy Box',
     description: 'Ức gà áp chảo, gạo lứt huyết rồng, bông cải, cà rốt, đậu đỏ, bắp, bơ, dâu tây và thanh long.',
-    originalPrice: 85000, rescuePrice: 42000, quantityTotal: 5, quantityLeft: 4, weightKg: 0.55, pickup: ['17:00', '20:00'],
+    originalPrice: 77000, rescuePrice: 38000, quantityTotal: 5, quantityLeft: 4, weightKg: 0.55, pickup: ['17:00', '20:00'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Ngăn mát 2–6°C',
     allergens: 'Không chứa gluten (cần cửa hàng xác nhận)', dietaryTags: ['healthy', 'low-sugar']
   },
@@ -262,7 +262,7 @@ export const FOOD_PRODUCTS = [
     store: 4, img: food('healthy', 'healthy-box-salad-ga-ngo-01.png'),
     title: 'Salad Gà, Bắp Ngọt & Miến Trộn Rau Thơm', category: 'Healthy Box',
     description: 'Ức gà nướng, xà lách, bắp ngọt, chuối, kèm miến trộn rau thơm ớt và dưa leo.',
-    originalPrice: 70000, rescuePrice: 33000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.5, pickup: ['16:30', '19:30'],
+    originalPrice: 63000, rescuePrice: 30000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.5, pickup: ['16:30', '19:30'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Ngăn mát 2–6°C',
     allergens: 'Có thể chứa đậu phộng (cần xác nhận)', dietaryTags: ['healthy']
   },
@@ -270,7 +270,7 @@ export const FOOD_PRODUCTS = [
     store: 6, img: food('healthy', 'healthy-box-ca-sot-banh-mi-den-01.png'),
     title: 'Cá Sốt Teriyaki Mè & Bánh Mì Đen Nguyên Cám', category: 'Healthy Box',
     description: 'Phi lê cá sốt teriyaki rắc mè, bánh mì đen nguyên cám nướng lò củi, xà lách, cà chua bi, bắp và dưa leo.',
-    originalPrice: 90000, rescuePrice: 42000, quantityTotal: 5, quantityLeft: 3, weightKg: 0.55, pickup: ['17:00', '20:00'],
+    originalPrice: 81000, rescuePrice: 38000, quantityTotal: 5, quantityLeft: 3, weightKg: 0.55, pickup: ['17:00', '20:00'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Ngăn mát, hâm nóng phần cá',
     allergens: 'Cá, Bột mì, Mè, Đậu nành', dietaryTags: ['healthy']
   },
@@ -280,7 +280,7 @@ export const FOOD_PRODUCTS = [
     store: 'hana-bento', img: food('mixed', 'mixed-box-bento-sushi-01.png'),
     title: 'Bento Sushi & Gyoza Tổng Hợp', category: 'Mixed Box',
     description: 'Sushi cuộn maki, gyoza áp chảo, thịt nướng teriyaki, tôm tempura và rau củ ngâm kiểu Nhật.',
-    originalPrice: 180000, rescuePrice: 85000, quantityTotal: 4, quantityLeft: 2, weightKg: 0.7, pickup: ['19:30', '21:30'],
+    originalPrice: 162000, rescuePrice: 77000, quantityTotal: 4, quantityLeft: 2, weightKg: 0.7, pickup: ['19:30', '21:30'],
     expiryNote: 'Dùng trong 3 giờ kể từ khi nhận', storageCondition: 'Giữ lạnh, không hâm phần sushi',
     allergens: 'Cá, Tôm (hải sản), Đậu nành, Bột mì, Mè', dietaryTags: ['quick-meal']
   },
@@ -288,7 +288,7 @@ export const FOOD_PRODUCTS = [
     store: 'sugar-bloom', img: food('mixed', 'mixed-box-banh-quy-cupcake-01.png'),
     title: 'Hộp Cookie & Cupcake 8 Vị', category: 'Mixed Box',
     description: 'Cookie red velvet socola trắng, cookie cốm màu, cupcake vani, cupcake red velvet, blondie bánh quy caramel và rocky road kẹo dẻo.',
-    originalPrice: 250000, rescuePrice: 120000, quantityTotal: 4, quantityLeft: 2, weightKg: 0.8, pickup: EVENING,
+    originalPrice: 225000, rescuePrice: 108000, quantityTotal: 4, quantityLeft: 2, weightKg: 0.8, pickup: EVENING,
     expiryNote: 'Dùng trong 2 ngày', storageCondition: 'Cupcake để ngăn mát, cookie để hộp kín',
     allergens: 'Bột mì, Trứng, Sữa, Có thể chứa hạt', dietaryTags: ['sweet']
   },
@@ -296,7 +296,7 @@ export const FOOD_PRODUCTS = [
     store: 5, img: food('mixed', 'mixed-box-brownie-nhieu-vi-01.png'),
     title: 'Hộp 12 Brownie & Blondie Nhiều Vị', category: 'Mixed Box',
     description: '12 miếng brownie socola, blondie socola trắng, caramel bơ đậu phộng, hạnh nhân và bánh quy vụn, mỗi miếng một vị.',
-    originalPrice: 280000, rescuePrice: 130000, quantityTotal: 3, quantityLeft: 2, weightKg: 0.9, pickup: EVENING,
+    originalPrice: 252000, rescuePrice: 117000, quantityTotal: 3, quantityLeft: 2, weightKg: 0.9, pickup: EVENING,
     expiryNote: 'Dùng trong 3 ngày', storageCondition: 'Hộp kín, nhiệt độ phòng mát',
     allergens: 'Bột mì, Trứng, Sữa, Đậu phộng, Hạnh nhân', dietaryTags: ['sweet']
   },
@@ -304,7 +304,7 @@ export const FOOD_PRODUCTS = [
     store: 'sugar-bloom', img: food('mixed', 'mixed-box-banh-ngot-nhieu-vi-01.png'),
     title: 'Hộp 6 Cheesecake Bar Nhiều Vị', category: 'Mixed Box',
     description: 'Cheesecake việt quất xoáy, cheesecake chanh dây, bar bánh quy caramel, mâm xôi socola, socola đen và banoffee kem tươi.',
-    originalPrice: 210000, rescuePrice: 99000, quantityTotal: 4, quantityLeft: 3, weightKg: 0.7, pickup: EVENING,
+    originalPrice: 189000, rescuePrice: 89000, quantityTotal: 4, quantityLeft: 3, weightKg: 0.7, pickup: EVENING,
     expiryNote: 'Dùng trong 24 giờ', storageCondition: 'Bắt buộc giữ lạnh 2–6°C',
     allergens: 'Sữa, Trứng, Bột mì, Socola', dietaryTags: ['sweet']
   },
@@ -312,7 +312,7 @@ export const FOOD_PRODUCTS = [
     store: 'hat-xinh', img: food('mixed', 'mixed-box-hat-dinh-duong-01.png'),
     title: 'Khay Hạt Dinh Dưỡng 6 Ngăn & Trái Cây Sấy', category: 'Mixed Box',
     description: 'Hạt điều rang, hạnh nhân, dẻ cười, hạt phỉ, macca và trái cây sấy (mơ, nho khô) — khay trưng bày đã mở niêm.',
-    originalPrice: 320000, rescuePrice: 160000, quantityTotal: 4, quantityLeft: 3, weightKg: 0.8, pickup: ['17:00', '21:00'],
+    originalPrice: 288000, rescuePrice: 144000, quantityTotal: 4, quantityLeft: 3, weightKg: 0.8, pickup: ['17:00', '21:00'],
     expiryNote: 'Dùng trong 2 tuần sau khi nhận', storageCondition: 'Hộp kín, nơi khô ráo',
     allergens: 'Các loại hạt cây (điều, hạnh nhân, dẻ cười, phỉ, macca)', dietaryTags: ['vegetarian', 'healthy']
   },
@@ -338,7 +338,7 @@ export const FOOD_PRODUCTS = [
     store: 'phuc-long', img: food('cafe', 'cafe-box-combo-banh-mi-thit-01.png'),
     title: 'Combo Phúc Long Bánh Mì Thịt & Cà Phê Sữa', category: 'Cafe Box',
     description: 'Bánh mì thịt nguội rau dưa kèm 1 ly cà phê sữa đá Phúc Long, phần combo sáng còn dư cuối ngày.',
-    originalPrice: 119000, rescuePrice: 59000, quantityTotal: 4, quantityLeft: 3, weightKg: 0.55, pickup: ['17:30', '20:30'],
+    originalPrice: 107000, rescuePrice: 53000, quantityTotal: 4, quantityLeft: 3, weightKg: 0.55, pickup: ['17:30', '20:30'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Bánh mì để nhiệt độ phòng, cà phê giữ lạnh',
     allergens: 'Bột mì, Sữa, Trứng, Caffeine', dietaryTags: ['cafe']
   },
@@ -354,7 +354,7 @@ export const FOOD_PRODUCTS = [
     store: 'coffee-house', img: food('cafe', 'cafe-box-croissant-ca-phe-01.png'),
     title: 'Mama Croissant & Cà Phê / Matcha Latte', category: 'Cafe Box',
     description: 'Croissant bơ Pháp Mama\'s Bakery kèm 1 ly cà phê sữa nóng hoặc matcha latte đá.',
-    originalPrice: 79000, rescuePrice: 39000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.4, pickup: ['17:00', '20:00'],
+    originalPrice: 71000, rescuePrice: 35000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.4, pickup: ['17:00', '20:00'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Croissant hâm lò 2–3 phút',
     allergens: 'Bột mì, Sữa/Bơ, Trứng, Caffeine', dietaryTags: ['cafe', 'pastry']
   },
@@ -370,7 +370,7 @@ export const FOOD_PRODUCTS = [
     store: 'pho-nui', img: food('cafe', 'cafe-box-hop-qua-ca-phe-01.png'),
     title: 'Hộp Quà Cà Phê Arabica Đà Lạt & Hạt Dinh Dưỡng', category: 'Cafe Box',
     description: 'Túi cà phê rang xay Arabica Đà Lạt, 2 hũ hạt dinh dưỡng, hũ mật ong và túi bánh quy hạt trong hộp gỗ (vỏ hộp trưng bày hơi trầy).',
-    originalPrice: 450000, rescuePrice: 220000, quantityTotal: 3, quantityLeft: 2, weightKg: 0.9, pickup: ['17:00', '21:00'],
+    originalPrice: 405000, rescuePrice: 198000, quantityTotal: 3, quantityLeft: 2, weightKg: 0.9, pickup: ['17:00', '21:00'],
     expiryNote: 'Cà phê dùng trong 2 tháng, hạt trong 1 tháng', storageCondition: 'Nơi khô ráo, tránh nắng',
     allergens: 'Các loại hạt, Mật ong, Caffeine', dietaryTags: ['cafe']
   },
@@ -380,7 +380,7 @@ export const FOOD_PRODUCTS = [
     store: 'pasta-corner', img: food('noodle', 'noodle-box-spaghetti-bolognese-01.webp'),
     title: 'Spaghetti Bò Bằm Sốt Cà Chua & Phô Mai', category: 'Noodle Box',
     description: 'Mỳ Ý spaghetti sốt bò bằm cà chua đậm vị, rắc phô mai bào và lá húng quế, nấu theo mẻ cuối ngày.',
-    originalPrice: 85000, rescuePrice: 39000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.45, pickup: EVENING,
+    originalPrice: 77000, rescuePrice: 35000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.45, pickup: EVENING,
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Ngăn mát 2–6°C, hâm lò vi sóng 2 phút',
     allergens: 'Bột mì (Gluten), Sữa/Phô mai, Thịt bò', dietaryTags: ['quick-meal']
   },
@@ -388,7 +388,7 @@ export const FOOD_PRODUCTS = [
     store: 'my-lan-chau', img: food('noodle', 'noodle-box-my-lan-chau-poster-01.png'),
     title: 'Mỳ Lan Châu Bò Tái — Mỳ Kéo Tay Nước Dùng Xương Ống', category: 'Noodle Box',
     description: 'Mỳ kéo tay sợi mềm dai trong nước dùng ngọt từ xương ống, kèm bò tái, củ cải trắng, hành ngò và dầu ớt thơm.',
-    originalPrice: 75000, rescuePrice: 35000, quantityTotal: 8, quantityLeft: 5, weightKg: 0.6, pickup: ['17:30', '20:30'],
+    originalPrice: 68000, rescuePrice: 32000, quantityTotal: 8, quantityLeft: 5, weightKg: 0.6, pickup: ['17:30', '20:30'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Nước dùng và mỳ đóng riêng, hâm sôi trước khi chan',
     allergens: 'Bột mì (Gluten), Thịt bò, Hành', dietaryTags: ['quick-meal']
   },
@@ -396,7 +396,7 @@ export const FOOD_PRODUCTS = [
     store: 'mr-pokki', img: food('noodle', 'noodle-box-my-cay-bo-mem-01.webp'),
     title: 'Mỳ Cay Bò Mềm Kim Chi & Nấm Kim Châm', category: 'Noodle Box',
     description: 'Nồi mỳ cay kiểu Hàn: bò mềm, kim chi, nấm kim châm, cá viên, xúc xích và rau cải trong nước dùng cay đậm.',
-    originalPrice: 99000, rescuePrice: 49000, quantityTotal: 5, quantityLeft: 3, weightKg: 0.7, pickup: ['17:30', '21:00'],
+    originalPrice: 89000, rescuePrice: 44000, quantityTotal: 5, quantityLeft: 3, weightKg: 0.7, pickup: ['17:30', '21:00'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Hâm sôi lại trước khi ăn, không để qua đêm',
     allergens: 'Bột mì (Gluten), Thịt bò, Cá (cá viên), Đậu nành', dietaryTags: ['quick-meal']
   },
@@ -404,7 +404,7 @@ export const FOOD_PRODUCTS = [
     store: 'seoul-bento', img: food('noodle', 'noodle-box-my-cay-tom-01.webp'),
     title: 'Mỳ Cay Hải Sản Tôm Tươi Nồi Đất', category: 'Noodle Box',
     description: 'Mỳ cay nồi đất với tôm tươi, bông cải xanh, bắp cải tím, ớt tươi và tỏi phi, nước dùng cay vừa.',
-    originalPrice: 89000, rescuePrice: 42000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.65, pickup: ['17:30', '20:30'],
+    originalPrice: 80000, rescuePrice: 38000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.65, pickup: ['17:30', '20:30'],
     expiryNote: 'Dùng trong tối nay', storageCondition: 'Hâm sôi lại trước khi ăn',
     allergens: 'Bột mì (Gluten), Tôm (giáp xác), Đậu nành', dietaryTags: ['quick-meal']
   },

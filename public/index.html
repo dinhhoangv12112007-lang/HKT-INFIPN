@@ -73,19 +73,40 @@
         </div>
       </div>
 
-      <nav class="role-tabs main-nav" id="mainNav" aria-label="Điều hướng chính">
+      <!-- Thanh điều hướng theo không gian vai trò: body[data-space] quyết định nhóm nào hiện (xem applyRoleSpace) -->
+      <!-- Không gian Người mua (Rescuer / khách vãng lai) -->
+      <nav class="role-tabs main-nav space-nav" id="mainNav" data-spaces="buyer" aria-label="Điều hướng Người mua">
         <button class="tab-btn active" id="navHomeBtn" data-nav="home" type="button"><span class="tab-ico" aria-hidden="true">🏠</span> Trang chủ</button>
         <button class="tab-btn" id="navShopBtn" data-nav="shop" type="button"><span class="tab-ico" aria-hidden="true">🛍️</span> Cửa hàng</button>
         <button class="tab-btn" id="navHowBtn" data-nav="how-it-works" type="button"><span class="tab-ico" aria-hidden="true">⚙️</span> Cách hoạt động</button>
         <button class="tab-btn" id="navAboutBtn" data-nav="about" type="button"><span class="tab-ico" aria-hidden="true">🌱</span> Về chúng tôi</button>
       </nav>
 
+      <!-- Không gian Đối tác Cửa hàng (Provider Portal) -->
+      <div class="space-nav-wrap" data-spaces="provider">
+        <span class="space-badge space-badge-provider">🏪 Đối tác Cửa hàng</span>
+        <nav class="role-tabs space-nav" aria-label="Điều hướng Kênh Đối tác Cửa hàng">
+          <button class="tab-btn active" data-provider-tab="boxes" type="button"><span class="tab-ico" aria-hidden="true">📦</span> Quản lý Surprise Box</button>
+          <button class="tab-btn" data-provider-tab="post" type="button"><span class="tab-ico" aria-hidden="true">✨</span> Đăng Box mới (AI)</button>
+          <button class="tab-btn" data-provider-tab="orders" type="button"><span class="tab-ico" aria-hidden="true">📷</span> Đơn hàng khách đặt &amp; Quét QR</button>
+          <button class="tab-btn" data-provider-tab="stats" type="button"><span class="tab-ico" aria-hidden="true">📊</span> Thống kê cửa hàng</button>
+        </nav>
+      </div>
+
+      <!-- Không gian Quản trị viên -->
+      <div class="space-nav-wrap" data-spaces="admin">
+        <span class="space-badge space-badge-admin">🛡️ Quản trị hệ thống</span>
+        <nav class="role-tabs space-nav" aria-label="Điều hướng Quản trị viên">
+          <button class="tab-btn active" data-admin-home type="button"><span class="tab-ico" aria-hidden="true">🧭</span> Trung tâm điều phối</button>
+        </nav>
+      </div>
+
       <div class="topbar-actions">
         <button class="icon-btn" id="notifToggleBtn" title="Thông báo LOOP Match">
           🔔 <span class="notif-badge hidden" id="notifBadge">0</span>
         </button>
-        <!-- Nút giỏ hàng -->
-        <button class="icon-btn cart-icon-btn" id="cartToggleBtn" title="Giỏ hàng của tôi">
+        <!-- Nút giỏ hàng: chỉ có trong không gian Người mua -->
+        <button class="icon-btn cart-icon-btn" id="cartToggleBtn" data-spaces="buyer" title="Giỏ hàng của tôi">
           🛒 <span class="notif-badge hidden" id="cartBadge">0</span>
         </button>
         <div class="user-menu-wrap hidden" id="userMenuWrap">
@@ -103,10 +124,10 @@
             <div class="user-dropdown-divider"></div>
             <button type="button" class="user-dropdown-item" id="headerProfileBtn" role="menuitem">👤 Hồ sơ cá nhân</button>
             <button type="button" class="user-dropdown-item" data-user-view="chat" role="menuitem">💬 Tin nhắn trực tiếp</button>
-            <button type="button" class="user-dropdown-item" data-user-view="home" role="menuitem">🏠 Trang chủ (Giới thiệu)</button>
-            <button type="button" class="user-dropdown-item" data-user-view="rescuer" role="menuitem">🛍️ Cửa hàng thực phẩm</button>
-            <button type="button" class="user-dropdown-item" data-user-view="store" role="menuitem">🏪 Kênh đối tác (Đăng món)</button>
-            <button type="button" class="user-dropdown-item" data-user-view="admin" role="menuitem">🛡️ Quản trị viên</button>
+            <button type="button" class="user-dropdown-item" data-user-view="home" data-spaces="buyer" role="menuitem">🏠 Trang chủ (Giới thiệu)</button>
+            <button type="button" class="user-dropdown-item" data-user-view="rescuer" data-spaces="buyer" role="menuitem">🛍️ Cửa hàng thực phẩm</button>
+            <button type="button" class="user-dropdown-item" data-user-view="store" data-spaces="provider" role="menuitem">🏪 Kênh Đối tác Cửa hàng</button>
+            <button type="button" class="user-dropdown-item" data-user-view="admin" data-spaces="admin" role="menuitem">🛡️ Trung tâm Quản trị</button>
             <div class="user-dropdown-divider"></div>
             <button type="button" class="user-dropdown-item" id="headerAccountBtn" role="menuitem">🔑 Chuyển tài khoản</button>
             <button type="button" class="user-dropdown-item danger" id="headerLogoutBtn" role="menuitem">🚪 Đăng xuất</button>
@@ -121,7 +142,7 @@
   </header>
 
   <!-- Live Eco-Ticker -->
-  <div class="eco-ticker" role="marquee" aria-label="Tin nhanh cộng đồng LOOP Đà Nẵng">
+  <div class="eco-ticker" data-spaces="buyer" role="marquee" aria-label="Tin nhanh cộng đồng LOOP Đà Nẵng">
     <div class="eco-ticker-track">
       <div class="eco-ticker-group">
         <span>🥐 Khung giờ vàng giải cứu 17:00 – 21:00 tại Đà Nẵng</span>
@@ -145,8 +166,8 @@
     <div class="demo-fab-menu hidden" id="demoFabMenu" role="menu" aria-label="Chọn vai trò Demo">
       <div class="demo-fab-title">Chế độ Demo Đà Nẵng</div>
       <p class="demo-fab-note">Đổi vai nhanh để thử trọn vòng: Chụp ảnh AI → Smart Match → Đặt QR → Giao hàng → Impact &amp; BI</p>
-      <button class="chip-btn" data-demo-role="rescuer" role="menuitem">🎓 SV Bách Khoa (Rescuer)</button>
-      <button class="chip-btn" data-demo-role="store" role="menuitem">🥐 Tiệm Bánh Mây (Store)</button>
+      <button class="chip-btn" data-demo-role="rescuer" role="menuitem">🛍️ Người mua · SV Bách Khoa</button>
+      <button class="chip-btn" data-demo-role="store" role="menuitem">🏪 Đối tác Cửa hàng · Tiệm Bánh Mây</button>
     </div>
     <button type="button" class="demo-fab-toggle" id="demoFabToggle" aria-expanded="false" aria-controls="demoFabMenu">🎬 Demo</button>
   </div>
@@ -213,7 +234,7 @@
 
   <main class="container main-content">
     <!-- ==================== VIEW 0: TRANG CHỦ — GIỚI THIỆU DỰ ÁN LOOP ==================== -->
-    <section id="view-home" class="view-section" aria-label="Trang chủ giới thiệu dự án LOOP">
+    <section id="view-home" class="view-section" data-spaces="buyer" aria-label="Trang chủ giới thiệu dự án LOOP">
       <!-- Phần 1: Hero Banner -->
       <section class="lp-hero" id="homeHero" aria-labelledby="lpHeroTitle">
         <div class="lp-hero-copy">
@@ -472,7 +493,7 @@
     </section>
 
     <!-- ==================== VIEW 1: CỬA HÀNG (KHU VỰC TÌM KIẾM, MUA & NHẬN THỰC PHẨM) ==================== -->
-    <section id="view-rescuer" class="view-section hidden" aria-label="Cửa hàng thực phẩm LOOP">
+    <section id="view-rescuer" class="view-section hidden" data-spaces="buyer" aria-label="Cửa hàng thực phẩm LOOP">
       <!-- Shop Header + Live Stats -->
       <div class="hero-card">
         <div class="hero-left">
@@ -717,7 +738,16 @@
 
       <!-- Tab: My Orders & QR -->
       <div id="rescuer-tab-orders" class="hidden">
-        <div id="myOrdersList" class="orders-grid"></div>
+        <div class="orders-toolbar">
+          <div class="orders-tabs" role="tablist" aria-label="Trạng thái đơn hàng">
+            <button type="button" class="orders-tab is-active" role="tab" aria-selected="true" data-orders-tab="reserved">⏳ Chờ nhận <span class="orders-tab-count" data-count-for="reserved">0</span></button>
+            <button type="button" class="orders-tab" role="tab" aria-selected="false" data-orders-tab="picked_up">✅ Đã nhận <span class="orders-tab-count" data-count-for="picked_up">0</span></button>
+            <button type="button" class="orders-tab" role="tab" aria-selected="false" data-orders-tab="cancelled">❌ Đã hủy <span class="orders-tab-count" data-count-for="cancelled">0</span></button>
+          </div>
+          <button type="button" class="orders-demo-toggle" id="ordersDemoToggle" aria-pressed="false">👀 Xem dữ liệu mẫu</button>
+        </div>
+        <div id="ordersDemoNote" class="orders-demo-note hidden">Đang hiển thị <b>dữ liệu mẫu</b> để xem giao diện. Thao tác trên các đơn này không ảnh hưởng đến đơn thật.</div>
+        <div id="myOrdersList" class="orders-grid" role="tabpanel"></div>
       </div>
 
       <!-- Tab: LOOP Impact -->
@@ -727,10 +757,11 @@
     </section>
 
     <!-- ==================== VIEW 2: FOOD PROVIDER (STORE) ==================== -->
-    <section id="view-store" class="view-section hidden">
-      <div class="card store-header-card">
+    <!-- Kênh Đối tác Cửa hàng (Provider Portal): 4 panel data-provider-panel, chọn bằng menu topbar data-provider-tab -->
+    <section id="view-store" class="view-section hidden" data-spaces="provider">
+      <div class="card store-header-card provider-hero">
         <div>
-          <span class="pill-amber">✨ Trợ lý AI &amp; số liệu kinh doanh cho quán của bạn</span>
+          <span class="pill-amber">🏪 Kênh Đối tác Cửa hàng · Trợ lý AI &amp; số liệu kinh doanh cho quán</span>
           <h2 id="activeStoreTitle">Bảng điều khiển Cửa hàng</h2>
           <p class="muted" id="activeStoreMeta"></p>
         </div>
@@ -773,8 +804,9 @@
         </form>
       </div>
 
-      <div class="store-grid">
-        <!-- Mechanism 1: LOOP AI Quick-Post -->
+      <div class="provider-panels">
+        <!-- Panel: Đăng Box mới (LOOP AI Quick-Post) -->
+        <div class="provider-panel hidden" data-provider-panel="post" id="provider-panel-post">
         <div class="card">
           <div class="card-head">
             <div>
@@ -854,9 +886,10 @@
           </div>
         </div>
 
-        <!-- Right column: QR Verification + Active Boxes + Business Intelligence -->
-        <div class="store-side-col">
-          <!-- QR Pickup Verification -->
+        </div>
+
+        <!-- Panel: Đơn hàng khách đặt & Quét QR -->
+        <div class="provider-panel hidden" data-provider-panel="orders" id="provider-panel-orders">
           <div class="card">
             <h3>📷 Xác nhận giao hàng bằng mã QR / Mã đơn</h3>
             <p class="muted">Nhập mã đơn (vd: <code>LP-DN-2609</code>) hoặc dán nội dung quét QR từ khách hàng để hoàn tất giao dịch.</p>
@@ -864,16 +897,27 @@
               <input type="text" id="verifyQrInput" placeholder="Nhập mã đơn hoặc QR token..." required />
               <button type="submit" class="btn btn-primary">Xác nhận đã giao</button>
             </form>
+            <h4 class="provider-subhead">🧾 Đơn hàng khách đặt gần đây</h4>
             <div id="storeOrdersList" class="compact-orders"></div>
           </div>
+        </div>
 
-          <!-- Active Boxes of Store -->
+        <!-- Panel: Quản lý Surprise Box (mặc định) -->
+        <div class="provider-panel" data-provider-panel="boxes" id="provider-panel-boxes">
           <div class="card">
-            <h3>📦 Gói thực phẩm đang quản lý</h3>
+            <div class="card-head compact">
+              <div>
+                <h3>📦 Surprise Box đang quản lý</h3>
+                <p class="muted">Tạm ẩn hoặc mở lại gói đang bán của quán.</p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" data-provider-goto="post">＋ Đăng Box mới (AI)</button>
+            </div>
             <div id="storeBoxesList" class="compact-boxes"></div>
           </div>
+        </div>
 
-          <!-- Mechanism 5: LOOP Business Intelligence -->
+        <!-- Panel: Thống kê cửa hàng (LOOP Business Intelligence) -->
+        <div class="provider-panel hidden" data-provider-panel="stats" id="provider-panel-stats">
           <div class="card">
             <div class="card-head compact">
               <div>
@@ -896,7 +940,7 @@
     </section>
 
     <!-- ==================== VIEW 3: ADMIN ==================== -->
-    <section id="view-admin" class="view-section hidden">
+    <section id="view-admin" class="view-section hidden" data-spaces="admin">
       <div class="card">
         <span class="pill-green">Quản trị hệ sinh thái LOOP TP. Đà Nẵng</span>
         <h2>Trung tâm Điều phối &amp; Tích hợp SynapseOne Platform</h2>
@@ -1027,13 +1071,13 @@
     </section>
 
     <!-- ==================== VIEW 5: PRODUCT DETAIL ==================== -->
-    <section id="view-product-detail" class="view-section hidden" aria-label="Chi tiết sản phẩm">
+    <section id="view-product-detail" class="view-section hidden" data-spaces="buyer" aria-label="Chi tiết sản phẩm">
       <div id="productDetailRoot" class="pd-shell"></div>
     </section>
   </main>
 
   <!-- ==================== PHẦN 9: FOOTER ==================== -->
-  <footer class="lp-footer" id="mainFooter">
+  <footer class="lp-footer" id="mainFooter" data-spaces="buyer">
     <div class="container lp-footer-grid">
       <div class="lp-footer-brand">
         <div class="brand-word" style="font-size:1.35rem;color:#fff">LOOP <span class="badge-city">Đà Nẵng</span></div>
@@ -1258,9 +1302,22 @@
 
         <!-- Login Form -->
         <form id="loginForm" class="auth-form-body">
+          <!-- Chọn cổng đăng nhập: quyết định lời chào, gợi ý tài khoản và không gian mong muốn (setAuthPortal) -->
+          <div class="auth-portal-switch" role="radiogroup" aria-label="Đăng nhập với tư cách">
+            <button type="button" class="auth-portal-btn active" data-auth-portal="buyer" role="radio" aria-checked="true">
+              <span class="auth-portal-ico" aria-hidden="true">🛍️</span><span>Người mua</span>
+            </button>
+            <button type="button" class="auth-portal-btn" data-auth-portal="provider" role="radio" aria-checked="false">
+              <span class="auth-portal-ico" aria-hidden="true">🏪</span><span>Đối tác Cửa hàng</span>
+            </button>
+            <button type="button" class="auth-portal-btn" data-auth-portal="admin" role="radio" aria-checked="false">
+              <span class="auth-portal-ico" aria-hidden="true">🛡️</span><span>Quản trị</span>
+            </button>
+          </div>
+
           <div class="auth-header-copy">
-            <h3>Chào mừng trở lại LOOP</h3>
-            <p class="muted">Tiếp tục hành trình giải cứu thực phẩm tại Đà Nẵng.</p>
+            <h3 id="loginPortalTitle">Chào mừng trở lại LOOP</h3>
+            <p class="muted" id="loginPortalSub">Tiếp tục hành trình giải cứu thực phẩm tại Đà Nẵng.</p>
           </div>
 
           <div class="art-field">
@@ -1282,18 +1339,20 @@
 
           <div class="auth-fill-row">
             <span class="small-note muted">Điền nhanh:</span>
-            <button type="button" class="fill-chip" data-fill-email="rescuer@loop.dn">rescuer@loop.dn</button>
-            <button type="button" class="fill-chip" data-fill-email="store@loop.dn">store@loop.dn</button>
-            <button type="button" class="fill-chip" data-fill-email="admin@loop.dn">admin@loop.dn</button>
+            <button type="button" class="fill-chip" data-fill-email="rescuer@loop.dn" data-portal="buyer">rescuer@loop.dn</button>
+            <button type="button" class="fill-chip" data-fill-email="rescuer2@loop.dn" data-portal="buyer">rescuer2@loop.dn</button>
+            <button type="button" class="fill-chip hidden" data-fill-email="store@loop.dn" data-portal="provider">store@loop.dn</button>
+            <button type="button" class="fill-chip hidden" data-fill-email="store2@loop.dn" data-portal="provider">store2@loop.dn</button>
+            <button type="button" class="fill-chip hidden" data-fill-email="admin@loop.dn" data-portal="admin">admin@loop.dn</button>
           </div>
 
           <button type="submit" class="btn auth-submit-btn" id="loginSubmitBtn">
-            <span>Đăng nhập vào LOOP</span>
+            <span id="loginSubmitLabel">Đăng nhập vào LOOP</span>
             <span>→</span>
           </button>
 
-          <p class="auth-switch-hint">
-            Chưa có tài khoản? <button type="button" class="link-btn" data-auth-tab="register">Đăng ký miễn phí ngay</button>
+          <p class="auth-switch-hint" id="loginRegisterHint">
+            Chưa có tài khoản? <button type="button" class="link-btn" data-auth-tab="register" id="loginRegisterLink">Đăng ký miễn phí ngay</button>
           </p>
         </form>
 
@@ -1307,18 +1366,19 @@
           <div class="role-card-grid" id="regRoleCards">
             <label class="role-choice-card selected">
               <input type="radio" name="regRoleRadio" value="rescuer" checked />
-              <div class="role-card-icon">🌱</div>
-              <div class="role-card-title">Thành viên cộng đồng</div>
-              <div class="role-card-desc">Tìm, nhận và mua thực phẩm giá tốt</div>
+              <div class="role-card-icon">🛍️</div>
+              <div class="role-card-title">Người mua</div>
+              <div class="role-card-desc">Giải cứu Surprise Box giá tốt</div>
             </label>
             <label class="role-choice-card">
               <input type="radio" name="regRoleRadio" value="store" />
               <div class="role-card-icon">🏪</div>
-              <div class="role-card-title">Cửa hàng / Đối tác</div>
-              <div class="role-card-desc">Đăng chia sẻ thực phẩm cuối ngày</div>
+              <div class="role-card-title">Đối tác Cửa hàng</div>
+              <div class="role-card-desc">Đăng Box bằng AI, quét QR giao hàng</div>
             </label>
           </div>
           <input type="hidden" id="regRole" value="rescuer" />
+          <p class="small-note muted reg-role-note" id="regRoleNote">Sau khi tạo tài khoản, bạn vào thẳng không gian mua sắm &amp; giải cứu thực phẩm.</p>
 
           <div class="auth-two-col">
             <div class="art-field">
@@ -1404,7 +1464,7 @@
           </div>
 
           <button type="submit" class="btn auth-submit-btn" id="registerSubmitBtn">
-            <span>Tạo tài khoản LOOP</span>
+            <span id="registerSubmitLabel">Tạo tài khoản Người mua</span>
             <span>✨</span>
           </button>
 
