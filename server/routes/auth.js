@@ -8,6 +8,7 @@ import multer from 'multer';
 import { config } from '../config.js';
 import { db } from '../db.js';
 import { requireAuth, sanitizeUser, signToken } from '../middleware/auth.js';
+import { detectImageTypeByMagicBytes } from '../services/imageGuard.js';
 
 export const authRouter = Router();
 
@@ -39,40 +40,6 @@ const avatarUpload = multer({
     return cb(null, true);
   }
 });
-
-function detectImageTypeByMagicBytes(filePath) {
-  const fd = fs.openSync(filePath, 'r');
-  try {
-    const buf = Buffer.alloc(12);
-    const bytesRead = fs.readSync(fd, buf, 0, 12, 0);
-    if (bytesRead >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
-      return 'image/jpeg';
-    }
-    if (
-      bytesRead >= 8 &&
-      buf[0] === 0x89 &&
-      buf[1] === 0x50 &&
-      buf[2] === 0x4e &&
-      buf[3] === 0x47 &&
-      buf[4] === 0x0d &&
-      buf[5] === 0x0a &&
-      buf[6] === 0x1a &&
-      buf[7] === 0x0a
-    ) {
-      return 'image/png';
-    }
-    if (
-      bytesRead >= 12 &&
-      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-      buf.subarray(8, 12).toString('ascii') === 'WEBP'
-    ) {
-      return 'image/webp';
-    }
-    return null;
-  } finally {
-    fs.closeSync(fd);
-  }
-}
 
 function handleAvatarUpload(req, res, next) {
   avatarUpload.single('avatar')(req, res, (err) => {

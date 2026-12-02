@@ -805,3 +805,184 @@ test('Login portals: buyer/provider/admin portals only accept their own account 
   const legacy = await req('/api/auth/login', { method: 'POST', body: { email: 'admin@loop.dn', password: 'loop2026' } });
   assert.equal(legacy.status, 200);
 });
+
+test('Community Phiên 1: categories, draft/pending, multi-image upload, moderation, notifications, anti-IDOR, XSS', async () => {
+  const uploadsDir = path.resolve(process.cwd(), 'uploads');
+  const communityFiles = () => fs.readdirSync(uploadsDir).filter((f) => f.startsWith('community-'));
+  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+  const jpgBytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+  async function multipart(urlPath, { method = 'POST', token, fields = {}, files = [] }) {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+    for (const f of files) fd.append('images', new Blob([f.bytes], { type: f.type }), f.name);
+    const headers = token ? { Authorization: `Bearer ${token}` } : {};
+    const res = await fetch(`${baseUrl}${urlPath}`, { method, headers, body: fd });
+    return { status: res.status, data: await res.json() };
+  }
+
+  // 1. Danh mục mặc định
+  const cats = await req('/api/community/categories');
+  assert.equal(cats.status, 200);
+  assert.equal(cats.data.categories.length, 7);
+  const catId = cats.data.categories.find((c) => c.name === 'Mẹo bảo quản thực phẩm').id;
+  const otherCatId = cats.data.categories.find((c) => c.name === 'Công thức nấu ăn').id;
+
+  const tokenA = (await req('/api/auth/demo-login', { method: 'POST', body: { role: 'rescuer' } })).data.token;
+  const tokenB = (await req('/api/auth/login', { method: 'POST', body: { email: 'rescuer2@loop.dn', password: 'loop2026' } })).data.token;
+  const adminToken = (await req('/api/auth/login', { method: 'POST', body: { email: 'admin@loop.dn', password: 'loop2026' } })).data.token;
+  assert.ok(tokenA && tokenB && adminToken);
+
+  // 2. Khách không đăng bài được; user không tự gửi approved
+  assert.equal((await req('/api/community/posts', { method: 'POST', body: { title: 'x' } })).status, 401);
+  const selfApprove = await req('/api/community/posts', {
+    method: 'POST', token: tokenA,
+    body: { title: 'Bài tự duyệt', content: 'Nội dung đủ dài để gửi duyệt ngay lập tức.', category_id: catId, status: 'approved' }
+  });
+  assert.equal(selfApprove.status, 400);
+
+  // 3. Lưu nháp (cho phép thiếu nội dung/danh mục); admin không duyệt được nháp
+  const draft = await req('/api/community/posts', { method: 'POST', token: tokenA, body: { title: 'Nháp mẹo giữ rau', status: 'draft' } });
+  assert.equal(draft.status, 201);
+  assert.equal(draft.data.post.status, 'draft');
+  assert.equal((await req(`/api/admin/community/posts/${draft.data.post.id}/approve`, { method: 'PATCH', token: adminToken })).status, 409);
+  // Gửi duyệt nháp khi thiếu nội dung → 400
+  const draftSubmitBad = await req(`/api/community/posts/${draft.data.post.id}`, { method: 'PUT', token: tokenA, body: { status: 'pending' } });
+  assert.equal(draftSubmitBad.status, 400);
+
+  // 4. Ảnh giả mạo bị chặn và không để lại file rác
+  const filesBefore = communityFiles().length;
+  const spoof = await multipart('/api/community/posts', {
+    token: tokenA,
+    fields: { title: 'Bài có ảnh giả', content: 'Nội dung đủ dài để gửi duyệt bài viết.', category_id: String(catId) },
+    files: [{ bytes: pngBytes, type: 'image/png', name: 'ok.png' }, { bytes: Buffer.from('NOT_AN_IMAGE'), type: 'image/png', name: 'fake.png' }]
+  });
+  assert.equal(spoof.status, 400);
+  const svg = await multipart('/api/community/posts', {
+    token: tokenA,
+    fields: { title: 'Bài có SVG', content: 'Nội dung đủ dài để gửi duyệt bài viết.', category_id: String(catId) },
+    files: [{ bytes: Buffer.from('<svg onload="alert(1)"></svg>'), type: 'image/svg+xml', name: 'x.svg' }]
+  });
+  assert.equal(svg.status, 400);
+  assert.equal(communityFiles().length, filesBefore);
+
+  // 5. Đăng bài nhiều ảnh, gửi duyệt; XSS bị làm sạch
+  const created = await multipart('/api/community/posts', {
+    token: tokenA,
+    fields: {
+      title: '<script>alert(1)</script>Mẹo giữ <b>rau</b> tươi lâu',
+      content: 'Bọc rau bằng khăn giấy ẩm <img src=x onerror=alert(1)> rồi cho vào hộp kín, để ngăn mát.',
+      category_id: String(catId)
+    },
+    files: [{ bytes: pngBytes, type: 'image/png', name: 'a.png' }, { bytes: jpgBytes, type: 'image/jpeg', name: 'b.jpg' }]
+  });
+  assert.equal(created.status, 201);
+  const post = created.data.post;
+  assert.equal(post.status, 'pending');
+  assert.equal(post.images.length, 2);
+  assert.equal(post.title, 'Mẹo giữ rau tươi lâu');
+  assert.ok(!post.content.includes('<img'));
+  assert.ok(post.images.every((img) => /^\/uploads\/community-/.test(img.imageUrl)));
+  const imagePaths = post.images.map((img) => path.join(uploadsDir, path.basename(img.imageUrl)));
+  assert.ok(imagePaths.every((p) => fs.existsSync(p)));
+
+  // 6. Bài pending không công khai; chỉ tác giả/admin xem được
+  const publicList1 = await req('/api/community/posts');
+  assert.ok(!publicList1.data.posts.some((p) => p.id === post.id));
+  assert.equal((await req(`/api/community/posts/${post.id}`)).status, 404);
+  assert.equal((await req(`/api/community/posts/${post.id}`, { token: tokenB })).status, 404);
+  assert.equal((await req(`/api/community/posts/${post.id}`, { token: tokenA })).status, 200);
+  assert.equal((await req(`/api/community/posts/${post.id}`, { token: adminToken })).status, 200);
+
+  // 7. Anti-IDOR: người khác không sửa/xóa được
+  assert.equal((await req(`/api/community/posts/${post.id}`, { method: 'PUT', token: tokenB, body: { title: 'Hack' } })).status, 404);
+  assert.equal((await req(`/api/community/posts/${post.id}`, { method: 'DELETE', token: tokenB })).status, 404);
+
+  // 8. Phân quyền admin
+  assert.equal((await req('/api/admin/community/posts', { token: tokenA })).status, 403);
+  assert.equal((await req('/api/admin/community/posts')).status, 401);
+  assert.equal((await req(`/api/admin/community/posts/${post.id}/approve`, { method: 'PATCH', token: tokenA })).status, 403);
+
+  // 9. Từ chối: bắt buộc lý do, gửi thông báo kèm lý do
+  assert.equal((await req(`/api/admin/community/posts/${post.id}/reject`, { method: 'PATCH', token: adminToken, body: {} })).status, 400);
+  const rejected = await req(`/api/admin/community/posts/${post.id}/reject`, {
+    method: 'PATCH', token: adminToken, body: { rejection_reason: 'Thiếu nguồn tham khảo' }
+  });
+  assert.equal(rejected.status, 200);
+  assert.equal(rejected.data.post.status, 'rejected');
+  const notifs1 = await req('/api/notifications', { token: tokenA });
+  const rejectNotif = notifs1.data.notifications.find((n) => n.type === 'community' && n.postId === post.id);
+  assert.ok(rejectNotif && rejectNotif.body.includes('Thiếu nguồn tham khảo'));
+  const myRejected = await req('/api/community/my-posts?status=rejected', { token: tokenA });
+  assert.equal(myRejected.status, 200);
+  assert.equal(myRejected.data.posts[0].rejectionReason, 'Thiếu nguồn tham khảo');
+  assert.ok(myRejected.data.summary.rejected >= 1 && myRejected.data.summary.draft >= 1);
+
+  // 10. Sửa bài bị từ chối → pending, xóa lý do cũ; gỡ 1 ảnh thì file bị xóa
+  const removedPath = imagePaths[1];
+  const resubmit = await req(`/api/community/posts/${post.id}`, {
+    method: 'PUT', token: tokenA,
+    body: { content: 'Bọc rau bằng khăn giấy ẩm rồi cho vào hộp kín (nguồn: Viện Dinh dưỡng).', removeImageIds: [post.images[1].id] }
+  });
+  assert.equal(resubmit.status, 200);
+  assert.equal(resubmit.data.post.status, 'pending');
+  assert.equal(resubmit.data.post.rejectionReason, null);
+  assert.equal(resubmit.data.post.images.length, 1);
+  assert.equal(fs.existsSync(removedPath), false);
+
+  // 11. Duyệt → công khai, có thông báo, có đủ thông tin hiển thị
+  const approved = await req(`/api/admin/community/posts/${post.id}/approve`, { method: 'PATCH', token: adminToken });
+  assert.equal(approved.status, 200);
+  assert.equal(approved.data.post.status, 'approved');
+  assert.ok(approved.data.post.approvedAt);
+  assert.equal((await req(`/api/admin/community/posts/${post.id}/approve`, { method: 'PATCH', token: adminToken })).status, 409);
+  const notifs2 = await req('/api/notifications', { token: tokenA });
+  assert.ok(notifs2.data.notifications.some((n) => n.type === 'community' && n.title.includes('duyệt') && n.postId === post.id));
+
+  const publicList2 = await req(`/api/community/posts?category_id=${catId}&q=${encodeURIComponent('giữ rau')}&page=1&limit=5`, { token: tokenB });
+  assert.equal(publicList2.status, 200);
+  const listed = publicList2.data.posts.find((p) => p.id === post.id);
+  assert.ok(listed);
+  assert.equal(listed.categoryName, 'Mẹo bảo quản thực phẩm');
+  assert.ok(listed.author.name);
+  assert.equal(listed.images.length, 1);
+  assert.equal(listed.likeCount, 0);
+  assert.equal(listed.commentCount, 0);
+  assert.equal(listed.isLiked, false);
+  assert.equal(listed.isSaved, false);
+  assert.equal(listed.rejectionReason, null);
+  assert.equal(publicList2.data.pagination.limit, 5);
+  const otherCat = await req(`/api/community/posts?category_id=${otherCatId}`);
+  assert.ok(!otherCat.data.posts.some((p) => p.id === post.id));
+  const wildcard = await req(`/api/community/posts?q=${encodeURIComponent('%')}`);
+  assert.equal(wildcard.status, 200);
+  assert.equal(wildcard.data.posts.length, 0);
+  assert.equal((await req('/api/community/posts?category_id=abc')).status, 400);
+  assert.equal((await req(`/api/community/posts/${post.id}`)).status, 200);
+  // Người khác không sửa được bài đã công khai
+  assert.equal((await req(`/api/community/posts/${post.id}`, { method: 'PUT', token: tokenB, body: { title: 'Hack' } })).status, 403);
+
+  // 12. Admin list + số liệu tổng hợp
+  const adminList = await req('/api/admin/community/posts?status=approved', { token: adminToken });
+  assert.equal(adminList.status, 200);
+  assert.ok(adminList.data.posts.every((p) => p.status === 'approved'));
+  for (const key of ['total', 'pending', 'approved', 'rejected', 'hidden', 'pendingReports']) {
+    assert.equal(typeof adminList.data.stats[key], 'number');
+  }
+  assert.ok(adminList.data.stats.approved >= 1);
+
+  // 13. Ẩn bài vi phạm → biến mất khỏi danh sách công khai, tác giả không sửa được
+  const hidden = await req(`/api/admin/community/posts/${post.id}/hide`, { method: 'PATCH', token: adminToken, body: { reason: 'Quảng cáo trá hình' } });
+  assert.equal(hidden.status, 200);
+  assert.equal(hidden.data.post.status, 'hidden');
+  assert.ok(!(await req('/api/community/posts')).data.posts.some((p) => p.id === post.id));
+  assert.equal((await req(`/api/community/posts/${post.id}`, { method: 'PUT', token: tokenA, body: { title: 'Mở lại bài' } })).status, 409);
+  const notifs3 = await req('/api/notifications', { token: tokenA });
+  assert.ok(notifs3.data.notifications.some((n) => n.postId === post.id && n.title.includes('ẩn')));
+
+  // 14. Tác giả xóa bài → file ảnh còn lại bị dọn
+  const del = await req(`/api/community/posts/${post.id}`, { method: 'DELETE', token: tokenA });
+  assert.equal(del.status, 200);
+  assert.equal(fs.existsSync(imagePaths[0]), false);
+  assert.equal((await req(`/api/community/posts/${post.id}`, { token: adminToken })).status, 404);
+  assert.equal((await req(`/api/community/posts/${draft.data.post.id}`, { method: 'DELETE', token: tokenA })).status, 200);
+});
