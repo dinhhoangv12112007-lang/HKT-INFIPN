@@ -494,10 +494,6 @@ async function enterSpaceAfterAuth(user, greeting) {
 
 async function demoLogin(role, switchTab = true) {
   if (!state.demoAuthEnabled) return;
-  if (role === 'admin') {
-    requireAdminLogin();
-    return;
-  }
   const data = await api('/api/auth/demo-login', {
     method: 'POST',
     body: { role }
@@ -4749,6 +4745,85 @@ function cmFlashClass(el, cls, ms = 500) {
   el._cmFx[cls] = setTimeout(() => el.classList.remove(cls), ms);
 }
 
+// Linh vật Bé Mầm (Phiên 6.5) trong hero Cộng đồng: bấm để nghe mẹo, mắt dõi theo con trỏ,
+// phản ứng khi Thích/Lưu/Chia sẻ/Gửi duyệt (chỉ khi hero đang hiện trên màn hình).
+const CM_MASCOT_TIPS = [
+  'Chào bạn! Mình là Bé Mầm 🌱 Bấm mình thêm để nghe mẹo sống xanh nhé!',
+  'Bọc rau bằng khăn giấy hơi ẩm rồi cho vào hộp kín, rau tươi thêm 3–5 ngày 🥬',
+  'Bánh mì hơi cứng? Phết bơ tỏi rồi nướng lại là giòn thơm ngay 🥖',
+  'Mang hộp riêng khi đi nhận Surprise Box để bớt một túi nilon ♻️',
+  'Cơm nguội đem chiên trứng còn ngon hơn cơm mới nấu 🍳',
+  'Vỏ trái cây ủ cùng lá khô sẽ thành phân bón cho chậu cây nhà bạn 🌿',
+  'Có mẹo hay? Bấm “Tạo bài viết” để cả Đà Nẵng cùng học nha ✍️',
+];
+const CM_MASCOT_REACTIONS = {
+  like: 'Thêm một trái tim xanh cho cộng đồng! 💚',
+  save: 'Đã cất vào túi xanh của bạn rồi nè 🔖',
+  share: 'Lan tỏa lối sống xanh thôi nào! 📣',
+  submit: 'Bài của bạn đang chờ duyệt, mình hồi hộp quá ✨',
+};
+const cmMascot = { tip: 0, visible: false, sayTimer: null, raf: 0, bound: false };
+
+function cmMascotSay(text, ms = 4200) {
+  const box = $('#cmMascot');
+  const say = $('#cmMascotSay');
+  if (!box || !say) return;
+  say.textContent = text;
+  box.classList.add('is-talking');
+  clearTimeout(cmMascot.sayTimer);
+  cmMascot.sayTimer = setTimeout(() => box.classList.remove('is-talking'), ms);
+}
+
+function cmMascotReact(kind) {
+  const box = $('#cmMascot');
+  if (!box || !cmMascot.visible || !CM_MASCOT_REACTIONS[kind]) return;
+  cmFlashClass(box, 'is-happy', 1400);
+  cmFlashClass(box, 'is-cheer', 1300);
+  cmMascotSay(CM_MASCOT_REACTIONS[kind], 2600);
+}
+
+function bindCmMascot() {
+  const box = $('#cmMascot');
+  const btn = $('#cmMascotBtn');
+  const hero = box?.closest('.cm-hero');
+  if (!box || !btn || !hero || cmMascot.bound) return;
+  cmMascot.bound = true;
+
+  btn.addEventListener('click', () => {
+    cmMascotSay(CM_MASCOT_TIPS[cmMascot.tip % CM_MASCOT_TIPS.length]);
+    cmMascot.tip += 1;
+    cmFlashClass(box, 'is-happy', 1600);
+    cmFlashClass(box, 'is-hop', 950);
+  });
+
+  // Chỉ phản ứng/theo dõi con trỏ khi hero còn trong khung nhìn
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => { cmMascot.visible = entry.isIntersecting; }).observe(hero);
+  } else {
+    cmMascot.visible = true;
+  }
+
+  // Mắt dõi theo con trỏ (chuột/bút), tối đa 3px; tắt khi giảm chuyển động
+  const setEyes = (x, y) => {
+    box.style.setProperty('--cm-eye-x', `${x.toFixed(2)}px`);
+    box.style.setProperty('--cm-eye-y', `${y.toFixed(2)}px`);
+  };
+  hero.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' || prefersReducedMotion() || cmMascot.raf) return;
+    const { clientX, clientY } = e;
+    cmMascot.raf = requestAnimationFrame(() => {
+      cmMascot.raf = 0;
+      const r = btn.getBoundingClientRect();
+      const dx = clientX - (r.left + r.width / 2);
+      const dy = clientY - (r.top + r.height * 0.57);
+      const dist = Math.hypot(dx, dy) || 1;
+      const k = Math.min(1, dist / 160) * 3;
+      setEyes((dx / dist) * k, (dy / dist) * k);
+    });
+  });
+  hero.addEventListener('pointerleave', () => setEyes(0, 0));
+}
+
 function cmAvatarHtml(author, size = 'md') {
   const name = String(author?.name || 'LOOP').trim();
   const initial = (name.charAt(0) || 'L').toUpperCase();
@@ -5188,7 +5263,10 @@ async function toggleCommunityLike(postId) {
   p.likeCount = Math.max(0, (Number(p.likeCount) || 0) + (p.isLiked ? 1 : -1));
   cmSyncPostUI(p);
   // Graffiti Spray-Burst: chỉ khi người dùng bấm Thích (class tạm, tự gỡ sau 500ms)
-  if (p.isLiked) $$(`[data-cm-post="${postId}"] [data-cm-action="like"]`).forEach((b) => cmFlashClass(b, 'is-burst', 500));
+  if (p.isLiked) {
+    $$(`[data-cm-post="${postId}"] [data-cm-action="like"]`).forEach((b) => cmFlashClass(b, 'is-burst', 500));
+    cmMascotReact('like');
+  }
   try {
     const r = await api(`/api/community/posts/${postId}/like`, { method: 'POST' });
     p.isLiked = Boolean(r.liked);
@@ -5210,7 +5288,10 @@ async function toggleCommunityBookmark(postId) {
   const prev = p.isSaved;
   p.isSaved = !p.isSaved;
   cmSyncPostUI(p);
-  if (p.isSaved) $$(`[data-cm-post="${postId}"] [data-cm-action="save"]`).forEach((b) => cmFlashClass(b, 'is-saving', 500));
+  if (p.isSaved) {
+    $$(`[data-cm-post="${postId}"] [data-cm-action="save"]`).forEach((b) => cmFlashClass(b, 'is-saving', 500));
+    cmMascotReact('save');
+  }
   try {
     const r = await api(`/api/community/posts/${postId}/bookmark`, { method: 'POST' });
     p.isSaved = Boolean(r.bookmarked);
@@ -5260,6 +5341,7 @@ async function shareCommunityPost(postId, btn = null) {
   }
   if (copied) {
     cmMarkShareCopied(btn);
+    cmMascotReact('share');
     toast('🔗 Đã sao chép liên kết bài viết! Dán để chia sẻ với bạn bè.');
   }
   else toast(`Không sao chép tự động được. Liên kết: ${url}`, true);
@@ -6017,6 +6099,7 @@ async function submitCommunityEditor(status) {
         $('#cmEditorFormWrap').classList.add('hidden');
         $('#cmEditorSuccess').classList.remove('hidden');
         $('#cmGoMinePostsBtn')?.focus();
+        cmMascotReact('submit');
       } else {
         closeCommunityModal('cmEditorModal');
       }
@@ -6360,6 +6443,8 @@ function bindCommunityEvents() {
     $('#cmReportDescHint').textContent = e.target.value === 'other' ? '(bắt buộc, ít nhất 5 ký tự)' : '(không bắt buộc)';
     $('#cmReportError').classList.add('hidden');
   });
+
+  bindCmMascot();
 }
 
 /* ==================== ADMIN: KIỂM DUYỆT CỘNG ĐỒNG (Phiên 3) ==================== */

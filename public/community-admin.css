@@ -304,3 +304,76 @@
   #admin-panel-community .cma-hero { box-shadow: 2px 2px 0 var(--cm-ink); }
   #admin-panel-community .cma-card:hover, #admin-panel-community .cma-stat:hover { transform: translate(-1px, -1px); }
 }
+
+/* ==================== ADMIN KIỂM DUYỆT (Phiên 6.5 – Luminous Botanical Graffiti) ====================
+   Dùng lại token Phiên 6.5 trong styles.css (gradient, glow, viền sáng nội khối). Khu làm việc của Admin
+   chỉ có chuyển động nhẹ (đốm sáng hero trôi chậm), không có linh vật hay hạt bay để giữ tập trung. */
+#admin-panel-community .cma-hero {
+  position: relative; overflow: hidden; isolation: isolate;
+  background:
+    radial-gradient(circle at 92% 12%, rgba(190, 242, 100, 0.4), transparent 40%),
+    radial-gradient(circle at 8% 110%, rgba(14, 165, 233, 0.4), transparent 48%),
+    radial-gradient(rgba(190, 242, 100, 0.26) 1.2px, transparent 1.6px) right top / 12px 12px no-repeat,
+    linear-gradient(135deg, #0F291E 0%, #065F46 45%, #0E7490 100%);
+  box-shadow: 5px 5px 0 var(--cm-ink), 0 24px 48px -26px rgba(14, 116, 144, 0.6);
+}
+#admin-panel-community .cma-hero::before {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  width: 260px; height: 260px; right: 18%; top: -120px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 107, 74, 0.28), transparent 70%);
+}
+#admin-panel-community .cma-eyebrow { background: var(--cm-grad-lime); box-shadow: 2px 2px 0 var(--cm-ink), var(--cm-glow-lime); }
+
+/* KPI: viền sáng nội khối, dải màu trên rực hơn, hover có quầng màu theo tone */
+#admin-panel-community .cma-stat { border: var(--cm-border-ink); border-top-width: 4px; box-shadow: var(--cm-shadow-card); }
+#admin-panel-community .cma-tone-amber { border-top-color: #F59E0B; }
+#admin-panel-community .cma-tone-amber .cma-stat-val { color: var(--cm-amber-ink); }
+#admin-panel-community .cma-tone-red { border-top-color: #F43F5E; }
+#admin-panel-community .cma-tone-orange { border-top-color: var(--cm-coral-vivid); }
+#admin-panel-community .cma-tone-green { border-top-color: var(--cm-emerald); }
+#admin-panel-community .cma-tone-slate { border-top-color: var(--cm-sky); }
+#admin-panel-community .cma-tone-slate .cma-stat-val { color: var(--cm-sky-ink); }
+#admin-panel-community .cma-tone-purple { border-top-color: #8B5CF6; }
+#admin-panel-community .cma-tone-amber:hover { box-shadow: var(--cm-shadow-pop-hover), 0 14px 30px -12px rgba(245, 158, 11, 0.55); }
+#admin-panel-community .cma-tone-red:hover { box-shadow: var(--cm-shadow-pop-hover), 0 14px 30px -12px rgba(244, 63, 94, 0.5); }
+#admin-panel-community .cma-tone-orange:hover { box-shadow: var(--cm-shadow-pop-hover), var(--cm-glow-coral); }
+#admin-panel-community .cma-tone-green:hover { box-shadow: var(--cm-shadow-pop-hover), var(--cm-glow-lime); }
+#admin-panel-community .cma-tone-slate:hover { box-shadow: var(--cm-shadow-pop-hover), var(--cm-glow-sky); }
+#admin-panel-community .cma-tone-purple:hover { box-shadow: var(--cm-shadow-pop-hover), 0 14px 30px -12px rgba(139, 92, 246, 0.5); }
+
+/* Tab, pill, tìm kiếm */
+#admin-panel-community .cma-tabs { box-shadow: var(--cm-surface-inset); }
+#admin-panel-community .cma-tab.active { background: var(--cm-grad-lime); }
+#admin-panel-community :is(.cm-pill, .cm-status-tab).active { background: var(--cm-grad-lime); }
+#admin-panel-community :is(.cm-search:focus-within, .cma-select:focus) { box-shadow: var(--cm-shadow-pop), var(--cm-glow-lime); }
+
+/* Thẻ kiểm duyệt: viền mực sắc nét, viền trái trạng thái rực hơn */
+#admin-panel-community .cma-card { border: var(--cm-border-ink); border-left: 5px solid #94A3B8; box-shadow: var(--cm-shadow-card); }
+#admin-panel-community .cma-card:hover { box-shadow: var(--cm-shadow-pop-hover), var(--cm-glow-lime); }
+#admin-panel-community .cma-card.is-pending { border-left-color: #F59E0B; }
+#admin-panel-community :is(.cma-card.is-approved, .cma-card.is-visible, .cma-card.is-resolved) { border-left-color: var(--cm-emerald); }
+#admin-panel-community :is(.cma-card.is-rejected, .cma-card.is-deleted) { border-left-color: #F43F5E; }
+#admin-panel-community .cma-card.is-hidden { border-left-color: #8B5CF6; }
+:is(#admin-panel-community, .cma-detail-modal) .cma-btn-detail { box-shadow: var(--cm-surface-inset); }
+:is(#admin-panel-community, .cma-detail-modal) .cma-btn-detail:hover:not(:disabled) { box-shadow: var(--cm-shadow-pop), var(--cm-glow-sky); }
+
+/* Thanh duyệt hàng loạt: gradient chanh điện + quầng sáng */
+#admin-panel-community .cma-bulkbar { background: var(--cm-grad-lime); box-shadow: var(--cm-shadow-pop), var(--cm-glow-lime); }
+#admin-panel-community .cma-card.is-selected { background: #FBFFF0; box-shadow: 0 0 0 3px var(--cm-lime-vivid), var(--cm-shadow-pop), var(--cm-glow-lime); }
+#admin-panel-community .cma-card.is-selected .cma-check { background: var(--cm-grad-lime); }
+
+/* Modal chi tiết / xử lý */
+.cma-detail-modal .cma-detail-author { box-shadow: var(--cm-surface-inset); }
+.cma-detail-modal .cma-zoom-ico { background: var(--cm-grad-lime); }
+.cma-modal .cma-quick-btn:hover { background: var(--cm-grad-lime); }
+
+@keyframes cmaHeroGlow {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-60px, 30px, 0) scale(1.15); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #admin-panel-community .cma-hero::before { animation: cmaHeroGlow 14s ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #admin-panel-community .cma-hero::before { animation: none !important; }
+}

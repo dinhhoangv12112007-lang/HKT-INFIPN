@@ -175,12 +175,11 @@ authRouter.post('/demo-login', (req, res) => {
     return res.status(403).json({ error: 'Chức năng đăng nhập demo đã tắt ở môi trường này.' });
   }
   const { role = 'rescuer' } = req.body || {};
-  if (role === 'admin') {
-    return res.status(403).json({ error: 'Không hỗ trợ đăng nhập nhanh cho vai trò Quản trị viên' });
-  }
+  // Admin cũng đăng nhập nhanh được, nhưng chỉ khi demo đang bật (đã chặn ở trên khi tắt/production)
   const emailByRole = {
     rescuer: 'rescuer@loop.dn',
-    store: 'store@loop.dn'
+    store: 'store@loop.dn',
+    admin: 'admin@loop.dn'
   };
   const email = emailByRole[role];
   if (!email) {

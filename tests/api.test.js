@@ -55,7 +55,8 @@ test('Full LOOP Đà Nẵng end-to-end flow: AI Post -> Smart Match -> Order QR 
   const rescuerLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'rescuer' } });
   const storeLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'store' } });
   const demoAdmin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'admin' } });
-  assert.equal(demoAdmin.status, 403);
+  assert.equal(demoAdmin.status, 200);
+  assert.equal(demoAdmin.data.user.role, 'admin');
   const adminLogin = await req('/api/auth/login', { method: 'POST', body: { email: 'admin@loop.dn', password: 'loop2026' } });
   assert.equal(rescuerLogin.status, 200);
   assert.equal(storeLogin.status, 200);

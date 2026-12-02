@@ -171,6 +171,7 @@
       <p class="demo-fab-note">Đổi vai nhanh để thử trọn vòng: Chụp ảnh AI → Smart Match → Đặt QR → Giao hàng → Impact &amp; BI</p>
       <button class="chip-btn" data-demo-role="rescuer" role="menuitem">🛍️ Người mua · SV Bách Khoa</button>
       <button class="chip-btn" data-demo-role="store" role="menuitem">🏪 Đối tác Cửa hàng · Tiệm Bánh Mây</button>
+      <button class="chip-btn" data-demo-role="admin" role="menuitem">🛡️ Quản trị viên · Điều phối LOOP</button>
     </div>
     <button type="button" class="demo-fab-toggle" id="demoFabToggle" aria-expanded="false" aria-controls="demoFabMenu">🎬 Demo</button>
   </div>
@@ -1117,6 +1118,11 @@
             <path d="M92 112 C 96 92, 100 78, 104 66 M92 112 C 114 110, 130 104, 146 96" />
             <path d="M122 84 C 126 68, 130 56, 134 46 M122 84 C 140 82, 152 76, 164 68" />
           </svg>
+          <span class="cm-zg-field">
+            <i class="cm-zg cm-zg-leaf"></i><i class="cm-zg cm-zg-orb"></i><i class="cm-zg cm-zg-spark"></i>
+            <i class="cm-zg cm-zg-leaf"></i><i class="cm-zg cm-zg-orb"></i><i class="cm-zg cm-zg-spark"></i>
+            <i class="cm-zg cm-zg-leaf"></i><i class="cm-zg cm-zg-orb"></i><i class="cm-zg cm-zg-spark"></i>
+          </span>
         </div>
         <span class="cm-hero-sticker" aria-hidden="true">✦ CỘNG ĐỒNG SỐNG XANH LOOP</span>
         <div class="cm-hero-text">
@@ -1128,11 +1134,53 @@
             <button type="button" class="btn btn-outline" id="cmRulesBtn">📜 Quy tắc cộng đồng</button>
           </div>
         </div>
-        <div class="cm-hero-art" aria-hidden="true">
-          <div class="cm-hero-bubble b1">🥐 Giải cứu 3 hộp bánh!</div>
-          <div class="cm-hero-bubble b2">🌱 Mẹo giữ rau tươi 5 ngày</div>
-          <div class="cm-hero-bubble b3">♻️ Không lãng phí</div>
-          <div class="cm-hero-stats">
+        <div class="cm-hero-art">
+          <div class="cm-hero-bubble b1" aria-hidden="true">🥐 Giải cứu 3 hộp bánh!</div>
+          <div class="cm-hero-bubble b2" aria-hidden="true">🌱 Mẹo giữ rau tươi 5 ngày</div>
+          <div class="cm-hero-bubble b3" aria-hidden="true">♻️ Không lãng phí</div>
+          <!-- Linh vật "Bé Mầm" (Phiên 6.5): bấm để nghe mẹo sống xanh; mắt dõi theo con trỏ, phản ứng khi Thích/Lưu/Chia sẻ -->
+          <div class="cm-mascot" id="cmMascot">
+            <span class="cm-mascot-say" id="cmMascotSay" role="status" aria-live="polite"></span>
+            <button type="button" class="cm-mascot-btn" id="cmMascotBtn" aria-label="Bé Mầm, linh vật Sống Xanh của LOOP. Bấm để nghe một mẹo giảm lãng phí">
+              <svg class="cm-mascot-svg" viewBox="0 0 120 140" aria-hidden="true" focusable="false">
+                <defs>
+                  <linearGradient id="cmMascotBody" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stop-color="#6EE7B7" />
+                    <stop offset="1" stop-color="#10B981" />
+                  </linearGradient>
+                  <linearGradient id="cmMascotLeaf" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stop-color="#D9F99D" />
+                    <stop offset="1" stop-color="#A3E635" />
+                  </linearGradient>
+                </defs>
+                <g class="cm-m-feet">
+                  <ellipse cx="47" cy="121" rx="10" ry="5.5" />
+                  <ellipse cx="73" cy="121" rx="10" ry="5.5" />
+                </g>
+                <g class="cm-m-arm-l"><path d="M25 88 Q 11 87 9 75" /><circle cx="9" cy="72" r="5.5" /></g>
+                <g class="cm-m-arm-r"><path d="M95 88 Q 109 84 111 70" /><circle cx="111" cy="67" r="5.5" /></g>
+                <path class="cm-m-stem" d="M60 44 C 60 36, 60 30, 60 24" />
+                <g class="cm-m-leaf-l"><path d="M60 27 C 45 11, 25 14, 19 25 C 31 37, 50 37, 60 27 Z" /><path class="cm-m-vein" d="M57 28 C 46 25, 34 23, 25 25" /></g>
+                <g class="cm-m-leaf-r"><path d="M60 23 C 70 5, 93 2, 102 12 C 92 28, 72 31, 60 23 Z" /><path class="cm-m-vein" d="M63 22 C 74 16, 86 12, 97 12" /></g>
+                <path class="cm-m-body" d="M60 42 C 88 42, 101 62, 101 83 C 101 105, 83 118, 60 118 C 37 118, 19 105, 19 83 C 19 62, 32 42, 60 42 Z" />
+                <ellipse class="cm-m-shine" cx="43" cy="60" rx="10" ry="5.5" transform="rotate(-24 43 60)" />
+                <g class="cm-m-eyes">
+                  <ellipse class="cm-m-eye" cx="46" cy="79" rx="8.5" ry="9.5" />
+                  <ellipse class="cm-m-eye" cx="74" cy="79" rx="8.5" ry="9.5" />
+                  <g class="cm-m-pupils">
+                    <circle cx="47" cy="80" r="4.4" /><circle cx="75" cy="80" r="4.4" />
+                    <circle class="cm-m-glint" cx="48.6" cy="78.2" r="1.5" /><circle class="cm-m-glint" cx="76.6" cy="78.2" r="1.5" />
+                  </g>
+                </g>
+                <ellipse class="cm-m-cheek" cx="35" cy="93" rx="6.5" ry="3.8" />
+                <ellipse class="cm-m-cheek" cx="85" cy="93" rx="6.5" ry="3.8" />
+                <path class="cm-m-smile" d="M52 95 Q 60 103 68 95" />
+                <path class="cm-m-mouth-open" d="M51 94 Q 60 110 69 94 Z" />
+              </svg>
+            </button>
+            <span class="cm-mascot-shadow" aria-hidden="true"></span>
+          </div>
+          <div class="cm-hero-stats" aria-hidden="true">
             <div><strong class="mono" id="cmStatPosts">0</strong><span>bài chia sẻ</span></div>
             <div><strong class="mono" id="cmStatCats">0</strong><span>chủ đề</span></div>
           </div>
@@ -1510,6 +1558,7 @@
           <div class="auth-demo-pills">
             <button type="button" class="auth-demo-chip" data-quick-demo="rescuer">🎓 SV Bách Khoa</button>
             <button type="button" class="auth-demo-chip" data-quick-demo="store">🥐 Tiệm Bánh Mây</button>
+            <button type="button" class="auth-demo-chip" data-quick-demo="admin">🛡️ Quản trị viên</button>
           </div>
         </div>
       </div>
