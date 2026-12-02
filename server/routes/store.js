@@ -167,6 +167,8 @@ storeRouter.post('/boxes', requireRole('store', 'admin'), (req, res) => {
     allergens = '',
     dietaryTags = [],
     imageUrl = '/assets/bakery-box.svg',
+    images = [],
+    pickupMethod = 'Nhận trực tiếp tại cửa hàng bằng mã QR LOOP',
     aiGenerated = false
   } = req.body || {};
 
@@ -182,12 +184,17 @@ storeRouter.post('/boxes', requireRole('store', 'admin'), (req, res) => {
     });
   }
 
+  const normalizedImages = Array.isArray(images)
+    ? [...new Set(images.map((u) => String(u || '').trim()).filter(Boolean))]
+    : [];
+  const primaryImage = String(imageUrl || normalizedImages[0] || '/assets/bakery-box.svg');
+
   const info = db.prepare(`
     INSERT INTO food_boxes (
       storeId, title, category, description, originalPrice, rescuePrice,
       quantityTotal, quantityLeft, weightKg, pickupStart, pickupEnd,
-      expiryNote, storageCondition, allergens, dietaryTags, imageUrl, aiGenerated, status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')
+      expiryNote, storageCondition, allergens, dietaryTags, imageUrl, imagesJson, pickupMethod, aiGenerated, status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')
   `).run(
     store.id,
     String(title).trim(),
@@ -204,7 +211,9 @@ storeRouter.post('/boxes', requireRole('store', 'admin'), (req, res) => {
     String(storageCondition).trim(),
     String(allergens || 'Theo thành phần công bố tại quầy').trim(),
     JSON.stringify(Array.isArray(dietaryTags) ? dietaryTags : []),
-    String(imageUrl || '/assets/bakery-box.svg'),
+    primaryImage,
+    JSON.stringify(normalizedImages),
+    String(pickupMethod || 'Nhận trực tiếp tại cửa hàng bằng mã QR LOOP').trim(),
     aiGenerated ? 1 : 0
   );
 
