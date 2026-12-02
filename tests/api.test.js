@@ -750,3 +750,28 @@ test('Vietnam GIS GeoJSON assets & Store Map APIs: provinces, borders, Hoàng Sa
   assert.equal(foundNoCoord.lng, null);
   assert.equal(foundNoCoord.distanceKm, null);
 });
+
+test('Landing page & Shop separation: public stats DB fields, newest sort, and SPA routes', async () => {
+  const pub = await req('/api/public/stats');
+  assert.equal(pub.status, 200);
+  assert.equal(typeof pub.data.stats.totalSharedUnits, 'number');
+  assert.equal(typeof pub.data.stats.rescuedBoxes, 'number');
+  assert.equal(typeof pub.data.stats.activeStores, 'number');
+  assert.equal(typeof pub.data.stats.totalUsers, 'number');
+  assert.equal(typeof pub.data.stats.co2SavedKg, 'number');
+  assert.ok(Array.isArray(pub.data.byCategory));
+  assert.ok(pub.data.byCategory.length > 0);
+
+  const newest = await req('/api/boxes?sort=newest');
+  assert.equal(newest.status, 200);
+  assert.ok(Array.isArray(newest.data.boxes));
+  assert.ok(newest.data.boxes.length >= 4);
+
+  for (const route of ['/', '/cua-hang', '/cach-hoat-dong', '/ve-chung-toi']) {
+    const r = await fetch(`${baseUrl}${route}`);
+    assert.equal(r.status, 200);
+    const html = await r.text();
+    assert.ok(html.includes('view-home'));
+    assert.ok(html.includes('view-rescuer'));
+  }
+});

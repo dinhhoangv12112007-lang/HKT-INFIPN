@@ -88,11 +88,11 @@
         <button class="icon-btn cart-icon-btn" id="cartToggleBtn" title="Giỏ hàng của tôi">
           🛒 <span class="notif-badge hidden" id="cartBadge">0</span>
         </button>
-        <div class="user-menu-wrap" id="userMenuWrap">
+        <div class="user-menu-wrap hidden" id="userMenuWrap">
           <button type="button" class="user-pill" id="userPill" aria-expanded="false" aria-haspopup="true">
             <span class="user-avatar" id="userAvatar">L</span>
-            <span id="userNameLabel">Đang tải...</span>
-            <span class="user-pill-caret hidden" id="userPillCaret">▾</span>
+            <span id="userNameLabel" class="user-name-label">Tài khoản</span>
+            <span class="user-pill-caret" id="userPillCaret">▾</span>
           </button>
           <div class="user-dropdown hidden" id="userDropdown" role="menu">
             <div class="user-dropdown-head">
@@ -111,7 +111,10 @@
             <button type="button" class="user-dropdown-item danger" id="headerLogoutBtn" role="menuitem">🚪 Đăng xuất</button>
           </div>
         </div>
-        <button class="btn btn-primary btn-sm" id="authModalBtn">Đăng nhập / Đăng ký</button>
+        <div class="auth-guest-btns" id="authGuestBtns">
+          <button type="button" class="btn btn-outline btn-sm auth-top-btn" id="headerLoginBtn">Đăng nhập</button>
+          <button type="button" class="btn btn-primary btn-sm auth-top-btn" id="headerRegisterBtn">Đăng ký</button>
+        </div>
       </div>
     </div>
   </header>
@@ -1302,14 +1305,14 @@
             <label class="role-choice-card selected">
               <input type="radio" name="regRoleRadio" value="rescuer" checked />
               <div class="role-card-icon">🌱</div>
-              <div class="role-card-title">Food Rescuer</div>
-              <div class="role-card-desc">Mua gói bất ngờ giá tốt</div>
+              <div class="role-card-title">Thành viên cộng đồng</div>
+              <div class="role-card-desc">Tìm, nhận và mua thực phẩm giá tốt</div>
             </label>
             <label class="role-choice-card">
               <input type="radio" name="regRoleRadio" value="store" />
               <div class="role-card-icon">🏪</div>
-              <div class="role-card-title">Food Provider</div>
-              <div class="role-card-desc">Cửa hàng đăng món bằng AI</div>
+              <div class="role-card-title">Cửa hàng / Đối tác</div>
+              <div class="role-card-desc">Đăng chia sẻ thực phẩm cuối ngày</div>
             </label>
           </div>
           <input type="hidden" id="regRole" value="rescuer" />
@@ -1391,7 +1394,10 @@
             <div class="pw-strength-bars" id="pwStrengthBars">
               <span></span><span></span><span></span><span></span>
             </div>
-            <span class="small-note muted" id="pwStrengthText">Độ mạnh mật khẩu: Chưa nhập</span>
+            <div class="pw-strength-meta">
+              <span class="small-note muted" id="pwStrengthText">Độ mạnh mật khẩu: Chưa nhập</span>
+              <span class="small-note muted" id="pwConfirmHint"></span>
+            </div>
           </div>
 
           <button type="submit" class="btn auth-submit-btn" id="registerSubmitBtn">
