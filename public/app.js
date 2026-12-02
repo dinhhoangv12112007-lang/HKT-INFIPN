@@ -289,7 +289,7 @@ async function ensureSession() {
 const SPACE_HOME_VIEW = { buyer: 'home', provider: 'store', admin: 'admin' };
 // View mà mỗi không gian được phép mở (profile dùng chung)
 const SPACE_VIEWS = {
-  buyer: ['home', 'rescuer', 'product-detail'],
+  buyer: ['home', 'rescuer', 'product-detail', 'community'],
   provider: ['store'],
   admin: ['admin']
 };
@@ -326,7 +326,36 @@ function syncSpaceNav() {
   };
   $$('[data-buyer-tab]').forEach((b) => setActive(b, v === 'rescuer' && b.dataset.buyerTab === (state.rescuerTab || 'explore')));
   $$('[data-provider-tab]').forEach((b) => setActive(b, v === 'store' && b.dataset.providerTab === (state.providerTab || 'boxes')));
-  $$('[data-admin-home]').forEach((b) => setActive(b, v === 'admin'));
+  const adminTab = state.adminTab || 'overview';
+  $$('[data-admin-home]').forEach((b) => setActive(b, v === 'admin' && adminTab === 'overview'));
+  $$('[data-admin-tab]').forEach((b) => setActive(b, v === 'admin' && b.dataset.adminTab === adminTab));
+}
+
+// Panel trong Trung tâm Quản trị: overview (điều phối) | community (kiểm duyệt Cộng đồng)
+function switchAdminTab(tab, opts = {}) {
+  state.adminTab = tab === 'community' ? 'community' : 'overview';
+  $$('[data-admin-panel]').forEach((p) => p.classList.toggle('hidden', p.dataset.adminPanel !== state.adminTab));
+  syncSpaceNav();
+  centerActiveNavTab($('[data-admin-tab]')?.closest('.role-tabs'));
+  if (state.activeView === 'admin' && !opts.keepUrl) {
+    const path = state.adminTab === 'community' ? '/admin/cong-dong' : '/admin';
+    if (window.location.pathname !== path) {
+      try { window.history.pushState({ view: 'admin', adminTab: state.adminTab }, '', path); } catch {}
+    }
+  }
+  animatePanel($(`#admin-panel-${state.adminTab}`));
+  if (state.adminTab === 'community') loadCmAdmin();
+}
+
+async function goAdminTab(tab) {
+  state.adminTab = tab;
+  if (state.activeView !== 'admin') {
+    await switchView('admin');
+    if (state.activeView !== 'admin') return;
+  } else {
+    switchAdminTab(tab);
+  }
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 }
 
 function switchProviderTab(tab) {
@@ -455,6 +484,9 @@ async function enterSpaceAfterAuth(user, greeting) {
     await restorePendingPurchaseAction();
   } else if (state.activeView === 'rescuer') {
     await loadRescuerWorkspace();
+  } else if (state.activeView === 'community') {
+    await loadCommunityView();
+    runPendingCommunityAction();
   } else {
     await loadPublicStats();
   }
@@ -664,6 +696,9 @@ function logoutUser() {
   setAuthTab('login');
   if (['profile', 'store', 'admin'].includes(state.activeView)) {
     navigateMainNav('home');
+  } else if (state.activeView === 'community') {
+    closeAllCommunityModals();
+    loadCommunityView({ scope: 'feed' });
   }
   toast('Đã đăng xuất. Bạn có thể đăng nhập hoặc đăng ký tài khoản mới.');
 }
@@ -829,6 +864,16 @@ function validateRegisterPhoneInstant(strict = false) {
 function setMainNavActive(navKey) {
   state.activeNav = navKey;
   $$('#mainNav [data-nav]').forEach((b) => b.classList.toggle('active', b.dataset.nav === navKey));
+  centerActiveNavTab($('#mainNav'));
+}
+
+// Màn hình hẹp: thanh nav cuộn ngang → đưa mục đang chọn vào giữa
+function centerActiveNavTab(nav) {
+  const act = nav?.querySelector('.tab-btn.active');
+  if (!nav || !act || nav.scrollWidth <= nav.clientWidth) return;
+  const n = nav.getBoundingClientRect();
+  const a = act.getBoundingClientRect();
+  nav.scrollTo({ left: nav.scrollLeft + (a.left - n.left) - (n.width - a.width) / 2, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
 }
 
 async function navigateMainNav(navKey, opts = {}) {
@@ -841,6 +886,16 @@ async function navigateMainNav(navKey, opts = {}) {
     const el = $(sel);
     if (el) el.classList.add('hidden');
   });
+  closeAllCommunityModals();
+
+  if (navKey === 'community') {
+    if (!opts.skipHistory) {
+      try { window.history.pushState({ view: 'community', nav: 'community' }, '', '/cong-dong'); } catch {}
+    }
+    await switchView('community', { keepUrl: true });
+    if (!opts.noScroll) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    return;
+  }
 
   if (navKey === 'shop') {
     if (!opts.skipHistory) {
@@ -907,10 +962,12 @@ async function switchView(view, opts = {}) {
   state.activeView = view;
   if (view === 'home') setMainNavActive(opts.nav || 'home');
   else if (view === 'rescuer' || view === 'product-detail') setMainNavActive('shop');
+  else if (view === 'community') setMainNavActive('community');
   else setMainNavActive('');
 
   $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${view}`));
   if (view === 'store') switchProviderTab(state.providerTab || 'boxes');
+  if (view === 'admin') switchAdminTab(state.adminTab || 'overview', { keepUrl: opts.keepUrl });
   syncSpaceNav();
   animatePanel($(`#view-${view}`));
 
@@ -925,8 +982,12 @@ async function switchView(view, opts = {}) {
     }, 160);
   }
   if (view === 'store') await loadStoreWorkspace();
-  if (view === 'admin') await loadAdminWorkspace();
+  if (view === 'admin') {
+    refreshCmAdminStats();
+    await loadAdminWorkspace();
+  }
   if (view === 'profile') await loadProfileWorkspace();
+  if (view === 'community') await loadCommunityView();
 }
 
 function renderProfileView(user) {
@@ -1049,7 +1110,7 @@ async function loadNotifications() {
     list.innerHTML = notifications
       .map(
         (n) => `
-      <div class="notif-item ${n.isRead ? '' : 'unread'}" data-notif-id="${n.id}" data-box-id="${n.boxId || ''}">
+      <div class="notif-item ${n.isRead ? '' : 'unread'}" data-notif-id="${n.id}" data-box-id="${n.boxId || ''}" data-post-id="${n.postId || ''}">
         <strong>${esc(n.title)}</strong>
         <div>${esc(n.body)}</div>
         <div class="muted small-note">${esc(n.createdAt)}</div>
@@ -1061,9 +1122,13 @@ async function loadNotifications() {
       item.addEventListener('click', async () => {
         const nid = item.dataset.notifId;
         const bid = item.dataset.boxId;
+        const pid = item.dataset.postId;
         await api(`/api/notifications/${nid}/read`, { method: 'POST' }).catch(() => {});
         await loadNotifications();
-        if (bid) {
+        if (pid && currentSpace() === 'buyer') {
+          $('#notifDrawer').classList.add('hidden');
+          await openCommunityFromNotification(Number(pid));
+        } else if (bid) {
           $('#notifDrawer').classList.add('hidden');
           openProductDetail(Number(bid));
         }
@@ -3645,8 +3710,7 @@ async function goHome() {
     return;
   }
   if (space === 'admin') {
-    if (state.activeView !== 'admin') await switchView('admin');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    await goAdminTab('overview');
     return;
   }
   await navigateMainNav('home');
@@ -3666,6 +3730,7 @@ function bindEvents() {
   $$('[data-provider-tab]').forEach((btn) => btn.addEventListener('click', () => goProviderTab(btn.dataset.providerTab)));
   $$('[data-provider-goto]').forEach((btn) => btn.addEventListener('click', () => goProviderTab(btn.dataset.providerGoto)));
   $$('[data-admin-home]').forEach((btn) => btn.addEventListener('click', () => goHome()));
+  $$('[data-admin-tab]').forEach((btn) => btn.addEventListener('click', () => goAdminTab(btn.dataset.adminTab)));
   $$('#mainNav [data-nav]').forEach((btn) => {
     btn.addEventListener('click', () => navigateMainNav(btn.dataset.nav));
   });
@@ -4574,6 +4639,2388 @@ function bindCartEvents() {
   });
 }
 
+/* ==================== CỘNG ĐỒNG LOOP (Phiên 3 – Giao diện) ==================== */
+// Dùng API /api/community (Phiên 1 & 2). Mọi sự kiện gắn 1 lần bằng ủy quyền (bindCommunityEvents).
+const CM_PAGE_SIZE = 10;
+const CM_COMMENT_PAGE_SIZE = 20;
+const CM_MAX_IMAGES = 6;
+const CM_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const CM_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const CM_STATUS = {
+  draft: { label: 'Bản nháp', ico: '📝' },
+  pending: { label: 'Chờ duyệt', ico: '⏳' },
+  approved: { label: 'Đã duyệt', ico: '✅' },
+  rejected: { label: 'Bị từ chối', ico: '⛔' },
+  hidden: { label: 'Đã ẩn', ico: '🙈' }
+};
+// Tab "Bài viết của tôi": draft/hidden chỉ hiện khi có bài (hoặc đang chọn)
+const CM_MINE_TABS = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'pending', label: 'Chờ duyệt' },
+  { key: 'approved', label: 'Đã duyệt' },
+  { key: 'rejected', label: 'Bị từ chối' },
+  { key: 'draft', label: 'Bản nháp', optional: true },
+  { key: 'hidden', label: 'Đã ẩn', optional: true }
+];
+const CM_CAT_ICONS = {
+  'Chia sẻ thực phẩm': '🥡',
+  'Câu chuyện cộng đồng': '💬',
+  'Mẹo bảo quản thực phẩm': '🧊',
+  'Công thức nấu ăn': '🍳',
+  'Chống lãng phí thực phẩm': '♻️',
+  'Hoạt động thiện nguyện': '🤲',
+  'Kiến thức và kinh nghiệm': '📚'
+};
+const CM_FALLBACK_REASONS = [
+  { code: 'spam', label: 'Nội dung spam hoặc quảng cáo' },
+  { code: 'misinformation', label: 'Thông tin sai lệch' },
+  { code: 'off_topic', label: 'Nội dung không liên quan đến cộng đồng' },
+  { code: 'offensive', label: 'Ngôn từ xúc phạm' },
+  { code: 'scam', label: 'Nội dung có dấu hiệu lừa đảo' },
+  { code: 'inappropriate_image', label: 'Hình ảnh không phù hợp' },
+  { code: 'other', label: 'Lý do khác' }
+];
+
+const cm = {
+  scope: 'feed', // feed | mine | saved
+  categoryId: '',
+  q: '',
+  mineStatus: 'all',
+  page: 0,
+  totalPages: 1,
+  total: 0,
+  posts: new Map(), // id → post (nguồn dữ liệu chung cho thẻ + modal)
+  order: [], // thứ tự id đang hiển thị trên danh sách
+  loading: false,
+  loadError: '',
+  reqSeq: 0,
+  categories: [],
+  summary: null,
+  reasons: null,
+  detail: null,
+  editor: null,
+  report: null,
+  pending: null,
+  searchTimer: null
+};
+
+function cmParseDate(s) {
+  if (!s) return null;
+  const str = String(s);
+  const d = new Date(/[TZ]/.test(str) ? str : `${str.replace(' ', 'T')}Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function cmTimeAgo(s) {
+  const d = cmParseDate(s);
+  if (!d) return '';
+  const sec = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
+  if (sec < 60) return 'Vừa xong';
+  if (sec < 3600) return `${Math.floor(sec / 60)} phút trước`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)} giờ trước`;
+  if (sec < 7 * 86400) return `${Math.floor(sec / 86400)} ngày trước`;
+  return d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+function cmFullDate(s) {
+  const d = cmParseDate(s);
+  return d ? d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+}
+
+function cmCatIcon(name) {
+  return CM_CAT_ICONS[name] || '🏷️';
+}
+
+function cmAvatarHtml(author, size = 'md') {
+  const name = String(author?.name || 'LOOP').trim();
+  const initial = (name.charAt(0) || 'L').toUpperCase();
+  const hue = ((Number(author?.id) || 7) * 47) % 360;
+  const img = author?.avatar
+    ? `<img src="${esc(author.avatar)}" alt="" loading="lazy" onerror="this.remove()" />`
+    : '';
+  return `<span class="cm-avatar cm-avatar-${size}" style="--cm-hue:${hue}" aria-hidden="true"><span>${esc(initial)}</span>${img}</span>`;
+}
+
+function cmUpsertPost(p) {
+  if (!p?.id) return p;
+  const old = cm.posts.get(p.id);
+  if (old) {
+    Object.assign(old, p);
+    return old;
+  }
+  cm.posts.set(p.id, p);
+  return p;
+}
+
+function cmIsLoggedIn() {
+  return Boolean(state.token && state.user);
+}
+
+// Khách: lưu thao tác dở, mở modal đăng nhập cổng Người mua
+function cmRequireLogin(message, pendingAction = null) {
+  if (cmIsLoggedIn()) return true;
+  cm.pending = pendingAction;
+  toast(message || 'Vui lòng đăng nhập để tham gia Cộng đồng LOOP.');
+  openAuthModal({ tab: 'login', portal: 'buyer' });
+  return false;
+}
+
+function runPendingCommunityAction() {
+  const action = cm.pending;
+  cm.pending = null;
+  if (!cmIsLoggedIn() || state.activeView !== 'community') return;
+  if (!action) {
+    // Modal bài viết đang mở lúc đăng nhập → tải lại để có trạng thái thích/lưu và ô bình luận
+    if (cm.detail) openCommunityPost(cm.detail.postId, { skipHistory: true });
+    return;
+  }
+  if (action.type === 'create') openCommunityEditor();
+  else if (action.type === 'scope') setCommunityScope(action.scope);
+  else if (action.type === 'post') openCommunityPost(action.postId, { focusComment: action.focusComment });
+}
+
+async function loadCommunityCategories() {
+  try {
+    const { categories } = await api('/api/community/categories');
+    cm.categories = Array.isArray(categories) ? categories : [];
+  } catch {
+    // giữ danh mục cũ nếu lỗi mạng
+  }
+  renderCommunityCategories();
+}
+
+async function loadCommunityView(opts = {}) {
+  if (opts.scope) cm.scope = opts.scope;
+  if (cm.scope !== 'feed' && !cmIsLoggedIn()) cm.scope = 'feed';
+  syncCommunityToolbar();
+  await Promise.all([loadCommunityCategories(), loadCommunityPosts({ reset: true })]);
+}
+
+async function loadCommunityPosts({ reset = false } = {}) {
+  const seq = ++cm.reqSeq;
+  if (reset) {
+    cm.page = 0;
+    cm.totalPages = 1;
+    cm.total = 0;
+    cm.order = [];
+    cm.loadError = '';
+    renderCommunitySkeleton();
+  }
+  cm.loading = true;
+  syncCommunityLoadMore();
+  const params = new URLSearchParams({ page: String(cm.page + 1), limit: String(CM_PAGE_SIZE) });
+  let url = '/api/community/posts';
+  if (cm.scope === 'feed') {
+    if (cm.categoryId) params.set('category_id', cm.categoryId);
+    if (cm.q) params.set('q', cm.q);
+  } else if (cm.scope === 'mine') {
+    url = '/api/community/my-posts';
+    params.set('status', cm.mineStatus);
+  } else {
+    url = '/api/community/bookmarks';
+  }
+  const appendFrom = cm.order.length;
+  try {
+    const data = await api(`${url}?${params}`);
+    if (seq !== cm.reqSeq) return;
+    (data.posts || []).forEach((p) => {
+      cmUpsertPost(p);
+      if (!cm.order.includes(p.id)) cm.order.push(p.id);
+    });
+    cm.page = data.pagination?.page || cm.page + 1;
+    cm.totalPages = data.pagination?.totalPages || 1;
+    cm.total = data.pagination?.total ?? cm.order.length;
+    if (data.summary) cm.summary = data.summary;
+    cm.loadError = '';
+    if (cm.scope === 'mine') renderCommunityStatusTabs();
+    renderCommunityFeed(reset ? 0 : appendFrom);
+  } catch (err) {
+    if (seq !== cm.reqSeq) return;
+    if (err.status === 401 && cm.scope !== 'feed') {
+      cm.scope = 'feed';
+      syncCommunityToolbar();
+      loadCommunityPosts({ reset: true });
+      return;
+    }
+    cm.loadError = err.message || 'Không thể tải bài viết.';
+    if (reset || !cm.order.length) renderCommunityFeed(0);
+    else toast(cm.loadError, true);
+  } finally {
+    if (seq === cm.reqSeq) {
+      cm.loading = false;
+      syncCommunityLoadMore();
+    }
+  }
+}
+
+function syncCommunityLoadMore() {
+  const wrap = $('#cmMoreWrap');
+  const btn = $('#cmLoadMoreBtn');
+  if (!wrap || !btn) return;
+  const hasMore = cm.page > 0 && cm.page < cm.totalPages && !cm.loadError;
+  wrap.classList.toggle('hidden', !hasMore && !(cm.loading && cm.page > 0));
+  btn.disabled = cm.loading;
+  btn.textContent = cm.loading ? 'Đang tải…' : '⬇ Tải thêm bài viết';
+}
+
+function syncCommunityToolbar() {
+  $$('[data-cm-scope]').forEach((b) => {
+    const on = b.dataset.cmScope === cm.scope;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  const isFeed = cm.scope === 'feed';
+  $('#cmSearchWrap')?.classList.toggle('hidden', !isFeed);
+  $('#cmCategoryPills')?.classList.toggle('hidden', !isFeed);
+  $('#cmStatusTabs')?.classList.toggle('hidden', cm.scope !== 'mine');
+  if ($('#cmSearchInput') && $('#cmSearchInput').value.trim() !== cm.q) $('#cmSearchInput').value = cm.q;
+  if (cm.scope === 'mine') renderCommunityStatusTabs();
+}
+
+function setCommunityScope(scope) {
+  if (!['feed', 'mine', 'saved'].includes(scope)) return;
+  if (scope !== 'feed') {
+    const msg = scope === 'mine' ? 'Đăng nhập để quản lý bài viết của bạn.' : 'Đăng nhập để xem các bài viết đã lưu.';
+    if (!cmRequireLogin(msg, { type: 'scope', scope })) return;
+  }
+  cm.scope = scope;
+  syncCommunityToolbar();
+  loadCommunityPosts({ reset: true });
+  animatePanel($('#cmFeed'));
+}
+
+function renderCommunityCategories() {
+  const cats = cm.categories;
+  const total = cats.reduce((s, c) => s + (Number(c.postCount) || 0), 0);
+  animateCount($('#cmStatPosts'), total, (v) => String(Math.round(v)));
+  animateCount($('#cmStatCats'), cats.length, (v) => String(Math.round(v)));
+
+  const pills = $('#cmCategoryPills');
+  if (pills) {
+    const pill = (id, label, count) => {
+      const on = String(cm.categoryId) === String(id);
+      return `<button type="button" class="cm-pill ${on ? 'active' : ''}" data-cm-cat="${esc(id)}" aria-pressed="${on}">${label}${count !== null ? ` <span class="cm-pill-count mono">${count}</span>` : ''}</button>`;
+    };
+    pills.innerHTML = pill('', '🌈 Tất cả', total) + cats.map((c) => pill(c.id, `${cmCatIcon(c.name)} ${esc(c.name)}`, Number(c.postCount) || 0)).join('');
+  }
+  const side = $('#cmSideCats');
+  if (side) {
+    side.innerHTML = cats.length
+      ? cats.map((c) => `
+        <li><button type="button" class="cm-side-cat ${String(cm.categoryId) === String(c.id) && cm.scope === 'feed' ? 'active' : ''}" data-cm-cat="${c.id}" title="${esc(c.description || '')}">
+          <span>${cmCatIcon(c.name)} ${esc(c.name)}</span><span class="mono">${Number(c.postCount) || 0}</span>
+        </button></li>`).join('')
+      : '<li class="muted small-note">Chưa tải được danh mục.</li>';
+  }
+  // Ô chọn danh mục trong form soạn bài
+  const sel = $('#cmEditorCategory');
+  if (sel) {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">— Chọn danh mục —</option>' +
+      cats.map((c) => `<option value="${c.id}">${cmCatIcon(c.name)} ${esc(c.name)}</option>`).join('');
+    sel.value = cur;
+  }
+}
+
+function setCommunityCategory(id) {
+  cm.categoryId = id ? String(id) : '';
+  if (cm.scope !== 'feed') {
+    cm.scope = 'feed';
+    syncCommunityToolbar();
+  }
+  renderCommunityCategories();
+  loadCommunityPosts({ reset: true });
+}
+
+function renderCommunityStatusTabs() {
+  const wrap = $('#cmStatusTabs');
+  if (!wrap) return;
+  const sum = cm.summary || {};
+  wrap.innerHTML = CM_MINE_TABS
+    .filter((t) => !t.optional || (sum[t.key] || 0) > 0 || cm.mineStatus === t.key)
+    .map((t) => {
+      const on = cm.mineStatus === t.key;
+      const st = t.key === 'all' ? '' : `cm-tab-${t.key}`;
+      return `<button type="button" class="cm-status-tab ${st} ${on ? 'active' : ''}" data-cm-status="${t.key}" aria-pressed="${on}">
+        ${t.key === 'all' ? '🗂️' : CM_STATUS[t.key].ico} ${t.label} <span class="cm-pill-count mono">${sum[t.key] || 0}</span></button>`;
+    })
+    .join('');
+}
+
+function renderCommunitySkeleton() {
+  const feed = $('#cmFeed');
+  if (!feed) return;
+  $('#cmResultNote')?.classList.add('hidden');
+  feed.innerHTML = [0, 1].map(() => `
+    <div class="cm-card cm-skeleton" aria-hidden="true">
+      <div class="cm-card-head"><span class="cm-sk cm-sk-avatar"></span><div class="cm-card-meta"><span class="cm-sk cm-sk-line w40"></span><span class="cm-sk cm-sk-line w25"></span></div></div>
+      <span class="cm-sk cm-sk-line w70 h18"></span><span class="cm-sk cm-sk-line w100"></span><span class="cm-sk cm-sk-line w90"></span>
+      <span class="cm-sk cm-sk-block"></span>
+    </div>`).join('');
+}
+
+function cmEmptyStateHtml() {
+  if (cm.loadError) {
+    return `<div class="cm-empty"><div class="cm-empty-ico">📡</div><h4>Không tải được bài viết</h4><p>${esc(cm.loadError)}</p>
+      <button type="button" class="btn btn-outline" data-cm-action="retry">↻ Thử lại</button></div>`;
+  }
+  if (cm.scope === 'saved') {
+    return `<div class="cm-empty"><div class="cm-empty-ico">🔖</div><h4>Bạn chưa lưu bài viết nào</h4>
+      <p>Bấm “Lưu” trên những bài hay để đọc lại bất cứ lúc nào.</p>
+      <button type="button" class="btn btn-primary" data-cm-action="scope-feed">📰 Khám phá Bảng tin</button></div>`;
+  }
+  if (cm.scope === 'mine') {
+    const st = cm.mineStatus !== 'all' ? ` ở mục “${CM_STATUS[cm.mineStatus]?.label || ''}”` : '';
+    return `<div class="cm-empty"><div class="cm-empty-ico">✍️</div><h4>Chưa có bài viết nào${esc(st)}</h4>
+      <p>Chia sẻ câu chuyện giải cứu thực phẩm đầu tiên của bạn với cộng đồng nhé!</p>
+      <button type="button" class="btn btn-primary" data-cm-action="create">＋ Tạo bài viết</button></div>`;
+  }
+  if (cm.q || cm.categoryId) {
+    return `<div class="cm-empty"><div class="cm-empty-ico">🔍</div><h4>Không tìm thấy bài viết phù hợp</h4>
+      <p>Thử từ khóa khác hoặc xem tất cả danh mục.</p>
+      <button type="button" class="btn btn-outline" data-cm-action="clear-filters">✕ Xóa bộ lọc</button></div>`;
+  }
+  return `<div class="cm-empty"><div class="cm-empty-ico">🌱</div><h4>Cộng đồng đang chờ câu chuyện đầu tiên</h4>
+    <p>Hãy là người mở màn: chia sẻ một mẹo chống lãng phí hay một lần giải cứu thực phẩm của bạn.</p>
+    <button type="button" class="btn btn-primary" data-cm-action="create">＋ Tạo bài viết</button></div>`;
+}
+
+function renderCommunityFeed(appendFrom = 0) {
+  const feed = $('#cmFeed');
+  if (!feed) return;
+  const note = $('#cmResultNote');
+  if (note) {
+    let text = '';
+    if (!cm.loadError && cm.scope === 'feed' && (cm.q || cm.categoryId)) {
+      const cat = cm.categories.find((c) => String(c.id) === String(cm.categoryId));
+      text = `Tìm thấy ${cm.total} bài viết${cm.q ? ` cho “${cm.q}”` : ''}${cat ? ` trong ${cat.name}` : ''}.`;
+    } else if (!cm.loadError && cm.scope === 'saved' && cm.total) {
+      text = `Bạn đã lưu ${cm.total} bài viết.`;
+    }
+    note.textContent = text;
+    note.classList.toggle('hidden', !text);
+  }
+  if (!cm.order.length) {
+    feed.innerHTML = cmEmptyStateHtml();
+    return;
+  }
+  const mode = cm.scope === 'mine' ? 'mine' : 'feed';
+  const html = (ids) => ids.map((id) => cm.posts.get(id)).filter(Boolean).map((p) => cmPostCardHtml(p, { mode })).join('');
+  if (appendFrom > 0 && feed.querySelector('[data-cm-post]')) {
+    feed.insertAdjacentHTML('beforeend', html(cm.order.slice(appendFrom)));
+  } else {
+    feed.innerHTML = html(cm.order);
+  }
+}
+
+function cmGalleryHtml(images, { preview = false } = {}) {
+  const imgs = images || [];
+  if (!imgs.length) return '';
+  const shown = imgs.slice(0, 4);
+  const extra = imgs.length - shown.length;
+  return `<div class="cm-gallery n${shown.length}">${shown.map((img, i) => `
+    <button type="button" class="cm-gallery-item" data-cm-action="open-image" data-cm-img="${i}" ${preview ? 'tabindex="-1"' : ''} aria-label="Xem ảnh ${i + 1}">
+      <img src="${esc(img.imageUrl)}" alt="Ảnh ${i + 1} của bài viết" loading="lazy" />
+      ${i === shown.length - 1 && extra > 0 ? `<span class="cm-gallery-more">+${extra}</span>` : ''}
+    </button>`).join('')}</div>`;
+}
+
+function cmPostMenuHtml(p) {
+  const items = p.isOwner
+    ? `<button type="button" role="menuitem" data-cm-action="edit">✏️ Chỉnh sửa bài viết</button>
+       <button type="button" role="menuitem" data-cm-action="delete" class="is-danger">🗑️ Xóa bài viết</button>`
+    : `<button type="button" role="menuitem" data-cm-action="report-post" class="is-danger">🚩 Báo cáo bài viết</button>`;
+  return `<div class="cm-menu-wrap">
+    <button type="button" class="cm-menu-btn" data-cm-action="menu" aria-haspopup="true" aria-expanded="false" aria-label="Tùy chọn khác">⋯</button>
+    <div class="cm-menu hidden" role="menu">
+      <button type="button" role="menuitem" data-cm-action="share">🔗 Sao chép liên kết</button>
+      ${items}
+    </div>
+  </div>`;
+}
+
+function cmActionBarHtml(p, { preview = false, withReport = false } = {}) {
+  const dis = preview ? 'disabled tabindex="-1"' : '';
+  return `
+    <div class="cm-stats">
+      <span>❤️ <b class="mono" data-cm-like-count>${Number(p.likeCount) || 0}</b> lượt thích</span>
+      <button type="button" class="cm-stat-link" data-cm-action="comment" ${dis}>💬 <b class="mono" data-cm-comment-count>${Number(p.commentCount) || 0}</b> bình luận</button>
+    </div>
+    <div class="cm-actions">
+      <button type="button" class="cm-act cm-act-like ${p.isLiked ? 'is-on' : ''}" data-cm-action="like" aria-pressed="${Boolean(p.isLiked)}" ${dis}>
+        <span class="cm-act-ico">${p.isLiked ? '❤️' : '🤍'}</span><span>Thích</span></button>
+      <button type="button" class="cm-act" data-cm-action="comment" ${dis}><span class="cm-act-ico">💬</span><span>Bình luận</span></button>
+      <button type="button" class="cm-act cm-act-save ${p.isSaved ? 'is-on' : ''}" data-cm-action="save" aria-pressed="${Boolean(p.isSaved)}" ${dis}>
+        <span class="cm-act-ico">🔖</span><span data-cm-save-label>${p.isSaved ? 'Đã lưu' : 'Lưu'}</span></button>
+      <button type="button" class="cm-act" data-cm-action="share" ${dis}><span class="cm-act-ico">🔗</span><span>Chia sẻ</span></button>
+      ${withReport && !p.isOwner ? `<button type="button" class="cm-act cm-act-report" data-cm-action="report-post" ${dis}><span class="cm-act-ico">🚩</span><span>Báo cáo</span></button>` : ''}
+    </div>`;
+}
+
+function cmStatusBadgeHtml(status) {
+  const st = CM_STATUS[status];
+  return st ? `<span class="cm-status cm-status-${status}">${st.ico} ${st.label}</span>` : '';
+}
+
+function cmPostCardHtml(p, { mode = 'feed', preview = false } = {}) {
+  const mine = mode === 'mine';
+  const approved = p.status === 'approved';
+  const author = p.author || {};
+  const content = String(p.content || '');
+  const LIMIT = 280;
+  const long = content.length > LIMIT;
+  const excerpt = long ? `${content.slice(0, LIMIT).trimEnd()}…` : content;
+  const canOpen = !preview && (approved || (mine && p.status !== 'draft'));
+  const edited = p.updatedAt && p.createdAt && p.updatedAt !== p.createdAt && approved && !mine;
+  const title = esc(p.title || '(Chưa có tiêu đề)');
+  let mineBlock = '';
+  if (mine) {
+    if (p.status === 'rejected') {
+      mineBlock += `<div class="cm-reject-box" role="note"><strong>⛔ Lý do từ chối từ Admin</strong><p>${esc(p.rejectionReason || 'Admin chưa ghi lý do cụ thể.')}</p><small>Hãy chỉnh sửa theo góp ý rồi gửi duyệt lại nhé.</small></div>`;
+    } else if (p.status === 'hidden') {
+      mineBlock += `<div class="cm-reject-box is-hidden" role="note"><strong>🙈 Bài viết đã bị ẩn do vi phạm</strong>${p.rejectionReason ? `<p>${esc(p.rejectionReason)}</p>` : ''}</div>`;
+    } else if (p.status === 'pending') {
+      mineBlock += '<div class="cm-pending-box" role="note">⏳ Đang chờ Admin phê duyệt. Bài sẽ hiển thị trên Bảng tin ngay khi được duyệt.</div>';
+    } else if (p.status === 'draft') {
+      mineBlock += '<div class="cm-pending-box is-draft" role="note">📝 Bản nháp: chỉ mình bạn thấy. Hoàn thiện rồi bấm “Gửi duyệt”.</div>';
+    }
+  }
+  const mineActions = mine ? `
+    <div class="cm-mine-actions">
+      ${canOpen ? '<button type="button" class="btn btn-outline btn-sm" data-cm-action="open">👁 Xem bài</button>' : ''}
+      ${['draft', 'rejected'].includes(p.status) ? '<button type="button" class="btn btn-primary btn-sm" data-cm-action="edit">✏️ Chỉnh sửa &amp; Gửi duyệt lại</button>' : ''}
+      ${['pending', 'approved'].includes(p.status) ? '<button type="button" class="btn btn-outline btn-sm" data-cm-action="edit">✏️ Chỉnh sửa</button>' : ''}
+      <button type="button" class="btn btn-outline btn-sm cm-btn-danger" data-cm-action="delete">🗑️ Xóa bài viết</button>
+    </div>` : '';
+
+  return `
+  <article class="cm-card ${mine ? 'is-mine' : ''} ${preview ? 'is-preview' : ''}" ${preview ? '' : `data-cm-post="${p.id}"`}>
+    <header class="cm-card-head">
+      ${cmAvatarHtml(author)}
+      <div class="cm-card-meta">
+        <strong class="cm-author">${esc(author.name || 'Thành viên LOOP')}</strong>
+        <span class="cm-time" title="${esc(cmFullDate(p.createdAt))}">${esc(cmTimeAgo(p.createdAt) || 'Vừa xong')}${edited ? ' · đã chỉnh sửa' : ''}</span>
+      </div>
+      <div class="cm-card-tags">
+        ${p.categoryName ? `<span class="cm-cat-badge">${cmCatIcon(p.categoryName)} ${esc(p.categoryName)}</span>` : ''}
+        ${mine ? cmStatusBadgeHtml(p.status) : ''}
+      </div>
+      ${!preview && approved && !mine ? cmPostMenuHtml(p) : ''}
+    </header>
+    ${mineBlock}
+    <h3 class="cm-card-title">${canOpen ? `<button type="button" class="cm-title-link" data-cm-action="open">${title}</button>` : title}</h3>
+    ${excerpt ? `<p class="cm-card-text">${esc(excerpt)}${long && canOpen ? ' <button type="button" class="cm-readmore" data-cm-action="open">Xem thêm</button>' : ''}</p>` : ''}
+    ${cmGalleryHtml(p.images, { preview: preview || !canOpen })}
+    ${(approved && !mine) || preview ? cmActionBarHtml(p, { preview }) : ''}
+    ${mine && approved ? `<div class="cm-stats cm-stats-mine"><span>❤️ <b class="mono" data-cm-like-count>${Number(p.likeCount) || 0}</b> lượt thích</span><span>💬 <b class="mono" data-cm-comment-count>${Number(p.commentCount) || 0}</b> bình luận</span></div>` : ''}
+    ${mineActions}
+  </article>`;
+}
+
+// Đồng bộ nút thích/lưu/đếm trên mọi nơi đang hiển thị bài (thẻ + modal)
+function cmSyncPostUI(p) {
+  $$(`[data-cm-post="${p.id}"]`).forEach((root) => {
+    root.querySelectorAll('[data-cm-action="like"]').forEach((b) => {
+      b.classList.toggle('is-on', Boolean(p.isLiked));
+      b.setAttribute('aria-pressed', String(Boolean(p.isLiked)));
+      const ico = b.querySelector('.cm-act-ico');
+      if (ico) ico.textContent = p.isLiked ? '❤️' : '🤍';
+    });
+    root.querySelectorAll('[data-cm-action="save"]').forEach((b) => {
+      b.classList.toggle('is-on', Boolean(p.isSaved));
+      b.setAttribute('aria-pressed', String(Boolean(p.isSaved)));
+      const label = b.querySelector('[data-cm-save-label]');
+      if (label) label.textContent = p.isSaved ? 'Đã lưu' : 'Lưu';
+    });
+    root.querySelectorAll('[data-cm-like-count]').forEach((el) => { el.textContent = Number(p.likeCount) || 0; });
+    root.querySelectorAll('[data-cm-comment-count]').forEach((el) => { el.textContent = Number(p.commentCount) || 0; });
+  });
+}
+
+function cmRemoveFromList(postId) {
+  cm.order = cm.order.filter((id) => id !== postId);
+  cm.total = Math.max(0, cm.total - 1);
+  const card = $(`#cmFeed [data-cm-post="${postId}"]`);
+  if (!card) {
+    if (!cm.order.length) renderCommunityFeed(0);
+    return;
+  }
+  card.classList.add('is-leaving');
+  setTimeout(() => {
+    card.remove();
+    if (!cm.order.length) renderCommunityFeed(0);
+  }, prefersReducedMotion() ? 0 : 220);
+}
+
+async function toggleCommunityLike(postId) {
+  if (!cmRequireLogin('Đăng nhập để thích bài viết.', null)) return;
+  const p = cm.posts.get(postId);
+  if (!p || p._likeBusy) return;
+  p._likeBusy = true;
+  const prev = { isLiked: p.isLiked, likeCount: p.likeCount };
+  // Cập nhật lạc quan ngay lập tức, đồng bộ lại theo số liệu server
+  p.isLiked = !p.isLiked;
+  p.likeCount = Math.max(0, (Number(p.likeCount) || 0) + (p.isLiked ? 1 : -1));
+  cmSyncPostUI(p);
+  if (p.isLiked) $$(`[data-cm-post="${postId}"] [data-cm-action="like"]`).forEach((b) => replayAnimation(b, 'pop'));
+  try {
+    const r = await api(`/api/community/posts/${postId}/like`, { method: 'POST' });
+    p.isLiked = Boolean(r.liked);
+    p.likeCount = Number(r.likesCount) || 0;
+  } catch (err) {
+    Object.assign(p, prev);
+    toast(err.message || 'Không thể thích bài viết.', true);
+  } finally {
+    p._likeBusy = false;
+    cmSyncPostUI(p);
+  }
+}
+
+async function toggleCommunityBookmark(postId) {
+  if (!cmRequireLogin('Đăng nhập để lưu bài viết.', null)) return;
+  const p = cm.posts.get(postId);
+  if (!p || p._saveBusy) return;
+  p._saveBusy = true;
+  const prev = p.isSaved;
+  p.isSaved = !p.isSaved;
+  cmSyncPostUI(p);
+  try {
+    const r = await api(`/api/community/posts/${postId}/bookmark`, { method: 'POST' });
+    p.isSaved = Boolean(r.bookmarked);
+    toast(r.message || (p.isSaved ? '🔖 Đã lưu bài viết.' : 'Đã bỏ lưu bài viết.'));
+    if (cm.scope === 'saved' && !p.isSaved && state.activeView === 'community') cmRemoveFromList(postId);
+  } catch (err) {
+    p.isSaved = prev;
+    toast(err.message || 'Không thể lưu bài viết.', true);
+  } finally {
+    p._saveBusy = false;
+    cmSyncPostUI(p);
+  }
+}
+
+async function shareCommunityPost(postId) {
+  const url = `${window.location.origin}/cong-dong?post=${postId}`;
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(url);
+    copied = true;
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = url;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { copied = document.execCommand('copy'); } catch {}
+    ta.remove();
+  }
+  if (copied) toast('🔗 Đã sao chép liên kết bài viết! Dán để chia sẻ với bạn bè.');
+  else toast(`Không sao chép tự động được. Liên kết: ${url}`, true);
+}
+
+async function deleteCommunityPost(postId) {
+  const ok = await confirmDialog({
+    title: 'Xóa bài viết này?',
+    message: 'Bài viết cùng toàn bộ ảnh, bình luận và lượt thích sẽ bị xóa vĩnh viễn, không thể khôi phục.',
+    confirmText: 'Xóa bài viết',
+    cancelText: 'Giữ lại',
+    danger: true
+  });
+  if (!ok) return;
+  try {
+    await api(`/api/community/posts/${postId}`, { method: 'DELETE' });
+    toast('🗑️ Đã xóa bài viết.');
+    if (cm.detail?.postId === postId) closeCommunityModal('cmPostModal');
+    cm.posts.delete(postId);
+    if (cm.scope === 'mine') {
+      loadCommunityPosts({ reset: true });
+    } else {
+      cmRemoveFromList(postId);
+    }
+    loadCommunityCategories();
+  } catch (err) {
+    toast(err.message || 'Không thể xóa bài viết.', true);
+  }
+}
+
+function closeCommunityMenus(except = null) {
+  $$('.cm-menu').forEach((m) => {
+    if (m === except) return;
+    m.classList.add('hidden');
+    m.previousElementSibling?.setAttribute('aria-expanded', 'false');
+  });
+}
+
+/* ---- Modal: chi tiết bài viết + bình luận ---- */
+function cmOpenModal(id) {
+  const modal = $(`#${id}`);
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  document.body.classList.add('cm-modal-open');
+}
+
+function closeCommunityModal(id, opts = {}) {
+  const modal = $(`#${id}`);
+  if (!modal || modal.classList.contains('hidden')) return;
+  modal.classList.add('hidden');
+  if (id === 'cmPostModal') {
+    cm.detail = null;
+    if (!opts.skipHistory && /^\/(cong-dong|community)\/?$/.test(window.location.pathname) && window.location.search.includes('post=')) {
+      try { window.history.replaceState({ view: 'community', nav: 'community' }, '', '/cong-dong'); } catch {}
+    }
+  }
+  if (id === 'cmEditorModal') {
+    cmRevokeEditorFiles();
+    cm.editor = null;
+  }
+  if (id === 'cmReportModal') cm.report = null;
+  if (id === 'cmAdminActionModal') cma.action = null;
+  if (!$$('.cm-modal').some((m) => !m.classList.contains('hidden'))) document.body.classList.remove('cm-modal-open');
+}
+
+function closeAllCommunityModals(opts = {}) {
+  ['cmReportModal', 'cmEditorModal', 'cmPostModal'].forEach((id) => closeCommunityModal(id, opts));
+}
+
+async function openCommunityFromNotification(postId) {
+  if (state.activeView !== 'community') {
+    await navigateMainNav('community', { noScroll: true });
+    if (state.activeView !== 'community') return;
+  }
+  const known = cm.posts.get(postId);
+  // Bài chưa duyệt / bị từ chối của chính mình → mở "Bài viết của tôi" để thấy trạng thái & lý do
+  try {
+    const { post } = await api(`/api/community/posts/${postId}`);
+    cmUpsertPost(post);
+    if (post.status === 'approved') {
+      await openCommunityPost(postId);
+    } else {
+      cm.mineStatus = post.status === 'hidden' || post.status === 'rejected' ? post.status : 'all';
+      setCommunityScope('mine');
+    }
+  } catch {
+    if (known) await openCommunityPost(postId);
+    else toast('Bài viết không còn tồn tại hoặc đã bị gỡ.', true);
+  }
+}
+
+async function openCommunityPost(postId, opts = {}) {
+  if (!postId) return;
+  if (state.activeView !== 'community') {
+    await navigateMainNav('community', { noScroll: true });
+    if (state.activeView !== 'community') return;
+  }
+  closeCommunityMenus();
+  cm.detail = {
+    postId,
+    comments: [],
+    page: 0,
+    totalPages: 1,
+    totalComments: 0,
+    loadingComments: false,
+    replyTo: null,
+    replyDraft: '',
+    editingId: null,
+    editDraft: '',
+    imageIndex: Number(opts.imageIndex) || 0
+  };
+  const body = $('#cmPostModalBody');
+  body.innerHTML = '<div class="cm-modal-loading"><span class="cm-spinner" aria-hidden="true"></span> Đang tải bài viết…</div>';
+  cmOpenModal('cmPostModal');
+  try {
+    const { post } = await api(`/api/community/posts/${postId}`);
+    if (cm.detail?.postId !== postId) return;
+    cmUpsertPost(post);
+    renderCommunityPostDetail();
+    if (!opts.skipHistory) {
+      try { window.history.replaceState({ view: 'community', nav: 'community', post: postId }, '', `/cong-dong?post=${postId}`); } catch {}
+    }
+    if (post.status === 'approved') {
+      await loadCommunityComments({ reset: true });
+      if (opts.focusComment) {
+        const input = $('#cmCommentInput');
+        if (input) {
+          input.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+          input.focus({ preventScroll: true });
+        }
+      }
+    }
+  } catch (err) {
+    if (cm.detail?.postId !== postId) return;
+    body.innerHTML = `<div class="cm-empty cm-empty-modal"><div class="cm-empty-ico">🫥</div><h4 id="cmPostModalTitle">Không tìm thấy bài viết</h4>
+      <p>${esc(err.status === 404 ? 'Bài viết không tồn tại, chưa được duyệt hoặc đã bị gỡ.' : (err.message || 'Không thể tải bài viết.'))}</p>
+      <button type="button" class="btn btn-outline" data-cm-close="cmPostModal">Đóng</button></div>`;
+  }
+}
+
+function cmViewerHtml(p) {
+  const imgs = p.images || [];
+  if (!imgs.length) return '';
+  const i = Math.min(Math.max(0, cm.detail?.imageIndex || 0), imgs.length - 1);
+  const multi = imgs.length > 1;
+  return `
+    <div class="cm-viewer" id="cmViewer">
+      <div class="cm-viewer-main">
+        <img src="${esc(imgs[i].imageUrl)}" alt="Ảnh ${i + 1}/${imgs.length} của bài viết" />
+        ${multi ? `
+          <button type="button" class="cm-viewer-nav prev" data-cm-action="gal-prev" aria-label="Ảnh trước">‹</button>
+          <button type="button" class="cm-viewer-nav next" data-cm-action="gal-next" aria-label="Ảnh sau">›</button>
+          <span class="cm-viewer-count mono">${i + 1}/${imgs.length}</span>` : ''}
+      </div>
+      ${multi ? `<div class="cm-viewer-thumbs">${imgs.map((img, k) => `
+        <button type="button" class="cm-viewer-thumb ${k === i ? 'active' : ''}" data-cm-action="gal-go" data-cm-img="${k}" aria-label="Xem ảnh ${k + 1}" aria-current="${k === i}">
+          <img src="${esc(img.imageUrl)}" alt="" loading="lazy" /></button>`).join('')}</div>` : ''}
+    </div>`;
+}
+
+function renderCommunityViewer() {
+  const p = cm.detail && cm.posts.get(cm.detail.postId);
+  const el = $('#cmViewer');
+  if (!p || !el) return;
+  el.outerHTML = cmViewerHtml(p);
+}
+
+function renderCommunityPostDetail() {
+  const p = cm.detail && cm.posts.get(cm.detail.postId);
+  if (!p) return;
+  const approved = p.status === 'approved';
+  const author = p.author || {};
+  const me = state.user;
+  const banner = approved ? '' : `<div class="cm-detail-banner cm-status-${p.status}">${cmStatusBadgeHtml(p.status)}
+    <span>${p.status === 'rejected' ? `Lý do từ chối: ${esc(p.rejectionReason || 'chưa ghi')}` : p.status === 'pending' ? 'Bài viết đang chờ Admin phê duyệt, chỉ bạn nhìn thấy.' : p.status === 'hidden' ? `Bài đã bị ẩn${p.rejectionReason ? `: ${esc(p.rejectionReason)}` : '.'}` : 'Bản nháp, chỉ bạn nhìn thấy.'}</span></div>`;
+  $('#cmPostModalBody').innerHTML = `
+    <article class="cm-detail" data-cm-post="${p.id}">
+      <header class="cm-card-head">
+        ${cmAvatarHtml(author, 'lg')}
+        <div class="cm-card-meta">
+          <strong class="cm-author">${esc(author.name || 'Thành viên LOOP')}</strong>
+          <span class="cm-time" title="${esc(cmFullDate(p.createdAt))}">${esc(cmTimeAgo(p.createdAt))}${p.categoryName ? ` · ${cmCatIcon(p.categoryName)} ${esc(p.categoryName)}` : ''}</span>
+        </div>
+        ${approved ? cmPostMenuHtml(p) : ''}
+      </header>
+      ${banner}
+      <h2 class="cm-detail-title" id="cmPostModalTitle">${esc(p.title || '(Chưa có tiêu đề)')}</h2>
+      ${cmViewerHtml(p)}
+      <div class="cm-detail-content">${esc(p.content || '')}</div>
+      ${approved ? cmActionBarHtml(p, { withReport: true }) : ''}
+      ${approved ? `
+      <section class="cm-comments" aria-labelledby="cmCommentsTitle">
+        <h3 id="cmCommentsTitle">💬 Bình luận <span class="cm-pill-count mono" data-cm-comment-count>${Number(p.commentCount) || 0}</span></h3>
+        ${me ? `
+          <form class="cm-comment-form" id="cmCommentForm">
+            ${cmAvatarHtml(me, 'sm')}
+            <div class="cm-comment-input-wrap">
+              <textarea id="cmCommentInput" rows="2" maxlength="1000" placeholder="Viết bình luận thân thiện, hữu ích…" aria-label="Viết bình luận"></textarea>
+              <div class="cm-comment-form-foot"><small class="muted"><span id="cmCommentCount">0</span>/1000</small>
+                <button type="submit" class="btn btn-primary btn-sm" id="cmCommentSubmit">Gửi bình luận</button></div>
+            </div>
+          </form>` : `
+          <div class="cm-login-hint"><span>Đăng nhập để tham gia thảo luận cùng cộng đồng.</span>
+            <button type="button" class="btn btn-primary btn-sm" data-cm-action="login-comment">Đăng nhập để bình luận</button></div>`}
+        <div class="cm-comment-list" id="cmCommentList"><div class="cm-modal-loading small"><span class="cm-spinner" aria-hidden="true"></span> Đang tải bình luận…</div></div>
+        <div class="cm-more hidden" id="cmMoreCommentsWrap"><button type="button" class="btn btn-outline btn-sm" data-cm-action="more-comments">Xem thêm bình luận</button></div>
+      </section>` : ''}
+    </article>`;
+}
+
+async function loadCommunityComments({ reset = false } = {}) {
+  const d = cm.detail;
+  if (!d || d.loadingComments) return;
+  const postId = d.postId;
+  d.loadingComments = true;
+  const moreBtn = $('#cmMoreCommentsWrap button');
+  if (moreBtn) {
+    moreBtn.disabled = true;
+    moreBtn.textContent = 'Đang tải…';
+  }
+  try {
+    const page = reset ? 1 : d.page + 1;
+    const data = await api(`/api/community/posts/${postId}/comments?page=${page}&limit=${CM_COMMENT_PAGE_SIZE}`);
+    if (cm.detail !== d) return;
+    if (reset) d.comments = [];
+    const have = new Set(d.comments.map((c) => c.id));
+    (data.comments || []).forEach((c) => {
+      if (!have.has(c.id)) d.comments.push({ ...c, replies: c.replies || [] });
+    });
+    d.page = data.pagination?.page || page;
+    d.totalPages = data.pagination?.totalPages || 1;
+    d.totalComments = Number(data.totalComments) || 0;
+    const p = cm.posts.get(postId);
+    if (p && Number.isFinite(d.totalComments)) {
+      p.commentCount = d.totalComments;
+      cmSyncPostUI(p);
+    }
+    renderCommunityComments();
+  } catch (err) {
+    if (cm.detail !== d) return;
+    const list = $('#cmCommentList');
+    if (list && !d.comments.length) {
+      list.innerHTML = `<p class="muted small-note">${esc(err.message || 'Không tải được bình luận.')} <button type="button" class="cm-link-btn" data-cm-action="retry-comments">Thử lại</button></p>`;
+    } else {
+      toast(err.message || 'Không tải được bình luận.', true);
+    }
+  } finally {
+    d.loadingComments = false;
+    const btn = $('#cmMoreCommentsWrap button');
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = 'Xem thêm bình luận';
+    }
+  }
+}
+
+// Giữ nội dung đang gõ ở ô trả lời / ô sửa khi vẽ lại danh sách
+function cmCaptureCommentDrafts() {
+  const d = cm.detail;
+  if (!d) return;
+  const reply = $('#cmReplyInput');
+  if (reply) d.replyDraft = reply.value;
+  const edit = $('#cmEditCommentInput');
+  if (edit) d.editDraft = edit.value;
+}
+
+function cmCommentHtml(c, isReply) {
+  const d = cm.detail;
+  const post = cm.posts.get(d.postId);
+  const author = c.author || {};
+  const editing = d.editingId === c.id;
+  const isOp = post?.author?.id && author.id === post.author.id;
+  return `
+    <div class="cm-comment ${isReply ? 'is-reply' : ''}" data-cm-comment="${c.id}">
+      ${cmAvatarHtml(author, 'sm')}
+      <div class="cm-comment-body">
+        <div class="cm-bubble">
+          <div class="cm-comment-head">
+            <strong>${esc(author.name || 'Thành viên LOOP')}</strong>
+            ${isOp ? '<span class="cm-op-badge">Tác giả</span>' : ''}
+          </div>
+          ${editing ? `
+            <textarea id="cmEditCommentInput" class="cm-inline-input" rows="2" maxlength="1000" aria-label="Sửa bình luận">${esc(d.editDraft)}</textarea>
+            <div class="cm-inline-actions">
+              <button type="button" class="btn btn-outline btn-sm" data-cm-action="cancel-edit">Hủy</button>
+              <button type="button" class="btn btn-primary btn-sm" data-cm-action="save-comment">Lưu thay đổi</button>
+            </div>` : `<p class="cm-comment-text">${esc(c.content)}</p>`}
+        </div>
+        <div class="cm-comment-tools">
+          <span class="cm-time" title="${esc(cmFullDate(c.createdAt))}">${esc(cmTimeAgo(c.createdAt))}${c.isEdited ? ' · đã sửa' : ''}</span>
+          <button type="button" data-cm-action="reply">↩ Trả lời</button>
+          ${c.canEdit && !editing ? '<button type="button" data-cm-action="edit-comment">✏️ Sửa</button>' : ''}
+          ${c.isOwner ? '<button type="button" data-cm-action="delete-comment" class="is-danger">🗑️ Xóa</button>' : ''}
+          ${!c.isOwner ? '<button type="button" data-cm-action="report-comment" class="is-muted">🚩 Báo cáo</button>' : ''}
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderCommunityComments() {
+  const d = cm.detail;
+  const list = $('#cmCommentList');
+  if (!d || !list) return;
+  cmCaptureCommentDrafts();
+  if (!d.comments.length) {
+    list.innerHTML = '<div class="cm-comment-empty">🌿 Chưa có bình luận nào. Hãy là người đầu tiên chia sẻ suy nghĩ!</div>';
+  } else {
+    list.innerHTML = d.comments.map((root) => {
+      const replying = d.replyTo && d.replyTo.rootId === root.id;
+      return `
+        <div class="cm-thread" data-cm-thread="${root.id}">
+          ${cmCommentHtml(root, false)}
+          ${(root.replies || []).length || replying ? `<div class="cm-replies">
+            ${(root.replies || []).map((r) => cmCommentHtml(r, true)).join('')}
+            ${replying ? `
+              <form class="cm-reply-form" id="cmReplyForm">
+                ${cmAvatarHtml(state.user, 'xs')}
+                <div class="cm-comment-input-wrap">
+                  <div class="cm-replying-to">Đang trả lời <b>${esc(d.replyTo.name)}</b></div>
+                  <textarea id="cmReplyInput" rows="2" maxlength="1000" placeholder="Viết câu trả lời…" aria-label="Viết câu trả lời">${esc(d.replyDraft)}</textarea>
+                  <div class="cm-inline-actions">
+                    <button type="button" class="btn btn-outline btn-sm" data-cm-action="cancel-reply">Hủy</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Gửi trả lời</button>
+                  </div>
+                </div>
+              </form>` : ''}
+          </div>` : ''}
+        </div>`;
+    }).join('');
+  }
+  $('#cmMoreCommentsWrap')?.classList.toggle('hidden', !(d.page < d.totalPages));
+}
+
+function cmFindComment(commentId) {
+  const d = cm.detail;
+  if (!d) return null;
+  for (const root of d.comments) {
+    if (root.id === commentId) return { comment: root, root };
+    const r = (root.replies || []).find((x) => x.id === commentId);
+    if (r) return { comment: r, root };
+  }
+  return null;
+}
+
+function cmFlashComment(commentId) {
+  const el = $(`[data-cm-comment="${commentId}"]`);
+  if (!el) return;
+  replayAnimation(el, 'cm-new');
+  el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
+}
+
+async function submitCommunityComment(text, parentId = null, btn = null) {
+  const d = cm.detail;
+  if (!d) return false;
+  if (!cmRequireLogin('Đăng nhập để bình luận.', { type: 'post', postId: d.postId, focusComment: true })) return false;
+  const content = String(text || '').trim();
+  if (!content) {
+    toast('Vui lòng nhập nội dung bình luận.', true);
+    return false;
+  }
+  if (content.length > 1000) {
+    toast('Bình luận tối đa 1000 ký tự.', true);
+    return false;
+  }
+  const label = btn?.textContent;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'Đang gửi…';
+  }
+  try {
+    const body = { content };
+    if (parentId) body.parent_id = parentId;
+    const { comment } = await api(`/api/community/posts/${d.postId}/comments`, { method: 'POST', body });
+    if (cm.detail !== d) return true;
+    if (comment.parentId) {
+      const root = d.comments.find((c) => c.id === comment.parentId);
+      if (root) {
+        root.replies = [...(root.replies || []), comment];
+        root.replyCount = (root.replyCount || 0) + 1;
+      }
+      d.replyTo = null;
+      d.replyDraft = '';
+    } else {
+      d.comments.unshift({ ...comment, replies: [], replyCount: 0 });
+    }
+    d.totalComments += 1;
+    const p = cm.posts.get(d.postId);
+    if (p) {
+      p.commentCount = (Number(p.commentCount) || 0) + 1;
+      cmSyncPostUI(p);
+    }
+    if (!comment.parentId) {
+      const input = $('#cmCommentInput');
+      if (input) input.value = '';
+      if ($('#cmCommentCount')) $('#cmCommentCount').textContent = '0';
+    }
+    renderCommunityComments();
+    cmFlashComment(comment.id);
+    toast(comment.parentId ? '↩ Đã gửi câu trả lời.' : '💬 Đã gửi bình luận.');
+    return true;
+  } catch (err) {
+    toast(err.message || 'Không thể gửi bình luận.', true);
+    return false;
+  } finally {
+    if (btn && btn.isConnected) {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  }
+}
+
+async function saveCommunityCommentEdit(commentId) {
+  const found = cmFindComment(commentId);
+  const input = $('#cmEditCommentInput');
+  if (!found || !input) return;
+  const content = input.value.trim();
+  if (!content) {
+    toast('Nội dung bình luận không được để trống.', true);
+    return;
+  }
+  if (content === found.comment.content) {
+    cm.detail.editingId = null;
+    renderCommunityComments();
+    return;
+  }
+  try {
+    const { comment } = await api(`/api/community/comments/${commentId}`, { method: 'PUT', body: { content } });
+    Object.assign(found.comment, {
+      content: comment.content,
+      isEdited: comment.isEdited,
+      updatedAt: comment.updatedAt,
+      canEdit: comment.canEdit
+    });
+    cm.detail.editingId = null;
+    cm.detail.editDraft = '';
+    renderCommunityComments();
+    cmFlashComment(commentId);
+    toast('✏️ Đã cập nhật bình luận.');
+  } catch (err) {
+    toast(err.message || 'Không thể sửa bình luận.', true);
+  }
+}
+
+async function deleteCommunityComment(commentId) {
+  const found = cmFindComment(commentId);
+  if (!found) return;
+  const isRoot = found.root.id === commentId;
+  const replies = isRoot ? (found.root.replies || []).length : 0;
+  const ok = await confirmDialog({
+    title: 'Xóa bình luận?',
+    message: isRoot && replies ? `Bình luận và ${replies} câu trả lời bên dưới sẽ không còn hiển thị.` : 'Bình luận sẽ bị xóa khỏi bài viết.',
+    confirmText: 'Xóa bình luận',
+    cancelText: 'Giữ lại',
+    danger: true
+  });
+  if (!ok || !cm.detail) return;
+  try {
+    await api(`/api/community/comments/${commentId}`, { method: 'DELETE' });
+    const d = cm.detail;
+    if (!d) return;
+    const removed = isRoot ? 1 + replies : 1;
+    if (isRoot) d.comments = d.comments.filter((c) => c.id !== commentId);
+    else found.root.replies = found.root.replies.filter((r) => r.id !== commentId);
+    if (d.editingId === commentId) d.editingId = null;
+    if (d.replyTo && isRoot && d.replyTo.rootId === commentId) d.replyTo = null;
+    d.totalComments = Math.max(0, d.totalComments - removed);
+    const p = cm.posts.get(d.postId);
+    if (p) {
+      p.commentCount = Math.max(0, (Number(p.commentCount) || 0) - removed);
+      cmSyncPostUI(p);
+    }
+    renderCommunityComments();
+    toast('🗑️ Đã xóa bình luận.');
+  } catch (err) {
+    toast(err.message || 'Không thể xóa bình luận.', true);
+  }
+}
+
+/* ---- Modal: báo cáo vi phạm ---- */
+async function openCommunityReport({ postId = null, commentId = null }) {
+  if (!cmRequireLogin('Đăng nhập để báo cáo nội dung vi phạm.', null)) return;
+  if (!cm.reasons) {
+    try {
+      const { reasons } = await api('/api/community/report-reasons');
+      cm.reasons = Array.isArray(reasons) && reasons.length ? reasons : CM_FALLBACK_REASONS;
+    } catch {
+      cm.reasons = CM_FALLBACK_REASONS;
+    }
+  }
+  cm.report = { postId, commentId };
+  closeCommunityMenus();
+  const reasons = commentId ? cm.reasons.filter((r) => r.code !== 'inappropriate_image') : cm.reasons;
+  const list = $('#cmReasonList');
+  list.innerHTML = '<legend class="sr-only">Lý do báo cáo</legend>' + reasons.map((r, i) => `
+    <label class="cm-reason">
+      <input type="radio" name="cmReportReason" value="${esc(r.code)}" />
+      <span>${esc(r.label)}</span>
+    </label>`).join('');
+  const target = commentId ? 'bình luận' : 'bài viết';
+  const post = !commentId && postId ? cm.posts.get(postId) : null;
+  $('#cmReportTitle').textContent = `🚩 Báo cáo ${target}`;
+  $('#cmReportTarget').textContent = post
+    ? `Bài viết: “${String(post.title || '').slice(0, 80)}”. Chọn 1 lý do phù hợp nhất.`
+    : `Chọn 1 lý do phù hợp nhất cho ${target} này. Admin sẽ xem xét sớm.`;
+  $('#cmReportDesc').value = '';
+  $('#cmReportDescHint').textContent = '(không bắt buộc)';
+  $('#cmReportError').classList.add('hidden');
+  $('#cmReportSubmitBtn').disabled = false;
+  cmOpenModal('cmReportModal');
+  list.querySelector('input')?.focus();
+}
+
+async function submitCommunityReport() {
+  const r = cm.report;
+  if (!r) return;
+  const errEl = $('#cmReportError');
+  const showErr = (msg) => {
+    errEl.textContent = msg;
+    errEl.classList.remove('hidden');
+  };
+  const reason = $('input[name="cmReportReason"]:checked')?.value;
+  const description = $('#cmReportDesc').value.trim();
+  if (!reason) return showErr('Vui lòng chọn một lý do báo cáo.');
+  if (reason === 'other' && description.length < 5) return showErr('Với “Lý do khác”, vui lòng mô tả cụ thể (ít nhất 5 ký tự).');
+  errEl.classList.add('hidden');
+  const btn = $('#cmReportSubmitBtn');
+  btn.disabled = true;
+  btn.textContent = 'Đang gửi…';
+  try {
+    const body = { reason, description };
+    if (r.commentId) body.comment_id = r.commentId;
+    else body.post_id = r.postId;
+    await api('/api/community/reports', { method: 'POST', body });
+    closeCommunityModal('cmReportModal');
+    toast('✅ Đã gửi báo cáo. Cảm ơn bạn đã giúp cộng đồng LOOP an toàn hơn!');
+  } catch (err) {
+    showErr(err.message || 'Không thể gửi báo cáo.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Gửi báo cáo';
+  }
+}
+
+/* ---- Modal: tạo / chỉnh sửa bài viết (có xem trước) ---- */
+function cmRevokeEditorFiles() {
+  (cm.editor?.files || []).forEach((f) => {
+    try { URL.revokeObjectURL(f.url); } catch {}
+  });
+}
+
+function cmEditorImageCount() {
+  const ed = cm.editor;
+  if (!ed) return 0;
+  return ed.existing.filter((img) => !ed.removeIds.has(img.id)).length + ed.files.length;
+}
+
+function renderCommunityEditorThumbs() {
+  const ed = cm.editor;
+  const wrap = $('#cmEditorThumbs');
+  if (!ed || !wrap) return;
+  const kept = ed.existing.filter((img) => !ed.removeIds.has(img.id));
+  const count = kept.length + ed.files.length;
+  wrap.innerHTML = [
+    ...kept.map((img) => `
+      <div class="cm-thumb"><img src="${esc(img.imageUrl)}" alt="Ảnh đã đăng" />
+        <button type="button" class="cm-thumb-x" data-cm-thumb="old:${img.id}" aria-label="Xóa ảnh này">✕</button></div>`),
+    ...ed.files.map((f, i) => `
+      <div class="cm-thumb is-new"><img src="${esc(f.url)}" alt="${esc(f.file.name)}" />
+        <span class="cm-thumb-tag">Mới</span>
+        <button type="button" class="cm-thumb-x" data-cm-thumb="new:${i}" aria-label="Xóa ảnh ${esc(f.file.name)}">✕</button></div>`),
+    count < CM_MAX_IMAGES
+      ? `<button type="button" class="cm-thumb cm-thumb-add" data-cm-thumb="add"><span aria-hidden="true">📷</span><span>Thêm ảnh</span><small class="mono">${count}/${CM_MAX_IMAGES}</small></button>`
+      : ''
+  ].join('');
+}
+
+function cmEditorSetError(msg) {
+  const el = $('#cmEditorError');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+}
+
+function cmEditorSetMode(mode) {
+  const ed = cm.editor;
+  if (!ed) return;
+  ed.mode = mode === 'preview' ? 'preview' : 'edit';
+  const preview = ed.mode === 'preview';
+  $$('[data-cm-mode]').forEach((b) => {
+    const on = b.dataset.cmMode === ed.mode;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  $('#cmEditorForm').classList.toggle('hidden', preview);
+  $('#cmEditorPreview').classList.toggle('hidden', !preview);
+  $('#cmPreviewToggleBtn').textContent = preview ? '✏️ Quay lại soạn bài' : '👁 Xem trước bài viết';
+  if (preview) renderCommunityEditorPreview();
+}
+
+function renderCommunityEditorPreview() {
+  const ed = cm.editor;
+  if (!ed) return;
+  const catId = $('#cmEditorCategory').value;
+  const cat = cm.categories.find((c) => String(c.id) === String(catId));
+  const kept = ed.existing.filter((img) => !ed.removeIds.has(img.id));
+  const fake = {
+    id: 0,
+    title: $('#cmEditorTitleInput').value.trim() || 'Tiêu đề bài viết của bạn',
+    content: $('#cmEditorContent').value.trim() || 'Nội dung bài viết sẽ hiển thị ở đây…',
+    categoryName: cat?.name || '',
+    author: state.user || {},
+    images: [...kept, ...ed.files.map((f) => ({ imageUrl: f.url }))],
+    likeCount: ed.post?.likeCount || 0,
+    commentCount: ed.post?.commentCount || 0,
+    isLiked: false,
+    isSaved: false,
+    status: 'approved',
+    createdAt: new Date().toISOString()
+  };
+  $('#cmEditorPreview').innerHTML = `
+    <p class="cm-preview-note">👁 Đây là giao diện thẻ bài viết sẽ hiển thị trên Bảng tin sau khi được Admin duyệt.</p>
+    ${cmPostCardHtml(fake, { preview: true })}`;
+}
+
+async function openCommunityEditor(postId = null) {
+  if (!cmRequireLogin('Đăng nhập để tạo bài viết chia sẻ với cộng đồng.', postId ? null : { type: 'create' })) return;
+  closeCommunityMenus();
+  if (!cm.categories.length) await loadCommunityCategories();
+  let post = null;
+  if (postId) {
+    try {
+      ({ post } = await api(`/api/community/posts/${postId}`));
+    } catch (err) {
+      toast(err.message || 'Không thể mở bài viết để chỉnh sửa.', true);
+      return;
+    }
+    if (post.status === 'hidden') {
+      toast('Bài viết đã bị ẩn do vi phạm nên không thể chỉnh sửa.', true);
+      return;
+    }
+  }
+  cmRevokeEditorFiles();
+  cm.editor = { postId, post, existing: [...(post?.images || [])], removeIds: new Set(), files: [], mode: 'edit', busy: false };
+  $('#cmEditorTitle').textContent = post ? '✏️ Chỉnh sửa bài viết' : '✍️ Tạo bài viết mới';
+  $('#cmEditorTitleInput').value = post?.title || '';
+  $('#cmEditorCategory').value = post?.categoryId ? String(post.categoryId) : (cm.scope === 'feed' && cm.categoryId ? cm.categoryId : '');
+  $('#cmEditorContent').value = post?.content || '';
+  $('#cmTitleCount').textContent = String($('#cmEditorTitleInput').value.length);
+  $('#cmContentCount').textContent = String($('#cmEditorContent').value.length);
+  const notice = $('#cmEditorRejected');
+  if (post?.status === 'rejected') {
+    notice.className = 'cm-reject-box';
+    notice.innerHTML = `<strong>⛔ Lý do từ chối từ Admin</strong><p>${esc(post.rejectionReason || 'Admin chưa ghi lý do cụ thể.')}</p><small>Chỉnh sửa theo góp ý rồi bấm “Gửi duyệt lại”.</small>`;
+  } else if (post?.status === 'approved') {
+    notice.className = 'cm-pending-box';
+    notice.textContent = 'ℹ️ Bài viết đã được duyệt. Sau khi chỉnh sửa, bài sẽ tạm ẩn khỏi Bảng tin và chờ Admin duyệt lại.';
+  } else if (post?.status === 'pending') {
+    notice.className = 'cm-pending-box';
+    notice.textContent = '⏳ Bài viết đang chờ duyệt. Bạn vẫn có thể chỉnh sửa trước khi Admin xem xét.';
+  } else {
+    notice.className = 'hidden';
+    notice.innerHTML = '';
+  }
+  $('#cmSubmitBtn').textContent = post && post.status !== 'draft' ? '🚀 Gửi duyệt lại' : '🚀 Gửi duyệt';
+  $('#cmEditorImages').value = '';
+  cmEditorSetError('');
+  renderCommunityEditorThumbs();
+  cmEditorSetMode('edit');
+  $('#cmEditorFormWrap').classList.remove('hidden');
+  $('#cmEditorSuccess').classList.add('hidden');
+  cmOpenModal('cmEditorModal');
+  requestAnimationFrame(() => $('#cmEditorTitleInput')?.focus());
+}
+
+function addCommunityEditorFiles(fileList) {
+  const ed = cm.editor;
+  if (!ed) return;
+  const errors = [];
+  for (const file of Array.from(fileList || [])) {
+    if (cmEditorImageCount() >= CM_MAX_IMAGES) {
+      errors.push(`Mỗi bài viết tối đa ${CM_MAX_IMAGES} ảnh.`);
+      break;
+    }
+    if (!CM_IMAGE_TYPES.includes(file.type)) {
+      errors.push(`“${file.name}” không phải ảnh JPG/PNG/WebP.`);
+      continue;
+    }
+    if (file.size > CM_MAX_IMAGE_BYTES) {
+      errors.push(`“${file.name}” vượt quá 5MB.`);
+      continue;
+    }
+    ed.files.push({ file, url: URL.createObjectURL(file) });
+  }
+  cmEditorSetError(errors.join(' '));
+  renderCommunityEditorThumbs();
+}
+
+function cmValidateEditor(status) {
+  const title = $('#cmEditorTitleInput').value.trim();
+  const content = $('#cmEditorContent').value.trim();
+  const cat = $('#cmEditorCategory').value;
+  if (!title) return { msg: 'Vui lòng nhập tiêu đề bài viết.', field: '#cmEditorTitleInput' };
+  if (title.length > 200) return { msg: 'Tiêu đề tối đa 200 ký tự.', field: '#cmEditorTitleInput' };
+  if (content.length > 10000) return { msg: 'Nội dung tối đa 10.000 ký tự.', field: '#cmEditorContent' };
+  if (status === 'pending') {
+    if (title.length < 5) return { msg: 'Tiêu đề cần ít nhất 5 ký tự để gửi duyệt.', field: '#cmEditorTitleInput' };
+    if (!cat) return { msg: 'Vui lòng chọn danh mục cho bài viết.', field: '#cmEditorCategory' };
+    if (content.length < 20) return { msg: 'Nội dung cần ít nhất 20 ký tự để gửi duyệt.', field: '#cmEditorContent' };
+  }
+  return null;
+}
+
+async function submitCommunityEditor(status) {
+  const ed = cm.editor;
+  if (!ed || ed.busy) return;
+  const invalid = cmValidateEditor(status);
+  if (invalid) {
+    cmEditorSetMode('edit');
+    cmEditorSetError(invalid.msg);
+    $(invalid.field)?.focus();
+    return;
+  }
+  cmEditorSetError('');
+  const fd = new FormData();
+  fd.append('title', $('#cmEditorTitleInput').value.trim());
+  fd.append('content', $('#cmEditorContent').value.trim());
+  const cat = $('#cmEditorCategory').value;
+  if (cat) fd.append('category_id', cat);
+  fd.append('status', status);
+  ed.files.forEach((f) => fd.append('images', f.file));
+  if (ed.removeIds.size) fd.append('removeImageIds', JSON.stringify([...ed.removeIds]));
+
+  ed.busy = true;
+  const draftBtn = $('#cmSaveDraftBtn');
+  const submitBtn = $('#cmSubmitBtn');
+  const labels = [draftBtn.textContent, submitBtn.textContent];
+  draftBtn.disabled = true;
+  submitBtn.disabled = true;
+  (status === 'draft' ? draftBtn : submitBtn).textContent = status === 'draft' ? 'Đang lưu…' : 'Đang gửi…';
+  try {
+    const url = ed.postId ? `/api/community/posts/${ed.postId}` : '/api/community/posts';
+    const { post, message } = await api(url, { method: ed.postId ? 'PUT' : 'POST', body: fd });
+    cmUpsertPost(post);
+    // Bài đã sửa không còn "approved" thì rút khỏi Bảng tin / Bài đã lưu
+    if (cm.scope !== 'mine' && cm.order.includes(post.id) && post.status !== 'approved') cmRemoveFromList(post.id);
+    if (cm.scope === 'mine') loadCommunityPosts({ reset: true });
+    cmRevokeEditorFiles();
+    if (cm.editor === ed) {
+      ed.files = [];
+      if (status === 'pending') {
+        $('#cmEditorFormWrap').classList.add('hidden');
+        $('#cmEditorSuccess').classList.remove('hidden');
+        $('#cmGoMinePostsBtn')?.focus();
+      } else {
+        closeCommunityModal('cmEditorModal');
+      }
+    }
+    toast(message || (status === 'draft' ? '💾 Đã lưu bản nháp.' : '⏳ Đã gửi bài viết, vui lòng chờ Admin phê duyệt.'));
+  } catch (err) {
+    cmEditorSetError(err.message || 'Không thể lưu bài viết.');
+  } finally {
+    ed.busy = false;
+    draftBtn.disabled = false;
+    submitBtn.disabled = false;
+    draftBtn.textContent = labels[0];
+    submitBtn.textContent = labels[1];
+  }
+}
+
+/* ---- Ủy quyền sự kiện ---- */
+function handleCommunityAction(btn, e) {
+  const action = btn.dataset.cmAction;
+  const postEl = btn.closest('[data-cm-post]');
+  const postId = postEl ? Number(postEl.dataset.cmPost) : null;
+  const commentEl = btn.closest('[data-cm-comment]');
+  const commentId = commentEl ? Number(commentEl.dataset.cmComment) : null;
+  const d = cm.detail;
+
+  switch (action) {
+    case 'create':
+      openCommunityEditor();
+      break;
+    case 'open':
+      if (postId) openCommunityPost(postId);
+      break;
+    case 'comment':
+      if (!postId) break;
+      if (d?.postId === postId && $('#cmPostModal').contains(btn)) {
+        const input = $('#cmCommentInput');
+        if (input) {
+          input.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+          input.focus({ preventScroll: true });
+        } else {
+          cmRequireLogin('Đăng nhập để bình luận.', { type: 'post', postId, focusComment: true });
+        }
+      } else {
+        openCommunityPost(postId, { focusComment: true });
+      }
+      break;
+    case 'open-image':
+      if (postId) openCommunityPost(postId, { imageIndex: Number(btn.dataset.cmImg) || 0 });
+      break;
+    case 'like':
+      if (postId) toggleCommunityLike(postId);
+      break;
+    case 'save':
+      if (postId) toggleCommunityBookmark(postId);
+      break;
+    case 'share':
+      closeCommunityMenus();
+      if (postId) shareCommunityPost(postId);
+      break;
+    case 'menu': {
+      e.stopPropagation();
+      const menu = btn.nextElementSibling;
+      const willOpen = menu.classList.contains('hidden');
+      closeCommunityMenus(menu);
+      menu.classList.toggle('hidden', !willOpen);
+      btn.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) menu.querySelector('button')?.focus();
+      break;
+    }
+    case 'report-post':
+      closeCommunityMenus();
+      if (postId) openCommunityReport({ postId });
+      break;
+    case 'edit':
+      closeCommunityMenus();
+      if (postId) openCommunityEditor(postId);
+      break;
+    case 'delete':
+      closeCommunityMenus();
+      if (postId) deleteCommunityPost(postId);
+      break;
+    case 'retry':
+      loadCommunityPosts({ reset: true });
+      break;
+    case 'scope-feed':
+      setCommunityScope('feed');
+      break;
+    case 'clear-filters':
+      cm.q = '';
+      if ($('#cmSearchInput')) $('#cmSearchInput').value = '';
+      setCommunityCategory('');
+      break;
+    case 'gal-prev':
+    case 'gal-next':
+    case 'gal-go': {
+      const p = d && cm.posts.get(d.postId);
+      const n = p?.images?.length || 0;
+      if (!n) break;
+      if (action === 'gal-go') d.imageIndex = Number(btn.dataset.cmImg) || 0;
+      else d.imageIndex = (d.imageIndex + (action === 'gal-next' ? 1 : -1) + n) % n;
+      renderCommunityViewer();
+      break;
+    }
+    case 'login-comment':
+      if (d) cmRequireLogin('Đăng nhập để bình luận.', { type: 'post', postId: d.postId, focusComment: true });
+      break;
+    case 'more-comments':
+      loadCommunityComments();
+      break;
+    case 'retry-comments':
+      loadCommunityComments({ reset: true });
+      break;
+    case 'reply': {
+      if (!d || !commentId) break;
+      if (!cmRequireLogin('Đăng nhập để trả lời bình luận.', { type: 'post', postId: d.postId })) break;
+      const found = cmFindComment(commentId);
+      if (!found) break;
+      cmCaptureCommentDrafts();
+      const name = found.comment.author?.name || 'Thành viên LOOP';
+      const isSelf = found.comment.author?.id === state.user?.id;
+      // Trả lời 1 câu trả lời: vẫn gắn vào bình luận gốc (cây 2 cấp), gợi ý nhắc tên
+      const sameThread = d.replyTo?.rootId === found.root.id;
+      d.replyTo = { rootId: found.root.id, name };
+      if (!sameThread || !d.replyDraft) d.replyDraft = found.comment.id !== found.root.id && !isSelf ? `@${name} ` : '';
+      renderCommunityComments();
+      const input = $('#cmReplyInput');
+      if (input) {
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+      }
+      break;
+    }
+    case 'cancel-reply':
+      if (d) {
+        d.replyTo = null;
+        d.replyDraft = '';
+        renderCommunityComments();
+      }
+      break;
+    case 'edit-comment': {
+      const found = cmFindComment(commentId);
+      if (!d || !found) break;
+      cmCaptureCommentDrafts();
+      d.editingId = commentId;
+      d.editDraft = found.comment.content;
+      renderCommunityComments();
+      $('#cmEditCommentInput')?.focus();
+      break;
+    }
+    case 'cancel-edit':
+      if (d) {
+        d.editingId = null;
+        d.editDraft = '';
+        renderCommunityComments();
+      }
+      break;
+    case 'save-comment':
+      if (commentId) saveCommunityCommentEdit(commentId);
+      break;
+    case 'delete-comment':
+      if (commentId) deleteCommunityComment(commentId);
+      break;
+    case 'report-comment':
+      if (commentId) openCommunityReport({ commentId, postId: d?.postId || null });
+      break;
+    default:
+      break;
+  }
+}
+
+function bindCommunityEvents() {
+  const view = $('#view-community');
+  if (!view) return;
+  const onClick = (e) => {
+    const btn = e.target.closest('[data-cm-action]');
+    if (btn && !btn.disabled) {
+      handleCommunityAction(btn, e);
+      return;
+    }
+    const cat = e.target.closest('[data-cm-cat]');
+    if (cat) {
+      setCommunityCategory(cat.dataset.cmCat);
+      if (cat.classList.contains('cm-side-cat')) $('#cmCategoryPills')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+      return;
+    }
+    const scope = e.target.closest('[data-cm-scope]');
+    if (scope) {
+      setCommunityScope(scope.dataset.cmScope);
+      return;
+    }
+    const st = e.target.closest('[data-cm-status]');
+    if (st) {
+      cm.mineStatus = st.dataset.cmStatus;
+      renderCommunityStatusTabs();
+      loadCommunityPosts({ reset: true });
+    }
+  };
+  view.addEventListener('click', onClick);
+  $('#cmPostModal').addEventListener('click', onClick);
+
+  $('#cmCreateBtn').addEventListener('click', () => openCommunityEditor());
+  $('#cmRulesBtn').addEventListener('click', () => {
+    const card = $('#cmRulesCard');
+    card?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+    replayAnimation(card, 'cm-new');
+  });
+  $('#cmLoadMoreBtn').addEventListener('click', () => {
+    if (!cm.loading) loadCommunityPosts();
+  });
+
+  // Tìm kiếm có debounce
+  $('#cmSearchInput').addEventListener('input', (e) => {
+    clearTimeout(cm.searchTimer);
+    const value = e.target.value.trim();
+    cm.searchTimer = setTimeout(() => {
+      if (value === cm.q) return;
+      cm.q = value;
+      loadCommunityPosts({ reset: true });
+    }, 400);
+  });
+  $('#cmSearchInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      clearTimeout(cm.searchTimer);
+      cm.q = e.target.value.trim();
+      loadCommunityPosts({ reset: true });
+    }
+  });
+
+  // Đóng modal: nút [data-cm-close], bấm nền, phím Esc
+  $$('.cm-modal').forEach((modal) => {
+    modal.addEventListener('click', (e) => {
+      const closeBtn = e.target.closest('[data-cm-close]');
+      if (closeBtn) closeCommunityModal(closeBtn.dataset.cmClose);
+      else if (e.target === modal) closeCommunityModal(modal.id);
+    });
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (document.querySelector('.oc-dialog-backdrop') || !$('#authModal')?.classList.contains('hidden')) return;
+    const openMenu = $$('.cm-menu').find((m) => !m.classList.contains('hidden'));
+    if (openMenu) {
+      closeCommunityMenus();
+      openMenu.previousElementSibling?.focus();
+      return;
+    }
+    const top = ['cmAdminActionModal', 'cmReportModal', 'cmEditorModal', 'cmPostModal'].find((id) => !$(`#${id}`)?.classList.contains('hidden'));
+    if (top) closeCommunityModal(top);
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.cm-menu-wrap')) closeCommunityMenus();
+  });
+  // Phím mũi tên trong bộ xem ảnh
+  $('#cmPostModal').addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || /textarea|input/i.test(e.target.tagName)) return;
+    const btn = $(`#cmViewer [data-cm-action="${e.key === 'ArrowLeft' ? 'gal-prev' : 'gal-next'}"]`);
+    if (btn) {
+      e.preventDefault();
+      handleCommunityAction(btn, e);
+    }
+  });
+
+  // Form bình luận + trả lời (form vẽ lại động → ủy quyền submit)
+  $('#cmPostModal').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (e.target.id === 'cmCommentForm') {
+      submitCommunityComment($('#cmCommentInput')?.value, null, $('#cmCommentSubmit'));
+    } else if (e.target.id === 'cmReplyForm' && cm.detail?.replyTo) {
+      submitCommunityComment($('#cmReplyInput')?.value, cm.detail.replyTo.rootId, e.target.querySelector('[type="submit"]'));
+    }
+  });
+  $('#cmPostModal').addEventListener('input', (e) => {
+    if (e.target.id === 'cmCommentInput' && $('#cmCommentCount')) $('#cmCommentCount').textContent = String(e.target.value.length);
+  });
+  $('#cmPostModal').addEventListener('keydown', (e) => {
+    // Ctrl/Cmd + Enter để gửi nhanh
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && /cmCommentInput|cmReplyInput/.test(e.target.id)) {
+      e.preventDefault();
+      e.target.closest('form')?.requestSubmit();
+    }
+  });
+
+  // Soạn bài
+  $('#cmEditorTitleInput').addEventListener('input', (e) => { $('#cmTitleCount').textContent = String(e.target.value.length); });
+  $('#cmEditorContent').addEventListener('input', (e) => { $('#cmContentCount').textContent = String(e.target.value.length); });
+  $('#cmEditorForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitCommunityEditor('pending');
+  });
+  $('#cmEditorImages').addEventListener('change', (e) => {
+    addCommunityEditorFiles(e.target.files);
+    e.target.value = '';
+  });
+  $('#cmEditorThumbs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cm-thumb]');
+    const ed = cm.editor;
+    if (!b || !ed) return;
+    const [kind, val] = b.dataset.cmThumb.split(':');
+    if (kind === 'add') {
+      $('#cmEditorImages').click();
+      return;
+    }
+    if (kind === 'old') ed.removeIds.add(Number(val));
+    if (kind === 'new') {
+      const [removed] = ed.files.splice(Number(val), 1);
+      if (removed) {
+        try { URL.revokeObjectURL(removed.url); } catch {}
+      }
+    }
+    cmEditorSetError('');
+    renderCommunityEditorThumbs();
+  });
+  $$('[data-cm-mode]').forEach((b) => b.addEventListener('click', () => cmEditorSetMode(b.dataset.cmMode)));
+  $('#cmPreviewToggleBtn').addEventListener('click', () => cmEditorSetMode(cm.editor?.mode === 'preview' ? 'edit' : 'preview'));
+  $('#cmSaveDraftBtn').addEventListener('click', () => submitCommunityEditor('draft'));
+  $('#cmSubmitBtn').addEventListener('click', () => submitCommunityEditor('pending'));
+  $('#cmGoMinePostsBtn').addEventListener('click', () => {
+    closeCommunityModal('cmEditorModal');
+    cm.mineStatus = 'pending';
+    setCommunityScope('mine');
+    const layout = $('#view-community .cm-layout');
+    if (layout) {
+      const top = layout.getBoundingClientRect().top + window.scrollY - 130;
+      window.scrollTo({ top: Math.max(0, top), behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    }
+  });
+
+  // Báo cáo
+  $('#cmReportForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitCommunityReport();
+  });
+  $('#cmReasonList').addEventListener('change', (e) => {
+    if (e.target.name !== 'cmReportReason') return;
+    $('#cmReportDescHint').textContent = e.target.value === 'other' ? '(bắt buộc, ít nhất 5 ký tự)' : '(không bắt buộc)';
+    $('#cmReportError').classList.add('hidden');
+  });
+}
+
+/* ==================== ADMIN: KIỂM DUYỆT CỘNG ĐỒNG (Phiên 3) ==================== */
+// Dùng /api/admin/community/* (posts, comments, reports). Panel #admin-panel-community, modal #cmAdminActionModal.
+const CMA_PAGE_SIZE = 10;
+const CMA_COMMENT_STATUS = {
+  visible: { label: 'Đang hiển thị', cls: 'approved', ico: '👁' },
+  hidden: { label: 'Đã ẩn', cls: 'hidden', ico: '🙈' },
+  deleted: { label: 'Đã xóa', cls: 'rejected', ico: '🗑️' }
+};
+const CMA_REPORT_STATUS = {
+  pending: { label: 'Chờ xử lý', cls: 'pending', ico: '⏳' },
+  resolved: { label: 'Đã xử lý', cls: 'approved', ico: '✅' },
+  dismissed: { label: 'Đã bác bỏ', cls: 'draft', ico: '↩' }
+};
+const CMA_REJECT_NOTES = [
+  'Nội dung chưa liên quan đến thực phẩm hoặc Cộng đồng LOOP.',
+  'Có dấu hiệu quảng cáo, mua bán. Vui lòng chuyển sang hình thức chia sẻ/cho tặng.',
+  'Tiêu đề hoặc nội dung còn quá ngắn, chưa rõ ý. Vui lòng bổ sung chi tiết.',
+  'Hình ảnh chưa rõ ràng hoặc không phù hợp với nội dung.'
+];
+const CMA_RESOLVE_NOTES = [
+  'Đã xác minh nội dung vi phạm và gỡ khỏi Cộng đồng.',
+  'Đã nhắc nhở người đăng, nội dung được giữ lại.',
+  'Nội dung không vi phạm quy định Cộng đồng LOOP.'
+];
+
+const cma = {
+  tab: 'posts',
+  posts: { status: 'pending', categoryId: '', q: '', page: 1 },
+  comments: { status: 'all', reported: false, q: '', postId: null, postTitle: '', page: 1 },
+  reports: { status: 'pending', type: '', reason: '', page: 1 },
+  stats: { posts: null, comments: null, reports: null },
+  items: new Map(), // key `${tab}:${id}` → dữ liệu đang hiển thị
+  expanded: new Set(),
+  pagination: null,
+  reasons: [],
+  seq: 0,
+  action: null,
+  searchTimer: null,
+  bound: false
+};
+
+function cmaApiBase() {
+  return '/api/admin/community';
+}
+
+async function refreshCmAdminStats() {
+  if (state.user?.role !== 'admin') return;
+  try {
+    const [p, c, r] = await Promise.all([
+      api(`${cmaApiBase()}/posts?limit=1`),
+      api(`${cmaApiBase()}/comments?limit=1`),
+      api(`${cmaApiBase()}/reports?limit=1`)
+    ]);
+    cma.stats = { posts: p.stats, comments: c.stats, reports: r.stats };
+    if (Array.isArray(r.reasons)) cma.reasons = r.reasons;
+  } catch {
+    return;
+  }
+  renderCmAdminStats();
+}
+
+function renderCmAdminStats() {
+  const { posts: p, comments: c, reports: r } = cma.stats;
+  const pendingPosts = p?.pending || 0;
+  const pendingReports = r?.pending || 0;
+  const badge = $('#cmaNavBadge');
+  if (badge) {
+    const n = pendingPosts + pendingReports;
+    badge.textContent = n > 99 ? '99+' : String(n);
+    badge.classList.toggle('hidden', n === 0);
+    badge.title = `${pendingPosts} bài chờ duyệt · ${pendingReports} báo cáo chờ xử lý`;
+  }
+  if ($('#cmaTabCountPosts')) $('#cmaTabCountPosts').textContent = String(pendingPosts);
+  if ($('#cmaTabCountReports')) $('#cmaTabCountReports').textContent = String(pendingReports);
+  if ($('#cmaTabCountComments')) $('#cmaTabCountComments').textContent = String(c?.reported || 0);
+  $$('.cma-tab-count').forEach((el) => el.classList.toggle('is-zero', el.textContent === '0'));
+  const box = $('#cmaStats');
+  if (!box) return;
+  const tile = (ico, val, label, tone, go) => `
+    <button type="button" class="cma-stat cma-tone-${tone}" data-cma-go="${go}">
+      <span class="cma-stat-ico" aria-hidden="true">${ico}</span>
+      <span class="cma-stat-val mono">${Number(val) || 0}</span>
+      <span class="cma-stat-lbl">${label}</span>
+    </button>`;
+  box.innerHTML = [
+    tile('⏳', pendingPosts, 'Bài chờ duyệt', 'amber', 'posts:pending'),
+    tile('🚩', pendingReports, 'Báo cáo chờ xử lý', 'red', 'reports:pending'),
+    tile('💬', c?.reported || 0, 'Bình luận bị báo cáo', 'orange', 'comments:reported'),
+    tile('✅', p?.approved || 0, 'Bài đang hiển thị', 'green', 'posts:approved'),
+    tile('⛔', p?.rejected || 0, 'Bài bị từ chối', 'slate', 'posts:rejected'),
+    tile('🙈', (p?.hidden || 0) + (c?.hidden || 0), 'Nội dung đã ẩn', 'purple', 'posts:hidden')
+  ].join('');
+}
+
+async function loadCmAdmin() {
+  bindCmAdminEvents();
+  syncCmAdminTabs();
+  renderCmAdminFilters();
+  await Promise.all([refreshCmAdminStats(), loadCmAdminList()]);
+}
+
+function syncCmAdminTabs() {
+  $$('[data-cma-tab]').forEach((b) => {
+    const on = b.dataset.cmaTab === cma.tab;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+}
+
+function setCmAdminTab(tab, preset = {}) {
+  cma.tab = ['posts', 'comments', 'reports'].includes(tab) ? tab : 'posts';
+  Object.assign(cma[cma.tab], preset, { page: 1 });
+  syncCmAdminTabs();
+  renderCmAdminFilters();
+  loadCmAdminList();
+}
+
+function cmaPill(group, value, label, count, current) {
+  const on = String(current) === String(value);
+  return `<button type="button" class="cm-status-tab ${on ? 'active' : ''}" data-cma-filter="${group}" data-value="${esc(value)}" aria-pressed="${on}">${label}${count !== undefined ? ` <span class="cm-pill-count mono">${Number(count) || 0}</span>` : ''}</button>`;
+}
+
+function renderCmAdminFilters() {
+  const box = $('#cmaFilters');
+  if (!box) return;
+  const f = cma[cma.tab];
+  if (cma.tab === 'posts') {
+    const s = cma.stats.posts || {};
+    const cats = cm.categories || [];
+    box.innerHTML = `
+      <div class="cma-pills">
+        ${cmaPill('status', 'pending', '⏳ Chờ duyệt', s.pending, f.status)}
+        ${cmaPill('status', 'approved', '✅ Đã duyệt', s.approved, f.status)}
+        ${cmaPill('status', 'rejected', '⛔ Bị từ chối', s.rejected, f.status)}
+        ${cmaPill('status', 'hidden', '🙈 Đã ẩn', s.hidden, f.status)}
+        ${cmaPill('status', 'draft', '📝 Bản nháp', s.draft, f.status)}
+        ${cmaPill('status', 'all', '🗂️ Tất cả', s.total, f.status)}
+      </div>
+      <div class="cma-filter-row">
+        <label class="cm-search cma-search"><span aria-hidden="true">🔍</span>
+          <input type="search" data-cma-search value="${esc(f.q)}" placeholder="Tìm tiêu đề, nội dung…" maxlength="100" aria-label="Tìm bài viết" /></label>
+        <select class="cma-select" data-cma-select="categoryId" aria-label="Lọc danh mục">
+          <option value="">Mọi danh mục</option>
+          ${cats.map((c) => `<option value="${c.id}" ${String(f.categoryId) === String(c.id) ? 'selected' : ''}>${cmCatIcon(c.name)} ${esc(c.name)}</option>`).join('')}
+        </select>
+      </div>`;
+    if (!cats.length) loadCommunityCategories().then(() => { if (cma.tab === 'posts') renderCmAdminFilters(); });
+  } else if (cma.tab === 'reports') {
+    const s = cma.stats.reports || {};
+    box.innerHTML = `
+      <div class="cma-pills">
+        ${cmaPill('status', 'pending', '⏳ Chờ xử lý', s.pending, f.status)}
+        ${cmaPill('status', 'resolved', '✅ Đã xử lý', s.resolved, f.status)}
+        ${cmaPill('status', 'dismissed', '↩ Đã bác bỏ', s.dismissed, f.status)}
+        ${cmaPill('status', 'all', '🗂️ Tất cả', s.total, f.status)}
+      </div>
+      <div class="cma-filter-row">
+        <select class="cma-select" data-cma-select="type" aria-label="Loại nội dung">
+          <option value="" ${!f.type ? 'selected' : ''}>Bài viết &amp; bình luận</option>
+          <option value="post" ${f.type === 'post' ? 'selected' : ''}>Chỉ bài viết</option>
+          <option value="comment" ${f.type === 'comment' ? 'selected' : ''}>Chỉ bình luận</option>
+        </select>
+        <select class="cma-select" data-cma-select="reason" aria-label="Lý do báo cáo">
+          <option value="">Mọi lý do</option>
+          ${(cma.reasons.length ? cma.reasons : CM_FALLBACK_REASONS).map((r) => `<option value="${esc(r.code)}" ${f.reason === r.code ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}
+        </select>
+      </div>`;
+  } else {
+    const s = cma.stats.comments || {};
+    box.innerHTML = `
+      <div class="cma-pills">
+        ${cmaPill('status', 'all', '🗂️ Tất cả', s.total, f.status)}
+        ${cmaPill('status', 'visible', '👁 Đang hiển thị', s.visible, f.status)}
+        ${cmaPill('status', 'hidden', '🙈 Đã ẩn', s.hidden, f.status)}
+        ${cmaPill('status', 'deleted', '🗑️ Đã xóa', s.deleted, f.status)}
+        <button type="button" class="cm-status-tab cm-tab-rejected ${f.reported ? 'active' : ''}" data-cma-filter="reported" aria-pressed="${f.reported}">🚩 Đang bị báo cáo <span class="cm-pill-count mono">${s.reported || 0}</span></button>
+      </div>
+      <div class="cma-filter-row">
+        <label class="cm-search cma-search"><span aria-hidden="true">🔍</span>
+          <input type="search" data-cma-search value="${esc(f.q)}" placeholder="Tìm nội dung, tên hoặc email…" maxlength="100" aria-label="Tìm bình luận" /></label>
+        ${f.postId ? `<span class="cma-chip">📝 Bài #${f.postId}: ${esc(String(f.postTitle || '').slice(0, 40))} <button type="button" data-cma-action="clear-post" aria-label="Bỏ lọc theo bài">✕</button></span>` : ''}
+      </div>`;
+  }
+}
+
+function cmaListUrl() {
+  const f = cma[cma.tab];
+  const params = new URLSearchParams({ page: String(f.page), limit: String(CMA_PAGE_SIZE) });
+  if (cma.tab === 'posts') {
+    params.set('status', f.status);
+    if (f.categoryId) params.set('category_id', f.categoryId);
+    if (f.q) params.set('q', f.q);
+  } else if (cma.tab === 'reports') {
+    params.set('status', f.status);
+    if (f.type) params.set('type', f.type);
+    if (f.reason) params.set('reason', f.reason);
+  } else {
+    params.set('status', f.status);
+    if (f.reported) params.set('reported', 'true');
+    if (f.q) params.set('q', f.q);
+    if (f.postId) params.set('post_id', String(f.postId));
+  }
+  return `${cmaApiBase()}/${cma.tab}?${params}`;
+}
+
+async function loadCmAdminList() {
+  const list = $('#cmaList');
+  if (!list) return;
+  const seq = ++cma.seq;
+  const tab = cma.tab;
+  list.innerHTML = '<div class="cm-modal-loading"><span class="cm-spinner" aria-hidden="true"></span> Đang tải dữ liệu kiểm duyệt…</div>';
+  $('#cmaPager')?.classList.add('hidden');
+  try {
+    const data = await api(cmaListUrl());
+    if (seq !== cma.seq) return;
+    const rows = data[tab] || [];
+    cma.items = new Map(rows.map((row) => [`${tab}:${row.id}`, row]));
+    cma.pagination = data.pagination || null;
+    if (data.stats) {
+      cma.stats[tab] = data.stats;
+      renderCmAdminStats();
+      renderCmAdminFilters();
+    }
+    if (Array.isArray(data.reasons)) cma.reasons = data.reasons;
+    renderCmAdminList();
+  } catch (err) {
+    if (seq !== cma.seq) return;
+    list.innerHTML = `<div class="cm-empty"><div class="cm-empty-ico">📡</div><h4>Không tải được dữ liệu</h4><p>${esc(err.message || 'Vui lòng thử lại.')}</p>
+      <button type="button" class="btn btn-outline" data-cma-action="reload">↻ Thử lại</button></div>`;
+  }
+}
+
+function renderCmAdminList() {
+  const list = $('#cmaList');
+  const rows = [...cma.items.values()];
+  if (!rows.length) {
+    const empty = {
+      posts: cma.posts.status === 'pending' ? ['🎉', 'Không còn bài nào chờ duyệt', 'Bạn đã xử lý hết hàng đợi. Bài mới gửi sẽ xuất hiện tại đây.'] : ['🗂️', 'Không có bài viết phù hợp', 'Thử đổi trạng thái, danh mục hoặc từ khóa.'],
+      reports: cma.reports.status === 'pending' ? ['🕊️', 'Không có báo cáo chờ xử lý', 'Cộng đồng đang yên bình. Báo cáo mới sẽ xuất hiện tại đây.'] : ['🗂️', 'Không có báo cáo phù hợp', 'Thử đổi bộ lọc.'],
+      comments: ['💬', 'Không có bình luận phù hợp', 'Thử đổi trạng thái hoặc từ khóa.']
+    }[cma.tab];
+    list.innerHTML = `<div class="cm-empty"><div class="cm-empty-ico">${empty[0]}</div><h4>${empty[1]}</h4><p>${empty[2]}</p></div>`;
+  } else {
+    const render = { posts: cmaPostCardHtml, reports: cmaReportCardHtml, comments: cmaCommentCardHtml }[cma.tab];
+    list.innerHTML = rows.map(render).join('');
+  }
+  const pager = $('#cmaPager');
+  const pg = cma.pagination;
+  if (pager && pg) {
+    pager.classList.toggle('hidden', pg.totalPages <= 1);
+    pager.innerHTML = `
+      <button type="button" class="btn btn-outline btn-sm" data-cma-page="${pg.page - 1}" ${pg.page <= 1 ? 'disabled' : ''}>‹ Trước</button>
+      <span class="mono">Trang ${pg.page}/${pg.totalPages} · ${pg.total} mục</span>
+      <button type="button" class="btn btn-outline btn-sm" data-cma-page="${pg.page + 1}" ${pg.page >= pg.totalPages ? 'disabled' : ''}>Sau ›</button>`;
+  }
+}
+
+function cmaThumbsHtml(images) {
+  if (!images?.length) return '';
+  return `<div class="cma-thumbs">${images.map((img, i) => `
+    <a class="cma-thumb" href="${esc(img.imageUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Mở ảnh ${i + 1} trong tab mới">
+      <img src="${esc(img.imageUrl)}" alt="Ảnh ${i + 1}" loading="lazy" /></a>`).join('')}</div>`;
+}
+
+function cmaExpandableText(key, text, limit = 360) {
+  const content = String(text || '');
+  if (content.length <= limit) return `<p class="cm-card-text">${esc(content)}</p>`;
+  const open = cma.expanded.has(key);
+  return `<p class="cm-card-text">${esc(open ? content : `${content.slice(0, limit).trimEnd()}…`)}
+    <button type="button" class="cm-readmore" data-cma-action="expand" data-key="${esc(key)}">${open ? 'Thu gọn' : 'Xem toàn bộ'}</button></p>`;
+}
+
+function cmaPostCardHtml(p) {
+  const author = p.author || {};
+  const s = p.status;
+  const btn = (action, label, cls = 'btn-outline') => `<button type="button" class="btn ${cls} btn-sm" data-cma-action="${action}">${label}</button>`;
+  const actions = [];
+  if (s === 'pending') actions.push(btn('approve', '✅ Duyệt bài', 'btn-primary'), btn('reject', '⛔ Từ chối', 'cma-btn-reject'), btn('hide', '🙈 Ẩn'));
+  if (s === 'approved') actions.push(btn('hide', '🙈 Ẩn bài'), btn('reject', '⛔ Từ chối', 'cma-btn-reject'));
+  if (s === 'rejected') actions.push(btn('approve', '✅ Duyệt lại', 'btn-primary'), btn('hide', '🙈 Ẩn'));
+  if (s === 'hidden') actions.push(btn('approve', '♻️ Khôi phục &amp; duyệt', 'btn-primary'));
+  if (s !== 'draft' && (Number(p.commentCount) || 0) > 0) actions.push(btn('post-comments', `💬 Bình luận (${p.commentCount})`));
+  actions.push(btn('delete-post', '🗑️ Xóa vĩnh viễn', 'cm-btn-danger'));
+  const reasonBox = (s === 'rejected' || s === 'hidden') && p.rejectionReason
+    ? `<div class="cm-reject-box ${s === 'hidden' ? 'is-hidden' : ''}"><strong>${s === 'hidden' ? '🙈 Lý do ẩn' : '⛔ Lý do từ chối'}</strong><p>${esc(p.rejectionReason)}</p></div>` : '';
+  return `
+    <article class="cma-card cma-post is-${s}" data-cma-id="${p.id}">
+      <header class="cm-card-head">
+        ${cmAvatarHtml(author)}
+        <div class="cm-card-meta">
+          <strong class="cm-author">${esc(author.name || 'Thành viên LOOP')}</strong>
+          <span class="cm-time" title="${esc(cmFullDate(p.createdAt))}">#${p.id} · gửi ${esc(cmTimeAgo(p.createdAt))}${p.updatedAt && p.updatedAt !== p.createdAt ? ` · sửa ${esc(cmTimeAgo(p.updatedAt))}` : ''}</span>
+        </div>
+        <div class="cm-card-tags">
+          ${p.categoryName ? `<span class="cm-cat-badge">${cmCatIcon(p.categoryName)} ${esc(p.categoryName)}</span>` : '<span class="cm-cat-badge cma-nocat">Chưa chọn danh mục</span>'}
+          ${cmStatusBadgeHtml(s)}
+        </div>
+      </header>
+      <h3 class="cm-card-title">${esc(p.title || '(Chưa có tiêu đề)')}</h3>
+      ${cmaExpandableText(`post:${p.id}`, p.content)}
+      ${cmaThumbsHtml(p.images)}
+      ${reasonBox}
+      <div class="cma-meta-row">
+        <span>❤️ <b class="mono">${Number(p.likeCount) || 0}</b></span>
+        <span>💬 <b class="mono">${Number(p.commentCount) || 0}</b></span>
+        <span>🖼️ <b class="mono">${(p.images || []).length}</b> ảnh</span>
+        ${p.approvedAt && s === 'approved' ? `<span>✅ Duyệt ${esc(cmTimeAgo(p.approvedAt))}</span>` : ''}
+      </div>
+      ${s === 'draft' ? '<div class="cm-pending-box is-draft">📝 Bản nháp: tác giả chưa gửi duyệt, chưa thể duyệt/từ chối.</div>' : ''}
+      <div class="cma-actions">${actions.join('')}</div>
+    </article>`;
+}
+
+function cmaSmallStatus(map, status) {
+  const st = map[status];
+  return st ? `<span class="cm-status cm-status-${st.cls}">${st.ico} ${st.label}</span>` : '';
+}
+
+function cmaCommentCardHtml(c) {
+  const author = c.author || {};
+  const btn = (action, label, cls = 'btn-outline') => `<button type="button" class="btn ${cls} btn-sm" data-cma-action="${action}">${label}</button>`;
+  const actions = [];
+  if (c.status === 'visible') actions.push(btn('c-hide', '🙈 Ẩn'), btn('c-delete', '🗑️ Xóa', 'cm-btn-danger'));
+  if (c.status === 'hidden') actions.push(btn('c-visible', '♻️ Khôi phục', 'btn-primary'), btn('c-delete', '🗑️ Xóa', 'cm-btn-danger'));
+  if (c.status === 'deleted') actions.push(btn('c-visible', '♻️ Khôi phục', 'btn-primary'));
+  if (c.pendingReportCount > 0) actions.push(btn('c-reports', `🚩 Xem ${c.pendingReportCount} báo cáo`));
+  return `
+    <article class="cma-card cma-comment is-${c.status}" data-cma-id="${c.id}">
+      <header class="cm-card-head">
+        ${cmAvatarHtml(author, 'sm')}
+        <div class="cm-card-meta">
+          <strong class="cm-author">${esc(author.name || 'Thành viên LOOP')}</strong>
+          <span class="cm-time">${esc(author.email || '')} · #${c.id} · ${esc(cmTimeAgo(c.createdAt))}${c.updatedAt && c.updatedAt !== c.createdAt ? ' · đã sửa' : ''}</span>
+        </div>
+        <div class="cm-card-tags">
+          ${c.pendingReportCount > 0 ? `<span class="cm-status cm-status-rejected">🚩 ${c.pendingReportCount} báo cáo chờ</span>` : (c.reportCount > 0 ? `<span class="cm-status cm-status-draft">🚩 ${c.reportCount} báo cáo</span>` : '')}
+          ${cmaSmallStatus(CMA_COMMENT_STATUS, c.status)}
+        </div>
+      </header>
+      <div class="cma-in-post">${c.parentId ? '↩ Trả lời trong' : '💬 Bình luận trong'} bài <b>“${esc(c.postTitle || '')}”</b> ${c.postStatus !== 'approved' ? cmStatusBadgeHtml(c.postStatus) : ''}
+        <button type="button" class="cm-link-btn" data-cma-action="c-post">Lọc theo bài này</button></div>
+      <blockquote class="cma-quote">${esc(c.content)}</blockquote>
+      <div class="cma-actions">${actions.join('')}</div>
+    </article>`;
+}
+
+function cmaReportCardHtml(r) {
+  const isComment = r.targetType === 'comment';
+  const btn = (action, label, cls = 'btn-outline') => `<button type="button" class="btn ${cls} btn-sm" data-cma-action="${action}">${label}</button>`;
+  let target = '';
+  if (isComment && r.comment) {
+    target = `
+      <div class="cma-target">
+        <div class="cma-target-head">💬 Bình luận của <b>${esc(r.comment.author?.name || '')}</b> ${cmaSmallStatus(CMA_COMMENT_STATUS, r.comment.status)}</div>
+        <blockquote class="cma-quote">${esc(r.comment.content)}</blockquote>
+        ${r.post ? `<div class="cma-in-post">Trong bài <b>“${esc(r.post.title)}”</b> của ${esc(r.post.author?.name || '')}</div>` : ''}
+      </div>`;
+  } else if (r.post) {
+    target = `
+      <div class="cma-target">
+        <div class="cma-target-head">📝 Bài viết của <b>${esc(r.post.author?.name || '')}</b> ${cmStatusBadgeHtml(r.post.status)}</div>
+        <strong class="cma-target-title">${esc(r.post.title)}</strong>
+        ${cmaExpandableText(`report:${r.id}`, r.post.content, 220)}
+        ${cmaThumbsHtml(r.post.images)}
+      </div>`;
+  }
+  const actions = [];
+  if (r.status === 'pending') {
+    actions.push(btn('r-resolve', '✅ Xử lý vi phạm', 'btn-primary'), btn('r-dismiss', '↩ Bác bỏ'));
+  }
+  if (isComment && r.post) actions.push(btn('r-comments', '💬 Bình luận của bài'));
+  return `
+    <article class="cma-card cma-report is-${r.status}" data-cma-id="${r.id}">
+      <header class="cma-report-head">
+        <span class="cma-reason">🚩 ${esc(r.reasonLabel || r.reason)}</span>
+        <span class="cma-type">${isComment ? '💬 Bình luận' : '📝 Bài viết'}</span>
+        ${cmaSmallStatus(CMA_REPORT_STATUS, r.status)}
+        <span class="cm-time" title="${esc(cmFullDate(r.createdAt))}">#${r.id} · ${esc(cmTimeAgo(r.createdAt))}</span>
+      </header>
+      <div class="cma-reporter">${cmAvatarHtml(r.reporter, 'xs')} <span>Người báo cáo: <b>${esc(r.reporter?.name || '')}</b> <span class="muted">${esc(r.reporter?.email || '')}</span></span></div>
+      ${r.description ? `<p class="cma-desc">“${esc(r.description)}”</p>` : ''}
+      ${target}
+      ${r.status !== 'pending' ? `<div class="cma-resolution is-${r.status}"><strong>${r.status === 'resolved' ? '✅ Kết quả xử lý' : '↩ Lý do bác bỏ'}</strong><p>${esc(r.adminNote || '')}</p>
+        <small class="muted">${r.handledBy ? `bởi ${esc(r.handledBy.name)}` : ''}${r.handledAt ? ` · ${esc(cmFullDate(r.handledAt))}` : ''}</small></div>` : ''}
+      ${actions.length ? `<div class="cma-actions">${actions.join('')}</div>` : ''}
+    </article>`;
+}
+
+/* ---- Modal xử lý dùng chung ---- */
+function openCmAdminAction(config) {
+  cma.action = config;
+  $('#cmaActionTitle').textContent = config.title;
+  $('#cmaActionContext').innerHTML = config.context || '';
+  const opts = $('#cmaActionOptions');
+  if (config.options?.length) {
+    opts.innerHTML = '<legend class="sr-only">Hình thức xử lý</legend>' + config.options.map((o) => `
+      <label class="cm-reason cma-option">
+        <input type="radio" name="cmaOption" value="${esc(o.value)}" ${o.value === config.defaultOption ? 'checked' : ''} />
+        <span><b>${esc(o.label)}</b>${o.desc ? `<small>${esc(o.desc)}</small>` : ''}</span>
+      </label>`).join('');
+    opts.classList.remove('hidden');
+  } else {
+    opts.innerHTML = '';
+    opts.classList.add('hidden');
+  }
+  $('#cmaNoteLabel').innerHTML = `${esc(config.noteLabel)} ${config.noteMin ? '<b>*</b>' : '<em class="muted">(không bắt buộc)</em>'}`;
+  const note = $('#cmaNote');
+  note.value = '';
+  note.placeholder = config.placeholder || '';
+  $('#cmaNoteHint').textContent = config.hint || (config.noteMin ? `Tối thiểu ${config.noteMin} ký tự. Nội dung này được gửi kèm thông báo.` : 'Nếu nhập, lý do sẽ được gửi kèm thông báo cho người đăng.');
+  const quick = $('#cmaQuickNotes');
+  if (config.quickNotes?.length) {
+    quick.innerHTML = config.quickNotes.map((t) => `<button type="button" class="cma-quick-btn" data-cma-quick="${esc(t)}">${esc(t)}</button>`).join('');
+    quick.classList.remove('hidden');
+  } else {
+    quick.innerHTML = '';
+    quick.classList.add('hidden');
+  }
+  $('#cmaActionError').classList.add('hidden');
+  const submit = $('#cmaActionSubmit');
+  submit.textContent = config.submitLabel || 'Xác nhận';
+  submit.className = `btn ${config.danger ? 'btn-danger' : 'btn-primary'}`;
+  submit.disabled = false;
+  cmOpenModal('cmAdminActionModal');
+  requestAnimationFrame(() => note.focus());
+}
+
+async function submitCmAdminAction() {
+  const a = cma.action;
+  if (!a || a.busy) return;
+  const note = $('#cmaNote').value.trim();
+  const option = $('input[name="cmaOption"]:checked')?.value;
+  const errEl = $('#cmaActionError');
+  const fail = (msg) => {
+    errEl.textContent = msg;
+    errEl.classList.remove('hidden');
+  };
+  if (a.options?.length && !option) return fail('Vui lòng chọn hình thức xử lý.');
+  if (a.noteMin && note.length < a.noteMin) return fail(`${a.noteLabel} cần ít nhất ${a.noteMin} ký tự.`);
+  errEl.classList.add('hidden');
+  a.busy = true;
+  const submit = $('#cmaActionSubmit');
+  const label = submit.textContent;
+  submit.disabled = true;
+  submit.textContent = 'Đang xử lý…';
+  try {
+    const message = await a.run(note, option);
+    closeCommunityModal('cmAdminActionModal');
+    toast(message || 'Đã xử lý.');
+    await cmaAfterChange();
+  } catch (err) {
+    fail(err.message || 'Không thể xử lý, vui lòng thử lại.');
+  } finally {
+    a.busy = false;
+    if (submit.isConnected) {
+      submit.disabled = false;
+      submit.textContent = label;
+    }
+  }
+}
+
+async function cmaAfterChange() {
+  // Trang hiện tại có thể rỗng sau khi xử lý → lùi 1 trang
+  const f = cma[cma.tab];
+  if (cma.items.size <= 1 && f.page > 1) f.page -= 1;
+  await Promise.all([refreshCmAdminStats(), loadCmAdminList()]);
+}
+
+function cmaPostContext(p) {
+  return `<div class="cma-context-card"><b>📝 ${esc(p.title || '')}</b><span>${esc(p.author?.name || '')} · ${esc(p.categoryName || 'Chưa có danh mục')}</span></div>`;
+}
+
+function cmaCommentContext(c) {
+  return `<div class="cma-context-card"><b>💬 ${esc(c.author?.name || '')}</b><span>“${esc(String(c.content || '').slice(0, 160))}”</span></div>`;
+}
+
+async function cmaApprovePost(p) {
+  const card = $(`#cmaList [data-cma-id="${p.id}"]`);
+  card?.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  try {
+    const r = await api(`${cmaApiBase()}/posts/${p.id}/approve`, { method: 'PATCH' });
+    toast(`✅ ${r.message || 'Đã duyệt bài viết.'} Tác giả đã được thông báo.`);
+    card?.classList.add('is-leaving');
+    await cmaAfterChange();
+  } catch (err) {
+    toast(err.message || 'Không thể duyệt bài.', true);
+    card?.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+  }
+}
+
+function handleCmAdminAction(btn) {
+  const action = btn.dataset.cmaAction;
+  const card = btn.closest('[data-cma-id]');
+  const id = card ? Number(card.dataset.cmaId) : null;
+  const item = id ? cma.items.get(`${cma.tab}:${id}`) : null;
+  switch (action) {
+    case 'reload':
+      loadCmAdminList();
+      break;
+    case 'expand': {
+      const key = btn.dataset.key;
+      if (cma.expanded.has(key)) cma.expanded.delete(key);
+      else cma.expanded.add(key);
+      renderCmAdminList();
+      break;
+    }
+    case 'clear-post':
+      setCmAdminTab('comments', { postId: null, postTitle: '' });
+      break;
+    // ---- Bài viết ----
+    case 'approve':
+      if (item) cmaApprovePost(item);
+      break;
+    case 'reject':
+      if (!item) break;
+      openCmAdminAction({
+        title: '⛔ Từ chối bài viết',
+        context: cmaPostContext(item),
+        noteLabel: 'Lý do từ chối',
+        noteMin: 5,
+        placeholder: 'Giải thích ngắn gọn để tác giả biết cần sửa gì…',
+        hint: 'Bắt buộc, tối thiểu 5 ký tự. Tác giả sẽ thấy lý do này trong “Bài viết của tôi” và thông báo.',
+        quickNotes: CMA_REJECT_NOTES,
+        submitLabel: 'Từ chối bài viết',
+        danger: true,
+        run: async (note) => (await api(`${cmaApiBase()}/posts/${item.id}/reject`, { method: 'PATCH', body: { rejection_reason: note } })).message
+      });
+      break;
+    case 'hide':
+      if (!item) break;
+      openCmAdminAction({
+        title: '🙈 Ẩn bài viết',
+        context: cmaPostContext(item),
+        noteLabel: 'Lý do ẩn',
+        noteMin: 0,
+        placeholder: 'VD: Nội dung vi phạm quy định cộng đồng…',
+        quickNotes: CMA_REJECT_NOTES.slice(0, 2),
+        submitLabel: 'Ẩn bài viết',
+        danger: true,
+        run: async (note) => (await api(`${cmaApiBase()}/posts/${item.id}/hide`, { method: 'PATCH', body: note ? { reason: note } : {} })).message
+      });
+      break;
+    case 'delete-post':
+      if (!item) break;
+      confirmDialog({
+        title: 'Xóa vĩnh viễn bài viết?',
+        message: `“${String(item.title || '').slice(0, 80)}” cùng ảnh, bình luận, lượt thích và các báo cáo liên quan sẽ bị xóa, không thể khôi phục. Nếu chỉ cần gỡ khỏi Bảng tin, hãy dùng “Ẩn”.`,
+        confirmText: 'Xóa vĩnh viễn',
+        cancelText: 'Giữ lại',
+        danger: true
+      }).then(async (ok) => {
+        if (!ok) return;
+        try {
+          await api(`/api/community/posts/${item.id}`, { method: 'DELETE' });
+          toast('🗑️ Đã xóa vĩnh viễn bài viết.');
+          await cmaAfterChange();
+        } catch (err) {
+          toast(err.message || 'Không thể xóa bài viết.', true);
+        }
+      });
+      break;
+    case 'post-comments':
+      if (item) setCmAdminTab('comments', { postId: item.id, postTitle: item.title, status: 'all', reported: false, q: '' });
+      break;
+    // ---- Bình luận ----
+    case 'c-hide':
+    case 'c-delete':
+    case 'c-visible': {
+      if (!item) break;
+      const status = { 'c-hide': 'hidden', 'c-delete': 'deleted', 'c-visible': 'visible' }[action];
+      const cfg = {
+        hidden: ['🙈 Ẩn bình luận', 'Ẩn bình luận', true],
+        deleted: ['🗑️ Xóa bình luận', 'Xóa bình luận', true],
+        visible: ['♻️ Khôi phục bình luận', 'Khôi phục', false]
+      }[status];
+      openCmAdminAction({
+        title: cfg[0],
+        context: cmaCommentContext(item),
+        noteLabel: status === 'visible' ? 'Ghi chú' : 'Lý do',
+        noteMin: 0,
+        placeholder: status === 'visible' ? 'VD: Đã xem xét lại, bình luận không vi phạm.' : 'VD: Ngôn từ xúc phạm thành viên khác.',
+        submitLabel: cfg[1],
+        danger: cfg[2],
+        run: async (note) => (await api(`${cmaApiBase()}/comments/${item.id}/status`, { method: 'PATCH', body: { status, reason: note || undefined } })).message
+      });
+      break;
+    }
+    case 'c-post':
+      if (item) setCmAdminTab('comments', { postId: item.postId, postTitle: item.postTitle, status: 'all', reported: false, q: '' });
+      break;
+    case 'c-reports':
+      setCmAdminTab('reports', { status: 'pending', type: 'comment', reason: '' });
+      break;
+    // ---- Báo cáo ----
+    case 'r-resolve': {
+      if (!item) break;
+      const isComment = item.targetType === 'comment';
+      const targetActive = isComment ? item.comment?.status === 'visible' : item.post?.status === 'approved';
+      const options = [
+        { value: 'hide', label: isComment ? '🙈 Ẩn bình luận' : '🙈 Ẩn bài viết', desc: 'Gỡ khỏi Cộng đồng, có thể khôi phục sau.' },
+        ...(isComment ? [{ value: 'delete', label: '🗑️ Xóa bình luận', desc: 'Xóa mềm, người đăng nhận thông báo.' }] : []),
+        { value: 'none', label: '📝 Chỉ ghi nhận', desc: 'Không gỡ nội dung (VD: đã nhắc nhở người đăng).' }
+      ];
+      openCmAdminAction({
+        title: '✅ Xử lý báo cáo vi phạm',
+        context: `<div class="cma-context-card"><b>🚩 ${esc(item.reasonLabel)}</b><span>${isComment ? `Bình luận: “${esc(String(item.comment?.content || '').slice(0, 140))}”` : `Bài viết: “${esc(item.post?.title || '')}”`}</span>
+          ${!targetActive ? '<span class="cma-warn">Nội dung này hiện đã bị ẩn/xóa hoặc không còn công khai.</span>' : ''}</div>`,
+        options,
+        defaultOption: targetActive ? 'hide' : 'none',
+        noteLabel: 'Ghi chú kết quả xử lý',
+        noteMin: 5,
+        placeholder: 'Kết quả này được gửi tới người báo cáo…',
+        hint: '5–1000 ký tự. Các báo cáo đang chờ khác về cùng nội dung sẽ được xử lý cùng lúc khi bạn gỡ nội dung.',
+        quickNotes: CMA_RESOLVE_NOTES.slice(0, 2),
+        submitLabel: 'Hoàn tất xử lý',
+        run: async (note, option) => {
+          const r = await api(`${cmaApiBase()}/reports/${item.id}`, { method: 'PATCH', body: { status: 'resolved', action: option, admin_note: note } });
+          const extra = r.alsoResolved > 0 ? ` (kèm ${r.alsoResolved} báo cáo trùng)` : '';
+          return `${r.message || 'Đã xử lý báo cáo.'}${extra}`;
+        }
+      });
+      break;
+    }
+    case 'r-dismiss':
+      if (!item) break;
+      openCmAdminAction({
+        title: '↩ Bác bỏ báo cáo',
+        context: `<div class="cma-context-card"><b>🚩 ${esc(item.reasonLabel)}</b><span>Người báo cáo: ${esc(item.reporter?.name || '')}</span></div>`,
+        noteLabel: 'Lý do bác bỏ',
+        noteMin: 5,
+        placeholder: 'VD: Nội dung không vi phạm quy định Cộng đồng LOOP.',
+        hint: '5–1000 ký tự, gửi kèm thông báo cho người báo cáo. Nội dung bị báo cáo được giữ nguyên.',
+        quickNotes: [CMA_RESOLVE_NOTES[2]],
+        submitLabel: 'Bác bỏ báo cáo',
+        run: async (note) => (await api(`${cmaApiBase()}/reports/${item.id}`, { method: 'PATCH', body: { status: 'dismissed', action: 'none', admin_note: note } })).message
+      });
+      break;
+    case 'r-comments':
+      if (item?.post) setCmAdminTab('comments', { postId: item.post.id, postTitle: item.post.title, status: 'all', reported: false, q: '' });
+      break;
+    default:
+      break;
+  }
+}
+
+function bindCmAdminEvents() {
+  if (cma.bound) return;
+  const panel = $('#admin-panel-community');
+  if (!panel) return;
+  cma.bound = true;
+  panel.addEventListener('click', (e) => {
+    const tabBtn = e.target.closest('[data-cma-tab]');
+    if (tabBtn) return setCmAdminTab(tabBtn.dataset.cmaTab);
+    const go = e.target.closest('[data-cma-go]');
+    if (go) {
+      const [tab, value] = go.dataset.cmaGo.split(':');
+      if (tab === 'comments') return setCmAdminTab('comments', { reported: value === 'reported', status: 'all', postId: null, postTitle: '' });
+      return setCmAdminTab(tab, { status: value });
+    }
+    const filter = e.target.closest('[data-cma-filter]');
+    if (filter) {
+      const f = cma[cma.tab];
+      if (filter.dataset.cmaFilter === 'reported') f.reported = !f.reported;
+      else f.status = filter.dataset.value;
+      f.page = 1;
+      renderCmAdminFilters();
+      return loadCmAdminList();
+    }
+    const page = e.target.closest('[data-cma-page]');
+    if (page && !page.disabled) {
+      cma[cma.tab].page = Math.max(1, Number(page.dataset.cmaPage) || 1);
+      loadCmAdminList();
+      $('#admin-panel-community .cma-tabs')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      return undefined;
+    }
+    const btn = e.target.closest('[data-cma-action]');
+    if (btn && !btn.disabled) handleCmAdminAction(btn);
+    return undefined;
+  });
+  panel.addEventListener('change', (e) => {
+    const sel = e.target.closest('[data-cma-select]');
+    if (!sel) return;
+    const f = cma[cma.tab];
+    f[sel.dataset.cmaSelect] = sel.value;
+    f.page = 1;
+    loadCmAdminList();
+  });
+  panel.addEventListener('input', (e) => {
+    if (!e.target.matches('[data-cma-search]')) return;
+    clearTimeout(cma.searchTimer);
+    const tab = cma.tab;
+    const value = e.target.value.trim();
+    cma.searchTimer = setTimeout(() => {
+      if (cma.tab !== tab || cma[tab].q === value) return;
+      cma[tab].q = value;
+      cma[tab].page = 1;
+      loadCmAdminList();
+    }, 400);
+  });
+  $('#cmaRefreshBtn')?.addEventListener('click', () => loadCmAdmin());
+  $('#cmaActionForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitCmAdminAction();
+  });
+  $('#cmaQuickNotes')?.addEventListener('click', (e) => {
+    const q = e.target.closest('[data-cma-quick]');
+    if (!q) return;
+    const note = $('#cmaNote');
+    note.value = q.dataset.cmaQuick;
+    note.focus();
+    $('#cmaActionError').classList.add('hidden');
+  });
+  $('#cmaNote')?.addEventListener('input', () => $('#cmaActionError').classList.add('hidden'));
+  $('#cmaActionOptions')?.addEventListener('change', () => $('#cmaActionError').classList.add('hidden'));
+}
+
 /* ==================== BOOT & ROUTING ==================== */
 function getRouteProductId() {
   const pathMatch = /^\/product\/(\d+)\/?$/.exec(window.location.pathname);
@@ -4587,10 +7034,15 @@ function getRouteTarget() {
   if (pid) return { type: 'product-detail', productId: pid };
   const p = window.location.pathname.replace(/\/+$/, '') || '/';
   if (p === '/cua-hang' || p === '/shop' || p === '/explore') return { type: 'nav', nav: 'shop' };
+  if (p === '/cong-dong' || p === '/community') {
+    const postParam = new URLSearchParams(window.location.search).get('post');
+    return { type: 'nav', nav: 'community', postId: postParam && /^\d+$/.test(postParam) ? Number(postParam) : null };
+  }
   if (p === '/cach-hoat-dong') return { type: 'nav', nav: 'how-it-works' };
   if (p === '/ve-chung-toi') return { type: 'nav', nav: 'about' };
   if (p === '/doi-tac' || p === '/store') return { type: 'view', view: 'store' };
-  if (p === '/admin') return { type: 'view', view: 'admin' };
+  if (p === '/admin') return { type: 'view', view: 'admin', adminTab: 'overview' };
+  if (p === '/admin/cong-dong' || p === '/admin/community') return { type: 'view', view: 'admin', adminTab: 'community' };
   if (p === '/profile') return { type: 'view', view: 'profile' };
   if (p === '/tin-nhan' || p === '/chat') return { type: 'view', view: 'chat' };
   return { type: 'nav', nav: 'home' };
@@ -4602,9 +7054,18 @@ window.addEventListener('popstate', () => {
     openProductDetail(target.productId, { skipHistory: true });
   } else if (state.activeView === 'product-detail' && ((target.nav === 'shop' && state.detailReturnView === 'rescuer') || (target.nav === 'home' && state.detailReturnView === 'home'))) {
     restoreFromProductDetail();
+  } else if (target.type === 'nav' && target.nav === 'community' && state.activeView === 'community') {
+    // Đóng/mở modal bài viết theo ?post= mà không tải lại bảng tin
+    if (target.postId) openCommunityPost(target.postId, { skipHistory: true });
+    else closeAllCommunityModals({ skipHistory: true });
   } else if (target.type === 'nav') {
-    navigateMainNav(target.nav, { skipHistory: true, noScroll: target.nav === 'home' });
+    navigateMainNav(target.nav, { skipHistory: true, noScroll: target.nav === 'home' }).then(() => {
+      if (target.postId) openCommunityPost(target.postId, { skipHistory: true });
+    });
+  } else if (target.type === 'view' && target.view === 'admin' && state.activeView === 'admin') {
+    switchAdminTab(target.adminTab || 'overview', { keepUrl: true });
   } else if (target.type === 'view') {
+    if (target.adminTab) state.adminTab = target.adminTab;
     switchView(target.view, { keepUrl: true });
   }
 });
@@ -5552,6 +8013,7 @@ function bindChatEvents() {
   bindCategoryPanel();
   bindOrdersUI();
   bindChatEvents();
+  bindCommunityEvents();
   await ensureSession();
   const target = getRouteTarget();
   if (target.type === 'product-detail') {
@@ -5560,8 +8022,10 @@ function bindChatEvents() {
   } else if (target.type === 'nav') {
     await Promise.all([loadNotifications(), loadCart()]);
     await navigateMainNav(target.nav, { skipHistory: true, noScroll: target.nav === 'home' });
+    if (target.postId && state.activeView === 'community') await openCommunityPost(target.postId, { skipHistory: true });
   } else if (target.type === 'view') {
     await Promise.all([loadNotifications(), loadCart()]);
+    if (target.adminTab) state.adminTab = target.adminTab;
     await switchView(target.view, { keepUrl: true });
   }
 })();
