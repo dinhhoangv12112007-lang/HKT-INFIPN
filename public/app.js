@@ -1275,51 +1275,252 @@ async function showOrderSuccessModal(placedOrders) {
   launchEcoConfetti();
 }
 
+/* ==================== ĐƠN HÀNG: 3 TAB (Chờ nhận / Đã nhận / Đã hủy) ==================== */
+const ORDER_TABS = {
+  reserved: { label: 'Chờ nhận', icon: '⏳', empty: 'Các đơn bạn đã đặt và đang chờ đến lấy sẽ hiện ở đây.' },
+  picked_up: { label: 'Đã nhận', icon: '✅', empty: 'Những đơn bạn đã nhận thành công sẽ hiện ở đây.' },
+  cancelled: { label: 'Đã hủy', icon: '🚫', empty: 'Những đơn đã hủy sẽ hiện ở đây.' }
+};
+// Gộp các trạng thái đơn về 3 nhóm hiển thị.
+const ORDER_GROUP = { reserved: 'reserved', pending: 'reserved', ready: 'reserved', picked_up: 'picked_up', completed: 'picked_up', cancelled: 'cancelled', expired: 'cancelled' };
+const orderGroup = (o) => ORDER_GROUP[o.status] || 'reserved';
+const PAYMENT_LABELS = { momo: '💜 Ví MoMo', vnpay: '🔵 VNPay QR', cash: '💵 Tiền mặt tại quầy' };
+
+// Dữ liệu mẫu (cùng cấu trúc với /api/orders/mine) để xem giao diện cả 3 trạng thái.
+const MOCK_ORDERS = [
+  { id: 'mock-1', status: 'reserved', orderCode: 'LOOP-DEMO-101', createdAt: '2026-12-02 03:10:00', boxTitle: 'Combo cà phê & Croissant', boxCategory: 'Cafe Box', boxImageUrl: '/assets/food/cafe/cafe-box-croissant-ca-phe-01.png', storeName: 'The Coffee House', storeDistrict: 'Hải Châu', pickupWindow: '20:00 - 21:30', quantity: 2, totalVnd: 58000, savedVnd: 62000, paymentMethod: 'cash', cancelMinutesLeft: 45 },
+  { id: 'mock-2', status: 'reserved', orderCode: 'LOOP-DEMO-102', createdAt: '2026-12-02 04:25:00', boxTitle: 'Salad gà ngô khay lớn', boxCategory: 'Healthy Box', boxImageUrl: '/assets/food/healthy/healthy-box-salad-ga-ngo-01.png', storeName: 'Green Bowl Đà Nẵng', storeDistrict: 'Sơn Trà', pickupWindow: '19:30 - 20:30', quantity: 1, totalVnd: 39000, savedVnd: 41000, paymentMethod: 'momo', cancelMinutesLeft: 0 },
+  { id: 'mock-3', status: 'picked_up', orderCode: 'LOOP-DEMO-097', createdAt: '2026-12-01 11:40:00', boxTitle: 'Cơm gà chiên giòn', boxCategory: 'Lunch Box', boxImageUrl: '/assets/food/lunch/lunch-box-com-ga-chien-01.png', storeName: 'Cơm Nhà Mình', storeDistrict: 'Thanh Khê', pickupWindow: '18:00 - 19:00', quantity: 1, totalVnd: 35000, savedVnd: 30000, paymentMethod: 'vnpay', cancelMinutesLeft: 0 },
+  { id: 'mock-4', status: 'picked_up', orderCode: 'LOOP-DEMO-089', createdAt: '2026-11-29 10:05:00', boxTitle: 'Hộp macaron mix vị', boxCategory: 'Bakery Box', boxImageUrl: '/assets/food/bakery/bakery-macaron-tin-01.png', storeName: 'Lan Box', storeDistrict: 'Hải Châu', pickupWindow: '20:30 - 21:30', quantity: 3, totalVnd: 120000, savedVnd: 130000, paymentMethod: 'cash', cancelMinutesLeft: 0 },
+  { id: 'mock-5', status: 'cancelled', cancelReason: 'Bạn bận đột xuất nên không kịp đến lấy.', orderCode: 'LOOP-DEMO-081', createdAt: '2026-11-27 12:15:00', boxTitle: 'Bánh ngọt kraft box', boxCategory: 'Bakery Box', boxImageUrl: '/assets/food/bakery/bakery-pastry-kraft-box-01.png', storeName: 'Phúc Long', storeDistrict: 'Ngũ Hành Sơn', pickupWindow: '20:00 - 21:00', quantity: 1, totalVnd: 45000, savedVnd: 40000, paymentMethod: 'cash', cancelMinutesLeft: 0 }
+];
+
+const ordersUI = { tab: 'reserved', demo: false, mock: null, real: [] };
+
+function fmtOrderDate(str) {
+  const d = new Date(`${String(str || '').replace(' ', 'T')}Z`);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+const isOrdersDemo = () => ordersUI.demo || ordersUI.real.length === 0;
+
+function currentOrders() {
+  if (isOrdersDemo()) {
+    if (!ordersUI.mock) ordersUI.mock = MOCK_ORDERS.map((o) => ({ ...o }));
+    return ordersUI.mock;
+  }
+  return ordersUI.real;
+}
+
+// Hộp thoại xác nhận dạng modal (thay cho confirm() của trình duyệt).
+function confirmDialog({ title, message, confirmText = 'Xác nhận', cancelText = 'Quay lại', danger = false }) {
+  return new Promise((resolve) => {
+    const prevFocus = document.activeElement;
+    const wrap = document.createElement('div');
+    wrap.className = 'oc-dialog-backdrop';
+    wrap.innerHTML = `
+      <div class="oc-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ocDlgTitle" aria-describedby="ocDlgMsg">
+        <div class="oc-dialog-ico ${danger ? 'is-danger' : ''}" aria-hidden="true">${danger ? '🗑️' : '📦'}</div>
+        <h4 id="ocDlgTitle">${esc(title)}</h4>
+        <p id="ocDlgMsg">${esc(message)}</p>
+        <div class="oc-dialog-actions">
+          <button type="button" class="oc-btn oc-btn-ghost" data-dlg="no">${esc(cancelText)}</button>
+          <button type="button" class="oc-btn ${danger ? 'oc-btn-danger' : 'oc-btn-primary'}" data-dlg="yes">${esc(confirmText)}</button>
+        </div>
+      </div>`;
+    const onKey = (e) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close(false); }
+    };
+    const close = (val) => {
+      document.removeEventListener('keydown', onKey, true);
+      wrap.classList.add('is-closing');
+      setTimeout(() => wrap.remove(), 160);
+      prevFocus?.focus?.();
+      resolve(val);
+    };
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) return close(false);
+      const b = e.target.closest('[data-dlg]');
+      if (b) close(b.dataset.dlg === 'yes');
+    });
+    document.addEventListener('keydown', onKey, true);
+    document.body.appendChild(wrap);
+    wrap.querySelector('[data-dlg="no"]').focus();
+  });
+}
+
+function orderCardHtml(o) {
+  const st = orderGroup(o);
+  const tab = ORDER_TABS[st] || { label: st };
+  const canCancel = o.cancelMinutesLeft > 0;
+  const date = fmtOrderDate(o.createdAt);
+  const pay = PAYMENT_LABELS[o.paymentMethod] || esc(o.paymentMethod);
+  let reason = '';
+  if (st === 'cancelled') {
+    reason = `<div class="oc-reason"><span aria-hidden="true">💬</span><span><b>Lý do hủy:</b> ${esc(o.cancelReason || 'Bạn đã hủy đơn này.')}</span></div>`;
+  }
+  let actions = '';
+  if (st === 'reserved') {
+    actions = `
+      <button type="button" class="oc-btn oc-btn-primary" data-oc-act="receive" data-id="${esc(o.id)}">✅ Đã nhận được hàng</button>
+      <button type="button" class="oc-btn oc-btn-outline-danger" data-oc-act="cancel" data-id="${esc(o.id)}" ${canCancel ? '' : 'disabled title="Chỉ hủy được đơn tiền mặt trong 60 phút đầu"'}>Hủy đơn</button>
+      ${o.qrDataUrl ? `<button type="button" class="oc-btn oc-btn-ghost" data-oc-act="qr" data-id="${esc(o.id)}" aria-expanded="false">▦ Mã QR</button>` : ''}`;
+  } else if (st === 'picked_up') {
+    actions = `
+      <button type="button" class="oc-btn oc-btn-primary" data-oc-act="reorder" data-id="${esc(o.id)}">🔁 Đặt lại</button>
+      <button type="button" class="oc-btn oc-btn-ghost" data-oc-act="detail" data-id="${esc(o.id)}" aria-expanded="false">Xem chi tiết</button>`;
+  } else {
+    actions = `<button type="button" class="oc-btn oc-btn-primary" data-oc-act="reorder" data-id="${esc(o.id)}">🔁 Đặt lại</button>`;
+  }
+  const hint = st === 'reserved' && canCancel ? `<div class="oc-hint">⏱ Còn ${o.cancelMinutesLeft} phút để hủy</div>` : '';
+  return `
+    <article class="oc-card oc-${esc(st)}" data-order-id="${esc(o.id)}">
+      <header class="oc-head">
+        <div class="oc-code"><code>${esc(o.orderCode)}</code><span class="oc-date">${esc(date)}</span></div>
+        <span class="oc-badge oc-badge-${esc(st)}">${esc(tab.label)}</span>
+      </header>
+      <div class="oc-body">
+        ${foodImg(o.boxImageUrl, o.boxCategory, o.boxTitle, 'oc-thumb')}
+        <div class="oc-info">
+          <h4 class="oc-title">${esc(o.boxTitle)}</h4>
+          <div class="oc-meta">🏪 ${esc(o.storeName)}${o.storeDistrict ? ` · ${esc(o.storeDistrict)}` : ''}</div>
+          <div class="oc-meta">🕒 Nhận: ${esc(o.pickupWindow)} · SL: <b>${Number(o.quantity) || 0}</b></div>
+        </div>
+        <div class="oc-total"><span>Tổng tiền</span><b class="mono">${fmtVnd(o.totalVnd)}</b></div>
+      </div>
+      ${reason}
+      ${hint}
+      <div class="oc-extra hidden" data-oc-extra="detail">
+        <div>💳 Thanh toán: ${pay}</div>
+        <div>💚 Tiết kiệm: <b>${fmtVnd(o.savedVnd)}</b></div>
+        ${o.qrToken ? `<div>🔑 Mã QR: <code>${esc(o.qrToken)}</code></div>` : ''}
+      </div>
+      ${o.qrDataUrl ? `<div class="oc-extra oc-qr-wrap hidden" data-oc-extra="qr"><img class="oc-qr" src="${o.qrDataUrl}" alt="QR ${esc(o.orderCode)}" /><span>Đưa mã này cho cửa hàng khi đến lấy hàng.</span></div>` : ''}
+      <footer class="oc-actions">${actions}</footer>
+    </article>`;
+}
+
+function renderOrdersView(animate = false) {
+  const list = $('#myOrdersList');
+  if (!list) return;
+  const orders = currentOrders();
+  const demo = isOrdersDemo();
+  const counts = { reserved: 0, picked_up: 0, cancelled: 0 };
+  orders.forEach((o) => { counts[orderGroup(o)] += 1; });
+  $$('[data-orders-tab]').forEach((b) => {
+    const on = b.dataset.ordersTab === ordersUI.tab;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  $$('[data-count-for]').forEach((el) => { el.textContent = counts[el.dataset.countFor]; });
+  $('#ordersDemoNote').classList.toggle('hidden', !demo);
+  const toggle = $('#ordersDemoToggle');
+  toggle.classList.toggle('hidden', ordersUI.real.length === 0);
+  toggle.setAttribute('aria-pressed', String(ordersUI.demo));
+  toggle.textContent = ordersUI.demo ? '← Quay lại đơn thật' : '👀 Xem dữ liệu mẫu';
+
+  const rows = orders.filter((o) => orderGroup(o) === ordersUI.tab);
+  list.innerHTML = rows.length
+    ? rows.map(orderCardHtml).join('')
+    : `<div class="oc-empty"><div class="oc-empty-ico" aria-hidden="true">${ORDER_TABS[ordersUI.tab].icon}</div><h4>Chưa có đơn hàng nào</h4><p>${esc(ORDER_TABS[ordersUI.tab].empty)}</p></div>`;
+  if (animate) animatePanel(list);
+}
+
+function setOrdersTab(tab) {
+  if (!ORDER_TABS[tab] || ordersUI.tab === tab) return;
+  ordersUI.tab = tab;
+  renderOrdersView(true);
+}
+
+async function handleOrderAction(btn) {
+  const { ocAct: act, id } = btn.dataset;
+  const card = btn.closest('.oc-card');
+  const order = currentOrders().find((o) => String(o.id) === String(id));
+  if (!order) return;
+  const mock = isOrdersDemo();
+
+  if (act === 'qr' || act === 'detail') {
+    const box = card.querySelector(`[data-oc-extra="${act}"]`);
+    const open = box.classList.toggle('hidden') === false;
+    btn.setAttribute('aria-expanded', String(open));
+    if (act === 'detail') btn.textContent = open ? 'Thu gọn' : 'Xem chi tiết';
+    return;
+  }
+
+  if (act === 'reorder') {
+    switchRescuerTab('explore');
+    if (!mock && order.boxId) openBoxModal(order.boxId).catch(() => toast('Gói này hiện không còn để đặt lại.', true));
+    else toast(mock ? 'Đây là đơn mẫu — hãy chọn một Surprise Box ở tab Khám phá.' : 'Hãy chọn một Surprise Box ở tab Khám phá.');
+    return;
+  }
+
+  if (act === 'receive') {
+    btn.disabled = true;
+    try {
+      if (mock) order.status = 'picked_up';
+      else {
+        await api(`/api/orders/${order.id}/receive`, { method: 'POST' });
+        await loadMyOrders();
+      }
+      toast('Đã xác nhận nhận hàng — đơn chuyển sang "Đã nhận".');
+      renderOrdersView(true);
+    } catch (err) {
+      toast(err.message, true);
+      btn.disabled = false;
+    }
+    return;
+  }
+
+  if (act === 'cancel') {
+    const ok = await confirmDialog({
+      title: 'Hủy đơn hàng này?',
+      message: `Đơn ${order.orderCode} (${order.boxTitle}) sẽ chuyển sang mục "Đã hủy" và suất hàng được trả lại cho cửa hàng.`,
+      confirmText: 'Hủy đơn',
+      cancelText: 'Giữ đơn',
+      danger: true
+    });
+    if (!ok) return;
+    btn.disabled = true;
+    try {
+      if (mock) {
+        order.status = 'cancelled';
+        order.cancelReason = 'Bạn đã hủy đơn này.';
+      } else {
+        await api(`/api/orders/${order.id}/cancel`, { method: 'POST' });
+        await loadMyOrders();
+        loadStoresAndBoxes();
+      }
+      toast('Đã hủy đơn hàng.');
+      renderOrdersView(true);
+    } catch (err) {
+      toast(err.message, true);
+      btn.disabled = false;
+    }
+  }
+}
+
+function bindOrdersUI() {
+  $$('[data-orders-tab]').forEach((b) => b.addEventListener('click', () => setOrdersTab(b.dataset.ordersTab)));
+  $('#myOrdersList').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-oc-act]');
+    if (btn && !btn.disabled) handleOrderAction(btn);
+  });
+  $('#ordersDemoToggle').addEventListener('click', () => {
+    ordersUI.demo = !ordersUI.demo;
+    ordersUI.mock = null; // mỗi lần bật lại, dữ liệu mẫu được khôi phục nguyên bản
+    renderOrdersView(true);
+  });
+}
+
 async function loadMyOrders() {
   if (!state.token) return;
   try {
     const { orders } = await api('/api/orders/mine');
     state.orders = orders;
+    ordersUI.real = orders;
     $('#myOrdersCount').textContent = orders.length;
-    const list = $('#myOrdersList');
-    if (orders.length === 0) {
-      list.innerHTML = '<div class="card"><p class="muted">Bạn chưa đặt gói thực phẩm nào. Hãy chọn một Surprise Box ở tab Khám phá!</p></div>';
-      return;
-    }
-    list.innerHTML = orders
-      .map((o) => {
-        const statusText = { reserved: 'Chờ nhận tại quán', picked_up: 'Đã hoàn thành', cancelled: 'Đã hủy' }[o.status] || o.status;
-        return `
-        <div class="order-card">
-          <img class="order-qr" src="${o.qrDataUrl}" alt="QR ${esc(o.orderCode)}" />
-          <div style="flex:1">
-            <span class="status-pill status-${esc(o.status)}">${statusText}</span>
-            <div class="order-box-head">${foodImg(o.boxImageUrl, o.boxCategory, o.boxTitle, 'order-thumb')}<h4 style="margin:6px 0 4px">${esc(o.boxTitle)}</h4></div>
-            <div class="small-note"><strong>Mã đơn:</strong> <code>${esc(o.orderCode)}</code> · <strong>QR:</strong> <code>${esc(o.qrToken)}</code></div>
-            <div class="small-note muted">🏪 ${esc(o.storeName)} (${esc(o.storeDistrict)})</div>
-            <div class="small-note muted">💳 Thanh toán: ${({ momo: '💜 Ví MoMo (Mô phỏng)', vnpay: '🔵 VNPay QR (Mô phỏng)', cash: '💵 Tiền mặt tại quầy' }[o.paymentMethod] || esc(o.paymentMethod))}</div>
-            <div class="small-note muted">🕒 Nhận: ${esc(o.pickupWindow)} · SL: ${o.quantity} · Tổng: <b>${fmtVnd(o.totalVnd)}</b> (Tiết kiệm ${fmtVnd(o.savedVnd)})</div>
-            ${o.cancelMinutesLeft > 0 ? `<div class="small-note muted" style="margin-top:6px">Còn ${o.cancelMinutesLeft} phút để hủy</div>
-            <button class="btn btn-ghost" type="button" data-cancel-order="${o.id}">Hủy đơn hàng</button>` : ''}
-          </div>
-        </div>`;
-      })
-      .join('');
-    list.querySelectorAll('[data-cancel-order]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (!confirm('Bạn chắc chắn muốn hủy đơn hàng này?')) return;
-        btn.disabled = true;
-        try {
-          await api(`/api/orders/${btn.dataset.cancelOrder}/cancel`, { method: 'POST' });
-          toast('Đã hủy đơn hàng.');
-          await loadMyOrders();
-          loadStoresAndBoxes();
-        } catch (err) {
-          toast(err.message, true);
-          btn.disabled = false;
-        }
-      });
-    });
+    renderOrdersView();
   } catch {}
 }
 
@@ -2420,6 +2621,7 @@ function bindCartEvents() {
   bindEvents();
   bindCartEvents();
   bindCategoryPanel();
+  bindOrdersUI();
   await ensureSession();
   await loadRescuerWorkspace();
   await loadCart(); // Load giỏ hàng lúc khởi động để hiển thị badge

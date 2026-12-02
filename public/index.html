@@ -389,7 +389,16 @@
 
       <!-- Tab: My Orders & QR -->
       <div id="rescuer-tab-orders" class="hidden">
-        <div id="myOrdersList" class="orders-grid"></div>
+        <div class="orders-toolbar">
+          <div class="orders-tabs" role="tablist" aria-label="Trạng thái đơn hàng">
+            <button type="button" class="orders-tab is-active" role="tab" aria-selected="true" data-orders-tab="reserved">⏳ Chờ nhận <span class="orders-tab-count" data-count-for="reserved">0</span></button>
+            <button type="button" class="orders-tab" role="tab" aria-selected="false" data-orders-tab="picked_up">✅ Đã nhận <span class="orders-tab-count" data-count-for="picked_up">0</span></button>
+            <button type="button" class="orders-tab" role="tab" aria-selected="false" data-orders-tab="cancelled">❌ Đã hủy <span class="orders-tab-count" data-count-for="cancelled">0</span></button>
+          </div>
+          <button type="button" class="orders-demo-toggle" id="ordersDemoToggle" aria-pressed="false">👀 Xem dữ liệu mẫu</button>
+        </div>
+        <div id="ordersDemoNote" class="orders-demo-note hidden">Đang hiển thị <b>dữ liệu mẫu</b> để xem giao diện. Thao tác trên các đơn này không ảnh hưởng đến đơn thật.</div>
+        <div id="myOrdersList" class="orders-grid" role="tabpanel"></div>
       </div>
 
       <!-- Tab: LOOP Impact -->
