@@ -140,7 +140,7 @@ const POST_SELECT = `
     p.id, p.userId, p.title, p.content, p.categoryId, p.status, p.rejectionReason,
     p.approvedBy, p.approvedAt, p.createdAt, p.updatedAt,
     c.name AS categoryName,
-    u.name AS authorName, u.avatar AS authorAvatar, u.role AS authorRole,
+    u.name AS authorName, u.email AS authorEmail, u.avatar AS authorAvatar, u.role AS authorRole,
     (SELECT COUNT(*) FROM community_likes l WHERE l.postId = p.id) AS likeCount,
     (SELECT COUNT(*) FROM community_comments cm WHERE cm.postId = p.id AND ${visibleCommentSql('cm')}) AS commentCount,
     EXISTS(SELECT 1 FROM community_likes l2 WHERE l2.postId = p.id AND l2.userId = ?) AS isLiked,
@@ -175,7 +175,9 @@ function formatPost(row, images, viewer) {
       id: row.userId,
       name: row.authorName,
       avatar: row.authorAvatar || '',
-      role: row.authorRole
+      role: row.authorRole,
+      // Email người đăng chỉ trả cho admin (modal chi tiết kiểm duyệt)
+      ...(viewer?.role === 'admin' ? { email: row.authorEmail || null } : {})
     },
     images: images || [],
     likeCount: Number(row.likeCount || 0),
