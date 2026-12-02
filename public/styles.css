@@ -374,7 +374,7 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 0.84rem; fon
 }
 .explore-layout {
   display: grid;
-  grid-template-columns: 1.45fr 1fr;
+  grid-template-columns: minmax(0, 1fr) 340px;
   gap: 18px;
   align-items: start;
 }
@@ -440,8 +440,11 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 0.84rem; fon
 
 .boxes-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
+}
+@media (max-width: 1199px) and (min-width: 641px) {
+  .boxes-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ── Product / Box Card ────────────────────────────────────────────── */
@@ -603,7 +606,7 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 0.84rem; fon
 }
 
 .map-column { position: sticky; top: 76px; }
-.danang-map { height: 420px; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; background: #e8f0eb; position: relative; z-index: 1; isolation: isolate; }
+.danang-map { height: 300px; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; background: #e8f0eb; position: relative; z-index: 1; isolation: isolate; }
 .badge-soft { background: var(--surface-soft); color: var(--primary); padding: 3px 8px; border-radius: 8px; font-size: 0.74rem; font-weight: 700; }
 
 /* Smart Match & Forms */
