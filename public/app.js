@@ -3218,9 +3218,7 @@ async function loadMyOrders() {
     state.orders = orders;
     ordersUI.real = orders;
     $('#myOrdersCount').textContent = orders.length;
-<<<<<<< HEAD
     renderOrdersView();
-=======
     const list = $('#myOrdersList');
     if (orders.length === 0) {
       list.innerHTML = '<div class="card"><p class="muted">Bạn chưa đặt gói thực phẩm nào. Hãy chọn một Surprise Box ở tab Khám phá!</p></div>';
@@ -3266,7 +3264,6 @@ async function loadMyOrders() {
         }
       });
     });
->>>>>>> 1133d14e04bd4e97d8cad9cea4175d16a96a90b6
   } catch {}
 }
 
@@ -5497,11 +5494,8 @@ function bindChatEvents() {
   bindEvents();
   bindCartEvents();
   bindCategoryPanel();
-<<<<<<< HEAD
   bindOrdersUI();
-=======
   bindChatEvents();
->>>>>>> 1133d14e04bd4e97d8cad9cea4175d16a96a90b6
   await ensureSession();
   const target = getRouteTarget();
   if (target.type === 'product-detail') {
