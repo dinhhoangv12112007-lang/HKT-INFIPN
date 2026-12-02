@@ -465,18 +465,66 @@
             </header>
             <div id="boxesGrid" class="boxes-grid"></div>
           </section>
-          <div class="map-column">
-            <div class="card map-card">
+
+          <aside class="map-column" id="storeMapSection" aria-labelledby="storeMapTitle">
+            <div class="card map-card vn-map-card-compact">
               <div class="card-head compact">
-                <h3>📍 Bản đồ cửa hàng Đà Nẵng</h3>
-                <span class="badge-soft" id="geoSourceBadge">SynapseBase GIS</span>
+                <div>
+                  <h3 id="storeMapTitle">📍 Bản đồ Đà Nẵng</h3>
+                  <span class="small-note muted" id="mapVisibleStoresNote">Đang tải cửa hàng...</span>
+                </div>
+                <div class="vn-map-badges">
+                  <span class="badge-soft" id="geoSourceBadge">GIS Chuẩn VN</span>
+                  <span class="badge-soft" id="mapStoreCountBadge">0 quán</span>
+                </div>
               </div>
-              <div id="danangMap" class="danang-map"></div>
-              <p class="muted small-note">
-                Hiển thị vị trí của bạn, bán kính Smart Match và các cửa hàng thực phẩm địa phương tại TP. Đà Nẵng.
-              </p>
+
+              <div class="vn-compact-controls">
+                <input type="text" id="mapStoreSearch" placeholder="Tìm quán, đường tại Đà Nẵng..." aria-label="Tìm cửa hàng tại Đà Nẵng" />
+                <div class="vn-compact-filter-row">
+                  <select id="mapDistrictFilter" aria-label="Lọc quận tại Đà Nẵng">
+                    <option value="all">Tất cả quận Đà Nẵng</option>
+                  </select>
+                  <button type="button" class="btn btn-outline btn-sm" id="mapLocateMeBtn" title="Định vị vị trí hiện tại">📍 Vị trí tôi</button>
+                </div>
+                <div class="vn-map-presets vn-map-presets--compact" role="group" aria-label="Góc nhìn bản đồ">
+                  <button type="button" class="chip-btn is-active" data-map-preset="danang">🏙️ Đà Nẵng</button>
+                  <button type="button" class="chip-btn" data-map-preset="hoang_sa">🏝️ Hoàng Sa</button>
+                  <button type="button" class="chip-btn" data-map-preset="truong_sa">🏝️ Trường Sa</button>
+                  <button type="button" class="chip-btn" data-map-preset="vietnam">🇻🇳 Toàn VN</button>
+                </div>
+              </div>
+
+              <div class="vn-map-canvas-wrap vn-map-canvas-wrap--compact" id="vnMapCanvasWrap">
+                <button type="button" class="btn btn-outline btn-sm vn-map-fs-btn" id="mapFullscreenBtn" title="Mở rộng / Thu gọn bản đồ">⛶</button>
+                <div id="danangMap" class="danang-map vn-map-canvas--compact" role="region" aria-label="Bản đồ Đà Nẵng và chủ quyền biển đảo Việt Nam"></div>
+              </div>
+
+              <div id="mapMissingCoordBanner" class="vn-missing-coord hidden" role="status"></div>
+              <div id="mapStoreList" class="vn-store-list vn-store-list--compact"></div>
+
+              <details class="vn-map-legend vn-map-legend--compact" id="mapLegend">
+                <summary>🧭 Chú giải bản đồ &amp; nguồn GIS</summary>
+                <div class="vn-legend-grid vn-legend-grid--compact">
+                  <div class="vn-legend-item"><span class="lg-swatch lg-land"></span><span>Đất liền VN</span></div>
+                  <div class="vn-legend-item"><span class="lg-swatch lg-sea"></span><span>Biển Đông</span></div>
+                  <div class="vn-legend-item"><span class="lg-swatch lg-island"></span><span>Đảo / Quần đảo</span></div>
+                  <div class="vn-legend-item"><span class="lg-line lg-intl"></span><span>Biên giới đất liền</span></div>
+                  <div class="vn-legend-item"><span class="lg-line lg-coast"></span><span>Đường bờ biển</span></div>
+                  <div class="vn-legend-item"><span class="lg-dot lg-store-open"></span><span>Quán mở bán</span></div>
+                  <div class="vn-legend-item"><span class="lg-dot lg-store-empty"></span><span>Quán hết gói</span></div>
+                  <div class="vn-legend-item"><span class="lg-dot lg-user"></span><span>Vị trí của bạn</span></div>
+                </div>
+                <label class="vn-street-toggle vn-street-toggle--compact">
+                  <input type="checkbox" id="mapStreetLayerToggle" checked />
+                  <span>🛣️ Hiện đường phố khi phóng to</span>
+                </label>
+                <p class="vn-legend-note">
+                  Dữ liệu Natural Earth 10m &amp; ĐVHC Việt Nam (gồm QĐ. Hoàng Sa - Đà Nẵng, QĐ. Trường Sa - Khánh Hòa, Phú Quốc, Côn Đảo, Cát Bà, Lý Sơn).
+                </p>
+              </details>
             </div>
-          </div>
+          </aside>
         </div>
       </div>
 
@@ -795,6 +843,14 @@
       <div id="productDetailRoot" class="pd-shell"></div>
     </section>
   </main>
+
+  <!-- Store Detail Modal -->
+  <div class="modal-backdrop hidden" id="storeDetailModal">
+    <div class="modal-card">
+      <button class="icon-btn modal-close" id="closeStoreModalBtn" aria-label="Đóng">✕</button>
+      <div id="storeDetailBody"></div>
+    </div>
+  </div>
 
   <!-- Contact Seller Modal -->
   <div class="modal-backdrop hidden" id="contactSellerModal">

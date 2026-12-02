@@ -746,7 +746,7 @@ label { display: flex; flex-direction: column; gap: 5px; font-size: 0.84rem; fon
 }
 .explore-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 370px;
   gap: 18px;
   align-items: start;
 }
@@ -2583,4 +2583,543 @@ th { color: var(--muted); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) {
   .pd-skeleton-box, .pd-skeleton-line { animation: none; }
   .home-product-arrow, .pd-gallery-nav, .pd-thumb { transition: none; }
+}
+
+/* ==================== VIETNAM GIS & COMPACT DA NANG STORE MAP ==================== */
+.vn-map-card-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+.vn-map-card-compact .card-head.compact {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vn-map-card-compact .card-head.compact h3 {
+  margin: 0;
+  font-size: 1.02rem;
+}
+.vn-map-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.vn-compact-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.vn-compact-controls input {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 0.84rem;
+}
+.vn-compact-filter-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.vn-compact-filter-row select {
+  width: 100%;
+  padding: 7px 9px;
+  font-size: 0.82rem;
+}
+.vn-map-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.vn-map-presets--compact .chip-btn {
+  padding: 4px 9px;
+  font-size: 0.74rem;
+}
+.vn-map-presets .chip-btn.is-active {
+  background: var(--primary);
+  color: #fff;
+  border-color: var(--primary);
+}
+.vn-street-toggle {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+.vn-street-toggle--compact {
+  margin-top: 8px;
+}
+.vn-street-toggle input { width: auto; }
+
+.vn-map-canvas-wrap {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #cbe6f7;
+}
+.vn-map-canvas-wrap.is-expanded {
+  position: fixed;
+  inset: 16px;
+  z-index: 250;
+  border-radius: 20px;
+  box-shadow: 0 24px 60px rgba(11, 40, 27, 0.35);
+}
+.vn-map-canvas--compact {
+  width: 100%;
+  height: 320px;
+  background: #cbe6f7 !important;
+}
+.vn-map-canvas-wrap.is-expanded .vn-map-canvas--compact {
+  height: 100%;
+}
+.vn-map-fs-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 700;
+  padding: 4px 9px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 14px rgba(15, 32, 24, 0.14);
+}
+.vn-store-list--compact {
+  max-height: 170px;
+}
+.vn-map-legend--compact {
+  padding: 9px 11px;
+  border-radius: 12px;
+}
+.vn-map-legend--compact summary {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+}
+.vn-legend-grid--compact {
+  margin-top: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 8px;
+}
+
+/* Labels & Tooltips inside Vietnam GIS Map */
+.vn-map-tooltip {
+  background: rgba(11, 40, 27, 0.88);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+.vn-geo-label-wrap {
+  background: transparent;
+  border: none;
+  pointer-events: auto;
+}
+.vn-geo-label {
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: 6px;
+  pointer-events: auto;
+  transition: opacity 0.15s ease;
+}
+.vn-geo-label-wrap.is-label-hidden .vn-geo-label,
+.vn-geo-label.is-label-hidden {
+  display: none !important;
+}
+.vn-geo-label.is-archipelago {
+  background: rgba(255, 251, 235, 0.92);
+  border: 1px solid #d97706;
+  color: #78350f;
+  padding: 3px 8px;
+  border-radius: 999px;
+  box-shadow: 0 3px 10px rgba(15, 32, 24, 0.15);
+}
+.vn-geo-label.is-archipelago .vn-lbl-name {
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+.vn-geo-label.is-archipelago .vn-lbl-sub {
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #b45309;
+}
+.vn-geo-label.is-island,
+.vn-geo-label.is-island_detail {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(15, 118, 110, 0.38);
+  color: #0f5132;
+  padding: 2px 6px;
+  border-radius: 999px;
+  flex-direction: row;
+  gap: 4px;
+  box-shadow: 0 2px 6px rgba(15, 32, 24, 0.12);
+}
+.vn-geo-label.is-island .vn-lbl-name,
+.vn-geo-label.is-island_detail .vn-lbl-name {
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+.vn-geo-label.is-island .vn-lbl-sub,
+.vn-geo-label.is-island_detail .vn-lbl-sub {
+  display: none;
+}
+.vn-island-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d97706;
+  flex-shrink: 0;
+}
+.vn-geo-label.is-city .vn-lbl-name {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #0b281b;
+  text-shadow: 0 1px 3px #fff, 0 -1px 3px #fff, 1px 0 3px #fff, -1px 0 3px #fff;
+}
+.vn-geo-label.is-city .vn-lbl-sub {
+  display: none;
+}
+.vn-geo-label.is-sea .vn-lbl-name {
+  font-size: 0.85rem;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.12em;
+  color: #0369a1;
+  text-shadow: 0 1px 3px rgba(255, 255, 255, 0.8);
+}
+.vn-geo-label.is-country .vn-lbl-name {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #6b7280;
+}
+
+/* Store Markers & Popups */
+.vn-store-pin-wrap { background: transparent; border: none; }
+.vn-store-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #0f5132;
+  color: #fff;
+  border: 2px solid #fff;
+  box-shadow: 0 6px 14px rgba(11, 40, 27, 0.34);
+  font-size: 0.8rem;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: transform 0.2s ease;
+}
+.vn-store-pin:hover { transform: scale(1.1); }
+.vn-store-pin.is-empty {
+  background: #64748b;
+}
+.vn-pin-count {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  background: rgba(255, 255, 255, 0.22);
+  padding: 0 5px;
+  border-radius: 999px;
+}
+.vn-popup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 220px;
+}
+.vn-popup-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vn-popup-title-wrap strong {
+  display: block;
+  font-size: 0.92rem;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.vn-popup-meta {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.vn-popup-info {
+  font-size: 0.79rem;
+  color: #36584a;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.vn-popup-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+/* Store Avatar */
+.vn-store-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--primary), var(--emerald));
+  color: #fff;
+  font-weight: 800;
+  font-size: 1rem;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.vn-store-avatar--sm { width: 38px; height: 38px; border-radius: 10px; }
+.vn-store-avatar--lg { width: 58px; height: 58px; border-radius: 16px; font-size: 1.35rem; }
+.vn-store-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Map Sidebar: Store List & Legend */
+.vn-map-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.vn-map-panel {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vn-map-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vn-map-panel-head h4 { margin: 0; font-size: 0.96rem; }
+.vn-missing-coord {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+  font-size: 0.8rem;
+}
+.vn-missing-items {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.vn-missing-link {
+  border: none;
+  background: none;
+  padding: 2px 0;
+  text-align: left;
+  font: inherit;
+  font-weight: 700;
+  color: #9a3412;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.vn-store-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 270px;
+  overflow-y: auto;
+}
+.vn-store-empty {
+  padding: 14px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.vn-store-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #fcfefd;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.vn-store-item:hover {
+  border-color: var(--primary);
+  background: #f0fdf4;
+}
+.vn-store-item.is-no-coord { background: #fffbeb; }
+.vn-store-item-body { flex: 1; min-width: 0; }
+.vn-store-item-title {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vn-store-item-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vn-store-item-tags {
+  display: flex;
+  gap: 5px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+.vn-tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: #eef2ef;
+  color: var(--muted);
+}
+.vn-tag.is-open { background: #dcfce7; color: #166534; }
+.vn-tag.is-empty { background: #f3f4f6; color: #6b7280; }
+.vn-store-detail-btn { flex-shrink: 0; }
+
+/* Map Legend */
+.vn-map-legend {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 12px 14px;
+  background: #f8fbf9;
+}
+.vn-map-legend h4 { margin: 0 0 8px; font-size: 0.94rem; }
+.vn-legend-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+.vn-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.76rem;
+  color: var(--ink);
+}
+.lg-swatch {
+  width: 14px;
+  height: 12px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}
+.lg-land { background: #f1faf3; border-color: #88b89b; }
+.lg-sea { background: #cbe6f7; border-color: #7dd3fc; }
+.lg-island { background: #fde68a; border-color: #0f766e; }
+.lg-line { width: 18px; height: 0; flex-shrink: 0; }
+.lg-intl { border-top: 2.5px dashed #9f1239; }
+.lg-coast { border-top: 2px solid #0f766e; }
+.lg-prov { border-top: 1.5px dotted #88b89b; }
+.lg-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+.lg-store-open { background: #0f5132; }
+.lg-store-empty { background: #64748b; }
+.lg-user { background: #3b82f6; }
+.vn-legend-note {
+  margin: 8px 0 0;
+  font-size: 0.72rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+/* Store Detail Modal */
+.vn-sd-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+.vn-sd-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+.vn-sd-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.vn-sd-boxes {
+  margin-top: 16px;
+}
+.vn-sd-boxes h4 { margin: 0 0 8px; font-size: 0.96rem; }
+.vn-sd-box-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vn-sd-box-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #fff;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.vn-sd-box-item:hover {
+  border-color: var(--primary);
+  background: #f0fdf4;
+}
+
+@media (max-width: 980px) {
+  .vn-map-toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .vn-map-search-wrap { grid-column: 1 / -1; }
+  .vn-map-workspace {
+    grid-template-columns: 1fr;
+  }
+  .vn-map-canvas { height: 450px; }
+}
+@media (max-width: 640px) {
+  .vn-map-section { padding: 14px; }
+  .vn-map-toolbar { grid-template-columns: 1fr; }
+  .vn-street-toggle { margin-left: 0; }
+  .vn-map-canvas { height: 390px; }
+  .vn-legend-grid { grid-template-columns: 1fr; }
 }
