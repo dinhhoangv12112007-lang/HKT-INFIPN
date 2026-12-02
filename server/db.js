@@ -32,10 +32,11 @@ export function initSchema() {
       ownerUserId INTEGER REFERENCES users(id),
       name TEXT NOT NULL,
       category TEXT NOT NULL DEFAULT 'bakery',
+      province TEXT NOT NULL DEFAULT 'TP. Đà Nẵng',
       district TEXT NOT NULL,
       address TEXT NOT NULL,
-      lat REAL NOT NULL,
-      lng REAL NOT NULL,
+      lat REAL,
+      lng REAL,
       phone TEXT DEFAULT '',
       description TEXT DEFAULT '',
       verified INTEGER NOT NULL DEFAULT 0,
@@ -61,6 +62,8 @@ export function initSchema() {
       allergens TEXT NOT NULL DEFAULT '',
       dietaryTags TEXT NOT NULL DEFAULT '[]',
       imageUrl TEXT NOT NULL DEFAULT '',
+      imagesJson TEXT NOT NULL DEFAULT '[]',
+      pickupMethod TEXT NOT NULL DEFAULT 'Nhận trực tiếp tại cửa hàng bằng mã QR LOOP',
       aiGenerated INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'paused', 'sold_out', 'removed')),
       createdAt TEXT NOT NULL DEFAULT (datetime('now'))
@@ -132,6 +135,24 @@ export function initSchema() {
       createdAt TEXT NOT NULL DEFAULT (datetime('now')),
       UNIQUE(userId, endpoint, key)
     );
+
+    CREATE TABLE IF NOT EXISTS favorites (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      boxId INTEGER NOT NULL REFERENCES food_boxes(id) ON DELETE CASCADE,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(userId, boxId)
+    );
+
+    CREATE TABLE IF NOT EXISTS seller_messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      boxId INTEGER NOT NULL REFERENCES food_boxes(id) ON DELETE CASCADE,
+      storeId INTEGER NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+      senderUserId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      recipientUserId INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      message TEXT NOT NULL,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   try {
@@ -145,6 +166,62 @@ export function initSchema() {
   }
 
   migrateFoodBoxCategoryCheck();
+  migrateFoodBoxDetailColumns();
+  migrateStoresColumns();
+}
+
+function migrateStoresColumns() {
+  const info = db.prepare('PRAGMA table_info(stores)').all();
+  const cols = info.map((c) => c.name);
+  if (!cols.includes('province')) {
+    db.exec("ALTER TABLE stores ADD COLUMN province TEXT NOT NULL DEFAULT 'TP. Đà Nẵng'");
+  }
+  const latCol = info.find((c) => c.name === 'lat');
+  const lngCol = info.find((c) => c.name === 'lng');
+  if (latCol?.notnull === 1 || lngCol?.notnull === 1) {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    try {
+      db.exec('BEGIN;');
+      db.exec(`
+        CREATE TABLE stores__new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          ownerUserId INTEGER REFERENCES users(id),
+          name TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT 'bakery',
+          province TEXT NOT NULL DEFAULT 'TP. Đà Nẵng',
+          district TEXT NOT NULL,
+          address TEXT NOT NULL,
+          lat REAL,
+          lng REAL,
+          phone TEXT DEFAULT '',
+          description TEXT DEFAULT '',
+          verified INTEGER NOT NULL DEFAULT 0,
+          rating REAL NOT NULL DEFAULT 4.8,
+          createdAt TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+      `);
+      const colList = db.prepare('PRAGMA table_info(stores)').all().map((c) => `"${c.name}"`).join(', ');
+      db.exec(`INSERT INTO stores__new (${colList}) SELECT ${colList} FROM stores;`);
+      db.exec('DROP TABLE stores;');
+      db.exec('ALTER TABLE stores__new RENAME TO stores;');
+      db.exec('COMMIT;');
+    } catch (err) {
+      try { db.exec('ROLLBACK;'); } catch {}
+      console.warn('[LOOP DB] Migration stores nullable lat/lng thất bại:', err.message);
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
+}
+
+function migrateFoodBoxDetailColumns() {
+  const cols = db.prepare('PRAGMA table_info(food_boxes)').all().map((c) => c.name);
+  if (!cols.includes('imagesJson')) {
+    db.exec("ALTER TABLE food_boxes ADD COLUMN imagesJson TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!cols.includes('pickupMethod')) {
+    db.exec("ALTER TABLE food_boxes ADD COLUMN pickupMethod TEXT NOT NULL DEFAULT 'Nhận trực tiếp tại cửa hàng bằng mã QR LOOP'");
+  }
 }
 
 // CSDL cũ có CHECK(category) thiếu 'Noodle Box': dựng lại bảng food_boxes (SQLite không sửa được CHECK).

@@ -542,3 +542,236 @@ test('User profile & avatar security: anti-IDOR, whitelist role, email uniquenes
   // Clean up test upload artifact
   try { fs.unlinkSync(secondFile); } catch {}
 });
+
+test('Product detail API: multi-image, seller metadata, missing/removed/sold_out states, favorites & contact auth', async () => {
+  const storeLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'store' } });
+  const rescuerLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'rescuer' } });
+  const adminLogin = await req('/api/auth/login', { method: 'POST', body: { email: 'admin@loop.dn', password: 'loop2026' } });
+  const storeToken = storeLogin.data.token;
+  const rescuerToken = rescuerLogin.data.token;
+  const adminToken = adminLogin.data.token;
+
+  // 1. Publish a product with multiple images and custom pickupMethod
+  const pub = await req('/api/store/boxes', {
+    method: 'POST',
+    token: storeToken,
+    body: {
+      storeId: 1,
+      title: 'Chi tiết Bakery Multi-Image Box',
+      category: 'Bakery Box',
+      description: 'Mô tả chi tiết bánh tươi cuối ngày',
+      originalPrice: 120000,
+      rescuePrice: 45000,
+      quantityTotal: 2,
+      weightKg: 0.75,
+      pickupStart: '18:00',
+      pickupEnd: '20:30',
+      pickupMethod: 'Nhận tại quầy số 2 với mã QR LOOP',
+      expiryNote: 'Dùng trong 24 giờ',
+      storageCondition: 'Thoáng mát',
+      allergens: 'Gluten, Sữa',
+      imageUrl: '/assets/bakery-box.svg',
+      images: ['/assets/bakery-box.svg', '/assets/mixed-box.svg']
+    }
+  });
+  assert.equal(pub.status, 201);
+  const boxId = pub.data.box.id;
+
+  // 2. Detail endpoint returns complete DB-backed fields
+  const detail = await req(`/api/boxes/${boxId}`);
+  assert.equal(detail.status, 200);
+  const b = detail.data.box;
+  assert.equal(b.id, boxId);
+  assert.equal(b.title, 'Chi tiết Bakery Multi-Image Box');
+  assert.deepEqual(b.images, ['/assets/bakery-box.svg', '/assets/mixed-box.svg']);
+  assert.equal(b.pickupMethod, 'Nhận tại quầy số 2 với mã QR LOOP');
+  assert.ok(b.createdAt);
+  assert.ok(b.storeName);
+  assert.ok(b.ownerName);
+  assert.equal(typeof b.storeRating, 'number');
+  assert.equal(b.isSoldOut, false);
+  assert.equal(b.isFavorited, false);
+
+  // 3. Guest cannot favorite or contact seller (401)
+  assert.equal((await req('/api/favorites')).status, 401);
+  assert.equal((await req(`/api/favorites/${boxId}`, { method: 'POST' })).status, 401);
+  assert.equal((await req(`/api/favorites/${boxId}`, { method: 'DELETE' })).status, 401);
+  assert.equal((await req(`/api/boxes/${boxId}/contact`, { method: 'POST', body: { message: 'Xin chào' } })).status, 401);
+
+  // 4. Authenticated user can save & remove favorite, persisted in DB
+  const favAdd = await req(`/api/favorites/${boxId}`, { method: 'POST', token: rescuerToken });
+  assert.equal(favAdd.status, 201);
+  assert.equal(favAdd.data.isFavorited, true);
+
+  const detailAuthed = await req(`/api/boxes/${boxId}`, { token: rescuerToken });
+  assert.equal(detailAuthed.status, 200);
+  assert.equal(detailAuthed.data.box.isFavorited, true);
+
+  const favList = await req('/api/favorites', { token: rescuerToken });
+  assert.equal(favList.status, 200);
+  assert.ok(favList.data.favoriteIds.includes(boxId));
+
+  const favDel = await req(`/api/favorites/${boxId}`, { method: 'DELETE', token: rescuerToken });
+  assert.equal(favDel.status, 200);
+  assert.equal(favDel.data.isFavorited, false);
+
+  // 5. Contact seller validation & notification creation
+  const badContact = await req(`/api/boxes/${boxId}/contact`, {
+    method: 'POST',
+    token: rescuerToken,
+    body: { message: 'hi' }
+  });
+  assert.equal(badContact.status, 400);
+
+  const okContact = await req(`/api/boxes/${boxId}/contact`, {
+    method: 'POST',
+    token: rescuerToken,
+    body: { message: 'Tôi muốn hỏi gói này còn bánh sừng bò không ạ?' }
+  });
+  assert.equal(okContact.status, 201);
+  assert.equal(okContact.data.ok, true);
+
+  const ownerNotifs = await req('/api/notifications', { token: storeToken });
+  assert.equal(ownerNotifs.status, 200);
+  assert.ok(ownerNotifs.data.notifications.some((n) => n.type === 'message' && n.boxId === boxId));
+
+  // 6. Sold-out state returns 200 with isSoldOut = true
+  const soldOrder = await req('/api/orders', {
+    method: 'POST',
+    token: rescuerToken,
+    body: { boxId, quantity: 2, paymentMethod: 'momo' }
+  });
+  assert.equal(soldOrder.status, 201);
+  const soldDetail = await req(`/api/boxes/${boxId}`);
+  assert.equal(soldDetail.status, 200);
+  assert.equal(soldDetail.data.box.quantityLeft, 0);
+  assert.equal(soldDetail.data.box.status, 'sold_out');
+  assert.equal(soldDetail.data.box.isSoldOut, true);
+
+  // 7. Non-existent and invalid IDs return 404
+  assert.equal((await req('/api/boxes/9999999')).status, 404);
+  assert.equal((await req('/api/boxes/not-an-id')).status, 404);
+
+  // 8. Removed product returns 410 PRODUCT_REMOVED
+  const rem = await req(`/api/admin/boxes/${boxId}/status`, {
+    method: 'PATCH',
+    token: adminToken,
+    body: { status: 'removed' }
+  });
+  assert.equal(rem.status, 200);
+  const removedDetail = await req(`/api/boxes/${boxId}`);
+  assert.equal(removedDetail.status, 410);
+  assert.equal(removedDetail.data.code, 'PRODUCT_REMOVED');
+
+  // 9. SPA deep link route serves index.html
+  const spaRes = await fetch(`${baseUrl}/product/${boxId}`);
+  assert.equal(spaRes.status, 200);
+  const spaHtml = await spaRes.text();
+  assert.ok(spaHtml.includes('view-product-detail'));
+});
+
+test('Vietnam GIS GeoJSON assets & Store Map APIs: provinces, borders, Hoàng Sa/Trường Sa, store filters & missing coords', async () => {
+  // 1. Verify GeoJSON files are served and contain verified Vietnam provinces, borders, and islands
+  const [provRes, borderRes, outlineRes, neighborRes] = await Promise.all([
+    fetch(`${baseUrl}/data/vietnam-provinces.geojson`),
+    fetch(`${baseUrl}/data/vietnam-borders.geojson`),
+    fetch(`${baseUrl}/data/vietnam-outline.geojson`),
+    fetch(`${baseUrl}/data/region-neighbors.geojson`)
+  ]);
+  assert.equal(provRes.status, 200);
+  assert.equal(borderRes.status, 200);
+  assert.equal(outlineRes.status, 200);
+  assert.equal(neighborRes.status, 200);
+
+  const provJson = await provRes.json();
+  const borderJson = await borderRes.json();
+  assert.equal(provJson.features.length, 65);
+  const hoangSa = provJson.features.find((f) => f.properties.archipelago === 'hoang_sa');
+  const truongSa = provJson.features.find((f) => f.properties.archipelago === 'truong_sa');
+  assert.ok(hoangSa && hoangSa.geometry.coordinates.length === 22);
+  assert.ok(truongSa && truongSa.geometry.coordinates.length === 304);
+
+  const partners = new Set(borderJson.features.map((f) => f.properties.partner));
+  assert.ok(partners.has('China'));
+  assert.ok(partners.has('Laos'));
+  assert.ok(partners.has('Cambodia'));
+
+  // 2. Store listing API returns coordinates, owner info, province, and supports search/province/district filters
+  const allStores = await req('/api/stores');
+  assert.equal(allStores.status, 200);
+  assert.ok(allStores.data.stores.length >= 6);
+  const firstStore = allStores.data.stores[0];
+  assert.equal(firstStore.hasCoordinates, true);
+  assert.ok(firstStore.province);
+  assert.ok('ownerName' in firstStore);
+  assert.ok('ownerAvatar' in firstStore);
+
+  const filteredDistrict = await req('/api/stores?district=Hải%20Châu');
+  assert.equal(filteredDistrict.status, 200);
+  assert.ok(filteredDistrict.data.stores.length > 0);
+  assert.ok(filteredDistrict.data.stores.every((s) => s.district === 'Hải Châu'));
+
+  // 3. Store detail API returns store & active boxes
+  const storeDetail = await req(`/api/stores/${firstStore.id}`);
+  assert.equal(storeDetail.status, 200);
+  assert.equal(storeDetail.data.store.id, firstStore.id);
+  assert.ok(Array.isArray(storeDetail.data.boxes));
+
+  // 4. Registering a store without coordinates preserves null (no fake coordinates), and /api/stores marks hasCoordinates: false
+  const storeLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'store' } });
+  const adminLogin = await req('/api/auth/login', { method: 'POST', body: { email: 'admin@loop.dn', password: 'loop2026' } });
+  const regNoCoord = await req('/api/store/register', {
+    method: 'POST',
+    token: storeLogin.data.token,
+    body: {
+      name: 'Cửa hàng Chưa Có GPS — Huế',
+      category: 'cafe',
+      province: 'Thừa Thiên Huế',
+      district: 'TP. Huế',
+      address: '15 Lê Lợi, TP. Huế'
+    }
+  });
+  assert.equal(regNoCoord.status, 201);
+  assert.equal(regNoCoord.data.store.lat, null);
+  assert.equal(regNoCoord.data.store.lng, null);
+
+  await req(`/api/admin/stores/${regNoCoord.data.store.id}/verify`, {
+    method: 'PATCH',
+    token: adminLogin.data.token,
+    body: { verified: true }
+  });
+
+  const hueStores = await req('/api/stores?province=Thừa%20Thiên%20Huế');
+  assert.equal(hueStores.status, 200);
+  const foundNoCoord = hueStores.data.stores.find((s) => s.id === regNoCoord.data.store.id);
+  assert.ok(foundNoCoord);
+  assert.equal(foundNoCoord.hasCoordinates, false);
+  assert.equal(foundNoCoord.lat, null);
+  assert.equal(foundNoCoord.lng, null);
+  assert.equal(foundNoCoord.distanceKm, null);
+});
+
+test('Landing page & Shop separation: public stats DB fields, newest sort, and SPA routes', async () => {
+  const pub = await req('/api/public/stats');
+  assert.equal(pub.status, 200);
+  assert.equal(typeof pub.data.stats.totalSharedUnits, 'number');
+  assert.equal(typeof pub.data.stats.rescuedBoxes, 'number');
+  assert.equal(typeof pub.data.stats.activeStores, 'number');
+  assert.equal(typeof pub.data.stats.totalUsers, 'number');
+  assert.equal(typeof pub.data.stats.co2SavedKg, 'number');
+  assert.ok(Array.isArray(pub.data.byCategory));
+  assert.ok(pub.data.byCategory.length > 0);
+
+  const newest = await req('/api/boxes?sort=newest');
+  assert.equal(newest.status, 200);
+  assert.ok(Array.isArray(newest.data.boxes));
+  assert.ok(newest.data.boxes.length >= 4);
+
+  for (const route of ['/', '/cua-hang', '/cach-hoat-dong', '/ve-chung-toi']) {
+    const r = await fetch(`${baseUrl}${route}`);
+    assert.equal(r.status, 200);
+    const html = await r.text();
+    assert.ok(html.includes('view-home'));
+    assert.ok(html.includes('view-rescuer'));
+  }
+});

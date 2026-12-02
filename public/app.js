@@ -3,7 +3,8 @@ const state = {
   user: null,
   demoAuthEnabled: true,
   regPhoneCountry: 'VN',
-  activeView: 'rescuer',
+  activeView: 'home',
+  activeNav: 'home',
   rescuerTab: 'explore',
   boxes: [],
   stores: [],
@@ -16,10 +17,23 @@ const state = {
   aiGeneratedUsed: false,
   map: null,
   mapLayerGroup: null,
+  pdMap: null,
+  userLocation: null,
+  vnGeoPromise: null,
+  vnMapLayers: null,
+  storeMarkersById: new Map(),
+  mapLabels: [],
+  mapStreetLayer: null,
+  mapInitialFitDone: false,
   homeBoxes: null,
-  favorites: loadFavorites(), // Set boxId, lưu ở localStorage['loop_favorites']
+  favorites: new Set(), // Set boxId được đồng bộ từ database
   favOnly: false,
-  spinning: false
+  spinning: false,
+  currentDetailBox: null,
+  detailReturnView: 'rescuer',
+  detailReturnTab: 'explore',
+  detailReturnScrollY: 0,
+  pushedDetailInSession: false
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -116,22 +130,7 @@ function launchEcoConfetti(count = 35) {
   setTimeout(() => layer.remove(), 2050);
 }
 
-/* ==================== YÊU THÍCH (localStorage) ==================== */
-function loadFavorites() {
-  try {
-    const arr = JSON.parse(localStorage.getItem('loop_favorites') || '[]');
-    return new Set(Array.isArray(arr) ? arr.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function saveFavorites() {
-  try {
-    localStorage.setItem('loop_favorites', JSON.stringify([...state.favorites]));
-  } catch {}
-}
-
+/* ==================== YÊU THÍCH (Database API) ==================== */
 function updateFavChip() {
   const chip = $('#favFilterChip');
   if (!chip) return;
@@ -139,22 +138,70 @@ function updateFavChip() {
   $('#favChipCount').textContent = state.favorites.size;
 }
 
-function toggleFavorite(boxId, btn) {
-  const isFav = !state.favorites.has(boxId);
-  if (isFav) state.favorites.add(boxId);
-  else state.favorites.delete(boxId);
-  saveFavorites();
-  updateFavChip();
-  if (btn) {
+function syncFavoriteButtonsUI(boxId, isFav) {
+  const idStr = String(boxId);
+  $$(`[data-fav-box="${idStr}"]`).forEach((btn) => {
     btn.classList.toggle('is-fav', isFav);
     btn.setAttribute('aria-pressed', String(isFav));
-    btn.setAttribute('aria-label', isFav ? 'Bỏ thích Box này' : 'Thả tim Box này');
-    if (isFav) replayAnimation(btn, 'pop');
+    btn.setAttribute('aria-label', isFav ? 'Bỏ thích Box này' : 'Lưu yêu thích Box này');
+  });
+  const pdFavBtn = $('#pdFavBtn');
+  if (pdFavBtn && Number(pdFavBtn.dataset.boxId) === Number(boxId)) {
+    pdFavBtn.classList.toggle('is-fav', isFav);
+    pdFavBtn.setAttribute('aria-pressed', String(isFav));
+    pdFavBtn.innerHTML = isFav ? '❤️ Đã yêu thích' : '🤍 Lưu yêu thích';
   }
-  // Đang lọc "Đã thích" mà bỏ tim thì thẻ đó phải biến khỏi danh sách
-  if (state.favOnly && !isFav) {
-    applyClientBoxFilters();
-    renderBoxes();
+}
+
+async function loadFavoritesFromServer() {
+  if (!state.token || !state.user) {
+    state.favorites = new Set();
+    updateFavChip();
+    return;
+  }
+  try {
+    const data = await api('/api/favorites');
+    state.favorites = new Set((data.favoriteIds || []).map(Number).filter((n) => Number.isInteger(n) && n > 0));
+    updateFavChip();
+    state.favorites.forEach((id) => syncFavoriteButtonsUI(id, true));
+  } catch (err) {
+    if (err.status === 401) {
+      state.favorites = new Set();
+      updateFavChip();
+    }
+  }
+}
+
+async function toggleFavorite(boxId, btn) {
+  const id = Number(boxId);
+  if (!requireLoginForAction(id, 1, 'toggle_favorite')) return;
+  const isFav = !state.favorites.has(id);
+  try {
+    if (isFav) {
+      await api(`/api/favorites/${id}`, { method: 'POST' });
+      state.favorites.add(id);
+      toast('❤️ Đã lưu vào danh sách yêu thích!');
+    } else {
+      await api(`/api/favorites/${id}`, { method: 'DELETE' });
+      state.favorites.delete(id);
+      toast('Đã bỏ khỏi danh sách yêu thích.');
+    }
+    updateFavChip();
+    syncFavoriteButtonsUI(id, isFav);
+    if (isFav && btn) replayAnimation(btn, 'pop');
+    if (state.currentDetailBox && Number(state.currentDetailBox.id) === id) {
+      state.currentDetailBox.isFavorited = isFav;
+    }
+    if (state.favOnly && !isFav) {
+      applyClientBoxFilters();
+      renderBoxes();
+    }
+  } catch (err) {
+    if (err.status === 401) {
+      handleUnauthorizedSession('toggle_favorite', id, 1);
+      return;
+    }
+    toast(err.message || 'Không thể cập nhật yêu thích.', true);
   }
 }
 
@@ -217,13 +264,19 @@ async function ensureSession() {
     }
     return;
   }
-  // Chưa có token: vào chế độ demo người mua nếu demo bật
-  if (state.demoAuthEnabled) {
-    await demoLogin('rescuer', false);
-  } else {
-    state.user = null;
-    updateUserHeader();
-  }
+  // Chưa có token: hiển thị trạng thái khách để người dùng thấy rõ nút Đăng nhập / Đăng ký trên góc phải
+  state.user = null;
+  updateUserHeader();
+}
+
+function openAuthModal(mode = 'login') {
+  setAuthTab(mode);
+  showAuthError('');
+  $('#authModal')?.classList.remove('hidden');
+  requestAnimationFrame(() => {
+    const focusEl = mode === 'register' ? $('#regName') : $('#loginEmail');
+    focusEl?.focus();
+  });
 }
 
 /* ---- Không gian theo vai trò: buyer (rescuer/khách) | provider (store) | admin ---- */
@@ -361,6 +414,7 @@ function openAuthModal({ tab = 'login', portal } = {}) {
 
 function requireAdminLogin() {
   toast('Chỉ tài khoản Quản trị viên mới có quyền truy cập khu vực này. Vui lòng đăng nhập bằng tài khoản Admin.', true);
+<<<<<<< HEAD
   openAuthModal({ tab: 'login', portal: 'admin' });
 }
 
@@ -376,6 +430,9 @@ async function enterSpaceAfterAuth(user, greeting) {
   await switchView(SPACE_HOME_VIEW[space]);
   await loadCart();
   await restorePendingPurchaseAction();
+=======
+  openAuthModal('login');
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
 }
 
 async function demoLogin(role, switchTab = true) {
@@ -392,6 +449,7 @@ async function demoLogin(role, switchTab = true) {
   state.user = data.user;
   localStorage.setItem('loop_token', state.token);
   updateUserHeader();
+  await loadFavoritesFromServer();
   if (switchTab) {
     const space = roleToSpace(data.user.role);
     await switchView(SPACE_HOME_VIEW[space]);
@@ -407,12 +465,32 @@ function createIdempotencyKey() {
     : `idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function handleUnauthorizedSession(action, productId, quantity = 1) {
+  state.token = '';
+  state.user = null;
+  localStorage.removeItem('loop_token');
+  updateUserHeader();
+  requireLoginForAction(productId, quantity, action);
+}
+
 function requireLoginForAction(productId, quantity, action) {
   if (state.token && state.user) return true;
   state.pendingPurchaseAction = { productId, quantity, action };
+<<<<<<< HEAD
   $('#boxModal').classList.add('hidden');
   openAuthModal({ tab: 'login', portal: 'buyer' });
   toast('Vui lòng đăng nhập để tiếp tục mua hàng.');
+=======
+  $('#boxModal')?.classList.add('hidden');
+  openAuthModal('login');
+  const actionLabel = {
+    toggle_favorite: 'lưu sản phẩm yêu thích',
+    contact_seller: 'liên hệ người đăng',
+    add_to_cart: 'thêm vào giỏ hàng',
+    buy_now: 'nhận sản phẩm'
+  }[action] || 'thực hiện thao tác này';
+  toast(`Vui lòng đăng nhập để ${actionLabel}.`);
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   return false;
 }
 
@@ -427,6 +505,18 @@ async function restorePendingPurchaseAction() {
   const { productId, quantity, action } = pending;
   try {
     const { box } = await api(`/api/boxes/${productId}`);
+    if (action === 'toggle_favorite') {
+      await api(`/api/favorites/${box.id}`, { method: 'POST' });
+      state.favorites.add(Number(box.id));
+      updateFavChip();
+      syncFavoriteButtonsUI(box.id, true);
+      toast(`❤️ Đã lưu "${box.title}" vào danh sách yêu thích!`);
+      return;
+    }
+    if (action === 'contact_seller') {
+      await openProductDetail(box.id, { openContact: true, skipHistory: state.activeView === 'product-detail' });
+      return;
+    }
     if (!box || box.status !== 'active' || box.quantityLeft <= 0) {
       toast(`Sản phẩm "${box?.title || '#' + productId}" đã hết hàng hoặc ngừng bán.`, true);
       return;
@@ -441,8 +531,12 @@ async function restorePendingPurchaseAction() {
       bumpCartIcon();
       await loadCart();
     } else if (action === 'buy_now') {
-      await openBoxModal(box.id, { initialQty: quantity, showBuyNow: true });
-      toast('Đã khôi phục thao tác mua. Vui lòng kiểm tra và xác nhận đặt hàng.');
+      await openProductDetail(box.id, {
+        initialQty: quantity,
+        showBuyNow: true,
+        skipHistory: state.activeView === 'product-detail'
+      });
+      toast('Đã khôi phục thao tác nhận sản phẩm. Vui lòng kiểm tra và xác nhận.');
     }
   } catch (err) {
     toast(err.message || 'Không thể khôi phục thao tác trước đó.', true);
@@ -470,24 +564,31 @@ function updateUserHeader() {
   applyRoleSpace();
   const avatarEl = $('#userAvatar');
   const caretEl = $('#userPillCaret');
-  const authBtn = $('#authModalBtn');
+  const userMenuWrap = $('#userMenuWrap');
+  const guestBtns = $('#authGuestBtns');
   const dropdownEl = $('#userDropdown');
   const currentBar = $('#authCurrentBar');
   const currentText = $('#authCurrentUserText');
   if (!state.user) {
-    $('#userNameLabel').textContent = 'Chưa đăng nhập';
-    renderAvatarEl(avatarEl, null, '?');
+    if (userMenuWrap) userMenuWrap.classList.add('hidden');
+    if (guestBtns) guestBtns.classList.remove('hidden');
     if (caretEl) caretEl.classList.add('hidden');
-    if (authBtn) authBtn.classList.remove('hidden');
     if (dropdownEl) dropdownEl.classList.add('hidden');
     if (currentBar) currentBar.classList.add('hidden');
     return;
   }
+<<<<<<< HEAD
   const roleLabel = ROLE_LABEL[state.user.role] || state.user.role;
   $('#userNameLabel').textContent = `${state.user.name} (${roleLabel})`;
+=======
+  const roleLabel = { rescuer: 'Thành viên', store: 'Cửa hàng', admin: 'Admin' }[state.user.role] || state.user.role;
+  const shortName = String(state.user.name || '').split('(')[0].trim() || state.user.name;
+  $('#userNameLabel').textContent = shortName;
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   renderAvatarEl(avatarEl, state.user, 'L');
+  if (userMenuWrap) userMenuWrap.classList.remove('hidden');
+  if (guestBtns) guestBtns.classList.add('hidden');
   if (caretEl) caretEl.classList.remove('hidden');
-  if (authBtn) authBtn.classList.add('hidden');
   if ($('#userDropdownName')) $('#userDropdownName').textContent = state.user.name;
   if ($('#userDropdownEmail')) $('#userDropdownEmail').textContent = state.user.email;
   if ($('#userDropdownRole')) $('#userDropdownRole').textContent = roleLabel;
@@ -502,8 +603,20 @@ function logoutUser() {
   state.user = null;
   state.notifications = [];
   state.pendingPurchaseAction = null;
+  state.favorites = new Set();
+  state.favOnly = false;
   state.cart = { items: [], selectedTotal: 0, selectedSaved: 0, count: 0 };
   localStorage.removeItem('loop_token');
+  updateFavChip();
+  $$('[data-fav-box]').forEach((btn) => {
+    btn.classList.remove('is-fav');
+    btn.setAttribute('aria-pressed', 'false');
+  });
+  if ($('#pdFavBtn')) {
+    $('#pdFavBtn').classList.remove('is-fav');
+    $('#pdFavBtn').setAttribute('aria-pressed', 'false');
+    $('#pdFavBtn').innerHTML = '🤍 Lưu yêu thích';
+  }
   const notifBadge = $('#notifBadge');
   if (notifBadge) {
     notifBadge.textContent = '0';
@@ -520,11 +633,16 @@ function logoutUser() {
   if (userPill) userPill.setAttribute('aria-expanded', 'false');
   updateUserHeader();
   setAuthTab('login');
+<<<<<<< HEAD
   // Đăng xuất luôn quay về không gian Người mua (khách vãng lai)
   if (state.activeView !== 'rescuer') {
     switchView('rescuer');
   } else {
     syncSpaceNav();
+=======
+  if (['profile', 'store', 'admin'].includes(state.activeView)) {
+    navigateMainNav('home');
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   }
   toast('Đã đăng xuất. Bạn có thể đăng nhập hoặc đăng ký tài khoản mới.');
 }
@@ -687,6 +805,7 @@ function validateRegisterPhoneInstant(strict = false) {
   return false;
 }
 
+<<<<<<< HEAD
 async function switchView(view) {
   applyRoleSpace();
   const space = currentSpace();
@@ -703,14 +822,92 @@ async function switchView(view) {
       return;
     }
     view = home;
+=======
+function setMainNavActive(navKey) {
+  state.activeNav = navKey;
+  $$('#mainNav [data-nav]').forEach((b) => b.classList.toggle('active', b.dataset.nav === navKey));
+}
+
+async function navigateMainNav(navKey, opts = {}) {
+  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#storeDetailModal', '#contactSellerModal', '#legalModal', '#authModal'].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.classList.add('hidden');
+  });
+
+  if (navKey === 'shop') {
+    if (!opts.skipHistory) {
+      try { window.history.pushState({ view: 'rescuer', nav: 'shop' }, '', '/cua-hang'); } catch {}
+    }
+    setMainNavActive('shop');
+    await switchView('rescuer', { keepUrl: true });
+    switchRescuerTab('explore');
+    if (!opts.noScroll) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    return;
+  }
+
+  const pathByNav = { home: '/', 'how-it-works': '/cach-hoat-dong', about: '/ve-chung-toi' };
+  if (!opts.skipHistory && pathByNav[navKey]) {
+    try { window.history.pushState({ view: 'home', nav: navKey }, '', pathByNav[navKey]); } catch {}
+  }
+  await switchView('home', { keepUrl: true });
+  setMainNavActive(navKey);
+
+  if (navKey === 'how-it-works') {
+    requestAnimationFrame(() => $('#homeHowItWorks')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' }));
+  } else if (navKey === 'about') {
+    requestAnimationFrame(() => $('#homeAbout')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' }));
+  } else if (!opts.noScroll) {
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }
+}
+
+async function switchView(view, opts = {}) {
+  if (view === 'admin' && state.user?.role !== 'admin') {
+    requireAdminLogin();
+    return;
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
+  }
+  if (view !== 'product-detail' && window.location.pathname.startsWith('/product/') && !opts.keepUrl) {
+    try {
+      const fallbackUrl = view === 'rescuer' ? '/cua-hang' : '/';
+      window.history.replaceState({ view }, '', fallbackUrl);
+    } catch {}
+    state.pushedDetailInSession = false;
   }
   state.activeView = view;
+<<<<<<< HEAD
+=======
+  if (view === 'home') setMainNavActive(opts.nav || 'home');
+  else if (view === 'rescuer' || view === 'product-detail') setMainNavActive('shop');
+  else setMainNavActive('');
+
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${view}`));
   if (view === 'store') switchProviderTab(state.providerTab || 'boxes');
   syncSpaceNav();
   animatePanel($(`#view-${view}`));
 
+<<<<<<< HEAD
   if (view === 'rescuer') await loadRescuerWorkspace();
+=======
+  // If user switches to a view requiring higher/different role, auto demo-login cleanly when demo auth is enabled
+  if (state.demoAuthEnabled) {
+    if (view === 'store' && state.user?.role === 'rescuer') {
+      await demoLogin('store', false);
+    }
+  }
+
+  if (view === 'home') {
+    await Promise.all([loadPublicStats(), loadHomeShowcase()]);
+  }
+  if (view === 'rescuer') {
+    if (!opts.preserveList) await loadRescuerWorkspace();
+    setTimeout(() => {
+      state.map?.invalidateSize();
+      updateMapLabelsVisibility();
+    }, 160);
+  }
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   if (view === 'store') await loadStoreWorkspace();
   if (view === 'admin') await loadAdminWorkspace();
   if (view === 'profile') await loadProfileWorkspace();
@@ -759,14 +956,63 @@ async function loadProfileWorkspace() {
 
 /* ==================== PUBLIC STATS & NOTIFICATIONS ==================== */
 async function loadPublicStats() {
+  const sourceBadge = $('#lpImpactSourceBadge');
   try {
-    const { stats } = await api('/api/public/stats');
-    // Đếm tăng mượt trong 800ms (lần đầu từ 0, các lần sau từ số đang hiển thị)
+    const { stats, byCategory = [] } = await api('/api/public/stats');
+    // Shop view stats
     animateCount($('#statRescuedBoxes'), stats.rescuedBoxes, (v) => String(v));
     animateCount($('#statRescuedKg'), stats.rescuedKg, (v) => `${v} kg`);
     animateCount($('#statSavedVnd'), stats.savedVnd, (v) => fmtVnd(Math.round(v)));
     animateCount($('#statActiveStores'), stats.activeStores, (v) => String(v));
-  } catch {}
+
+    // Home Landing Page stats (dữ liệu thực tế từ DB)
+    animateCount($('#lpStatShared'), stats.totalSharedUnits ?? 0, (v) => String(v));
+    animateCount($('#lpStatRescued'), stats.rescuedBoxes ?? 0, (v) => String(v));
+    animateCount($('#lpStatStores'), stats.activeStores ?? 0, (v) => String(v));
+    animateCount($('#lpStatUsers'), stats.totalUsers ?? 0, (v) => String(v));
+    animateCount($('#lpStatKg'), stats.rescuedKg ?? 0, (v) => `${v} kg`);
+
+    if ($('#lpStatKgNote')) {
+      const co2 = Number(stats.co2SavedKg || 0);
+      $('#lpStatKgNote').textContent = co2 > 0
+        ? `Thực phẩm giảm lãng phí (~${co2} kg CO₂e)`
+        : 'Thực phẩm ước tính giảm lãng phí';
+    }
+    if ($('#lpSavedVndNote')) {
+      const saved = Number(stats.savedVnd || 0);
+      $('#lpSavedVndNote').textContent = saved > 0
+        ? `Cộng đồng tiết kiệm ước tính: ${fmtVnd(saved)}`
+        : 'Chưa có giao dịch hoàn tất để tính tiết kiệm';
+    }
+    if (sourceBadge) {
+      const hasData = Number(stats.totalSharedUnits || 0) > 0 || Number(stats.activeStores || 0) > 0;
+      sourceBadge.textContent = hasData ? '✅ Số liệu thực tế từ hệ thống LOOP' : 'ℹ️ Chưa có dữ liệu hoạt động';
+    }
+
+    const chartEl = $('#lpCategoryChart');
+    if (chartEl) {
+      if (!byCategory.length) {
+        chartEl.innerHTML = '<p class="muted small-note">Chưa có gói thực phẩm nào đang mở chia sẻ trong cơ sở dữ liệu.</p>';
+      } else {
+        const maxUnits = Math.max(1, ...byCategory.map((c) => Number(c.unitsLeft || 0)));
+        chartEl.innerHTML = byCategory
+          .map((c) => {
+            const units = Number(c.unitsLeft || 0);
+            const boxes = Number(c.boxCount || 0);
+            const pct = Math.round((units / maxUnits) * 100);
+            return `
+            <div class="bar-row lp-chart-row">
+              <span>${esc(catLabel(c.category))}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+              <span>${units} phần (${boxes} gói)</span>
+            </div>`;
+          })
+          .join('');
+      }
+    }
+  } catch {
+    if (sourceBadge) sourceBadge.textContent = '⚠️ Chưa kết nối được dữ liệu máy chủ';
+  }
 }
 
 async function loadNotifications() {
@@ -801,9 +1047,9 @@ async function loadNotifications() {
         const bid = item.dataset.boxId;
         await api(`/api/notifications/${nid}/read`, { method: 'POST' }).catch(() => {});
         await loadNotifications();
-        if (bid && state.activeView === 'rescuer') {
+        if (bid) {
           $('#notifDrawer').classList.add('hidden');
-          openBoxModal(Number(bid));
+          openProductDetail(Number(bid));
         }
       });
     });
@@ -815,6 +1061,7 @@ async function loadRescuerWorkspace() {
   await Promise.all([
     loadPublicStats(),
     loadSmartMatchProfile(),
+    loadFavoritesFromServer(),
     loadStoresAndBoxes(),
     loadMyOrders(),
     loadNotifications(),
@@ -996,9 +1243,15 @@ async function loadStoresAndBoxes() {
   if (maxPrice) params.set('maxPrice', maxPrice);
   params.set('sort', sort);
 
+  const userLat = state.userLocation?.lat || state.smartProfile?.lat || 16.0738;
+  const userLng = state.userLocation?.lng || state.smartProfile?.lng || 108.1499;
+  if (userLat && userLng) {
+    params.set('lat', userLat);
+    params.set('lng', userLng);
+  }
   const [boxesRes, storesRes] = await Promise.all([
     api(`/api/boxes?${params.toString()}`),
-    api(`/api/stores?lat=${state.smartProfile?.lat || 16.0738}&lng=${state.smartProfile?.lng || 108.1499}`)
+    api(`/api/stores?lat=${userLat}&lng=${userLng}`)
   ]);
   state.allBoxes = boxesRes.boxes;
   applyClientBoxFilters(cat);
@@ -1044,6 +1297,20 @@ function fmtPostedAt(createdAt) {
   });
 }
 
+function fmtPostedFull(createdAt) {
+  const ms = boxPostedMs({ createdAt });
+  if (!ms) return '';
+  const exact = new Date(ms).toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+  const rel = fmtPostedAt(createdAt);
+  return rel && !rel.includes('/') ? `${exact} (${rel})` : exact;
+}
+
 function sortBoxesByNewest(list) {
   return [...(list || [])].sort((a, b) => boxPostedMs(b) - boxPostedMs(a) || Number(b.id) - Number(a.id));
 }
@@ -1087,82 +1354,68 @@ function homeProductCard(b) {
   const total = Number(b.quantityTotal) || 0;
   const place = [b.storeName, b.storeDistrict].filter(Boolean).join(' · ');
   const posted = fmtPostedAt(b.createdAt);
+  const pct = b.originalPrice > 0 ? Math.max(0, Math.round((1 - b.rescuePrice / b.originalPrice) * 100)) : 0;
+  const fav = state.favorites.has(Number(b.id)) || Boolean(b.isFavorited);
   return `
-    <article class="home-product">
+    <article class="home-product is-clickable" data-open-box="${Number(b.id)}" tabindex="0" role="link" aria-label="${esc(b.title)}">
       <div class="home-product-media">
         ${foodImg(b.imageUrl, b.category, b.title)}
+        <button type="button" class="fav-btn home-fav-btn${fav ? ' is-fav' : ''}" data-fav-box="${Number(b.id)}" aria-pressed="${fav}" aria-label="${fav ? 'Bỏ thích Box này' : 'Lưu yêu thích Box này'}">♥</button>
+        ${pct > 0 ? `<span class="home-discount">-${pct}%</span>` : ''}
         <span class="home-status is-${status.tone}">${esc(status.text)}</span>
       </div>
       <div class="home-product-body">
+        <span class="home-product-cat">${esc(catLabel(b.category))}</span>
         <h3>${esc(b.title)}</h3>
         <p class="home-product-meta"><span>Số lượng</span> Còn ${qty}${total ? `/${total}` : ''}</p>
         <p class="home-product-meta"><span>Địa điểm</span> ${esc(place || b.storeAddress || 'Đà Nẵng')}</p>
         ${b.storeAddress ? `<p class="home-product-addr">${esc(b.storeAddress)}</p>` : ''}
         ${posted ? `<p class="home-product-meta"><span>Đăng</span> ${esc(posted)}</p>` : ''}
-        <button type="button" class="btn btn-primary btn-sm" data-home-open="${Number(b.id)}">Xem chi tiết</button>
+        <div class="home-product-foot">
+          <div class="price-row">
+            <span class="price-now">${b.rescuePrice === 0 ? 'Miễn phí' : fmtVnd(b.rescuePrice)}</span>
+            ${b.originalPrice > b.rescuePrice ? `<span class="price-orig">${fmtVnd(b.originalPrice)}</span>` : ''}
+          </div>
+          <span class="home-product-arrow" aria-hidden="true">→</span>
+        </div>
       </div>
     </article>`;
 }
 
-function renderHomeNewest(boxes) {
-  const grid = $('#homeNewestGrid');
+function renderHomeFeaturedProducts(boxes) {
+  const grid = $('#homeFeaturedGrid');
   if (!grid) return;
-  const newest = sortBoxesByNewest(boxes).slice(0, 8);
-  if (newest.length === 0) {
-    grid.innerHTML = `<div class="home-state">Chưa có sản phẩm nào đang mở bán. Khi cửa hàng đăng gói mới, danh sách sẽ hiện tại đây.</div>`;
+  const featured = sortBoxesByNewest(boxes).slice(0, 6);
+  if (featured.length === 0) {
+    grid.innerHTML = `<div class="home-state">Hiện chưa có thực phẩm nào đang mở chia sẻ. Khi cửa hàng đăng thực phẩm mới, sản phẩm sẽ hiển thị tại đây.</div>`;
     return;
   }
-  grid.innerHTML = newest.map(homeProductCard).join('');
-}
-
-function renderHomeCoffee(boxes) {
-  const host = $('#homeCoffeeProducts');
-  const countEl = $('#homeCoffeeCount');
-  const cafe = sortBoxesByNewest((boxes || []).filter((b) => b.category === 'Cafe Box'));
-  if (countEl) {
-    countEl.textContent = cafe.length
-      ? `${cafe.length} Box cà phê đang mở bán`
-      : 'Chưa có Box cà phê đang mở bán';
-  }
-  if (!host) return;
-  if (cafe.length === 0) {
-    host.innerHTML = `<p class="home-state">Hiện chưa có Box cà phê nào đang mở. Nút khám phá vẫn mở đúng danh mục cà phê trên danh sách.</p>`;
-    return;
-  }
-  host.innerHTML = cafe.slice(0, 3).map(homeProductCard).join('');
+  grid.innerHTML = featured.map(homeProductCard).join('');
 }
 
 let homeShowcaseReq = 0;
 async function loadHomeShowcase() {
   const req = ++homeShowcaseReq;
-  const grid = $('#homeNewestGrid');
-  const coffee = $('#homeCoffeeProducts');
-  if (grid) grid.innerHTML = `<div class="home-state" role="status">Đang tải sản phẩm mới...</div>`;
-  if (coffee) coffee.innerHTML = `<p class="home-state" role="status">Đang tải Box cà phê...</p>`;
+  const featuredGrid = $('#homeFeaturedGrid');
+  if (featuredGrid) featuredGrid.innerHTML = `<div class="home-state" role="status">Đang tải thực phẩm mới được chia sẻ...</div>`;
   renderHomeCategories();
   try {
     const data = await api('/api/boxes');
     if (req !== homeShowcaseReq) return;
     state.homeBoxes = Array.isArray(data?.boxes) ? data.boxes : [];
     renderHomeCategories();
-    renderHomeNewest(state.homeBoxes);
-    renderHomeCoffee(state.homeBoxes);
+    renderHomeFeaturedProducts(state.homeBoxes);
   } catch (err) {
     if (req !== homeShowcaseReq) return;
     const message = err?.message || 'Không kết nối được máy chủ.';
-    if (grid) {
-      grid.innerHTML = `<div class="home-state is-error" role="alert"><p>Không tải được sản phẩm mới. ${esc(message)}</p><button type="button" class="btn btn-outline btn-sm" data-home-retry>Thử lại</button></div>`;
+    if (featuredGrid) {
+      featuredGrid.innerHTML = `<div class="home-state is-error" role="alert"><p>Không tải được danh sách thực phẩm nổi bật. ${esc(message)}</p><button type="button" class="btn btn-outline btn-sm" data-home-retry>Thử lại</button></div>`;
     }
-    if (coffee) {
-      coffee.innerHTML = `<p class="home-state is-error" role="alert">Không tải được Box cà phê. ${esc(message)}</p>`;
-    }
-    const countEl = $('#homeCoffeeCount');
-    if (countEl) countEl.textContent = 'Chưa tải được số Box cà phê';
   }
 }
 
 async function goToFoodList({ category } = {}) {
-  if (state.activeView !== 'rescuer') await switchView('rescuer');
+  if (state.activeView !== 'rescuer') await navigateMainNav('shop', { noScroll: true });
   switchRescuerTab('explore');
   if (category) {
     const sel = $('#filterCategory');
@@ -1178,10 +1431,13 @@ async function goToFoodList({ category } = {}) {
   requestAnimationFrame(() => target?.scrollIntoView({ behavior, block: 'start' }));
 }
 
-// Lọc phía client: loại Box và chip "❤️ Đã thích"
+// Lọc phía client: loại Box, trạng thái còn hàng và chip "❤️ Đã thích"
 function applyClientBoxFilters(cat = $('#filterCategory').value) {
   let list = state.allBoxes || [];
   if (cat !== 'all') list = list.filter((b) => b.category === cat);
+  const statusVal = $('#filterStatus')?.value || 'all';
+  if (statusVal === 'available') list = list.filter((b) => Number(b.quantityLeft) > 2);
+  else if (statusVal === 'low') list = list.filter((b) => Number(b.quantityLeft) > 0 && Number(b.quantityLeft) <= 2);
   if (state.favOnly) list = list.filter((b) => state.favorites.has(Number(b.id)));
   state.boxes = list;
 }
@@ -1197,9 +1453,12 @@ function renderListingHeader() {
   const q = $('#filterSearch').value.trim();
   const dist = $('#filterDistrict').value;
   const maxPrice = $('#filterMaxPrice').value;
+  const statusVal = $('#filterStatus')?.value || 'all';
   if (cat !== 'all') chips.push(catLabel(cat));
   if (dist !== 'all') chips.push(`Q. ${dist}`);
   if (maxPrice) chips.push(`≤ ${fmtVnd(Number(maxPrice))}`);
+  if (statusVal === 'available') chips.push('Còn nhiều');
+  if (statusVal === 'low') chips.push('Sắp hết');
   if (q) chips.push(`“${q}”`);
   const sortSel = $('#filterSort');
   chips.push(sortSel.options[sortSel.selectedIndex]?.text || '');
@@ -1267,13 +1526,13 @@ function renderBoxes() {
       const total = Math.max(b.quantityTotal || b.quantityLeft, b.quantityLeft, 1);
       const stockPct = Math.round((b.quantityLeft / total) * 100);
       const low = b.quantityLeft <= 2;
-      const fav = state.favorites.has(Number(b.id));
+      const fav = state.favorites.has(Number(b.id)) || Boolean(b.isFavorited);
       return `
-      <article class="box-card${low ? ' is-low' : ''}" data-box-id="${b.id}">
+      <article class="box-card is-clickable${low ? ' is-low' : ''}" data-box-id="${b.id}" data-open-box="${b.id}" tabindex="0" role="link" aria-label="${esc(b.title)}">
         <div class="box-img-wrap">
           ${foodImg(b.imageUrl, b.category, b.title)}
           <div class="box-badges">
-            <button type="button" class="fav-btn${fav ? ' is-fav' : ''}" data-fav-box="${b.id}" aria-pressed="${fav}" aria-label="${fav ? 'Bỏ thích Box này' : 'Thả tim Box này'}">♥</button>
+            <button type="button" class="fav-btn${fav ? ' is-fav' : ''}" data-fav-box="${b.id}" aria-pressed="${fav}" aria-label="${fav ? 'Bỏ thích Box này' : 'Lưu yêu thích Box này'}">♥</button>
             <span class="badge-cat">${esc(catLabel(b.category))}</span>
           </div>
           <span class="discount-tag">-${pct}%</span>
@@ -1299,23 +1558,33 @@ function renderBoxes() {
         </div>
         <footer class="box-foot">
           <div class="price-row">
-            <span class="price-now">${fmtVnd(b.rescuePrice)}</span>
+            <span class="price-now">${b.rescuePrice === 0 ? 'Miễn phí' : fmtVnd(b.rescuePrice)}</span>
             <span class="price-orig">${fmtVnd(b.originalPrice)}</span>
           </div>
-          <button class="btn btn-primary btn-sm btn-pill" data-open-box="${b.id}">Xem &amp; Đặt giữ</button>
+          <span class="btn btn-primary btn-sm btn-pill box-cta-cue" aria-hidden="true">Nhận ngay →</span>
         </footer>
       </article>`;
     })
     .join('');
 
-  $$('[data-open-box]').forEach((btn) => {
-    btn.addEventListener('click', () => openBoxModal(Number(btn.dataset.openBox)));
-  });
   $$('#boxesGrid [data-fav-box]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.preventDefault();
-      e.stopPropagation(); // không mở modal chi tiết gói
+      e.stopPropagation();
       toggleFavorite(Number(btn.dataset.favBox), btn);
+    });
+  });
+  $$('#boxesGrid .box-card[data-open-box]').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('[data-fav-box]')) return;
+      openProductDetail(Number(card.dataset.openBox));
+    });
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target.closest('[data-fav-box]')) return;
+        e.preventDefault();
+        openProductDetail(Number(card.dataset.openBox));
+      }
     });
   });
 }
@@ -1365,211 +1634,1295 @@ async function mysterySpin() {
   btn.classList.remove('is-spinning');
   btn.disabled = false;
   state.spinning = false;
-  await openBoxModal(selectedBox.id);
+  await openProductDetail(selectedBox.id);
 }
 
-function renderDanangMap() {
+/* ==================== BẢN ĐỒ VIỆT NAM & CỬA HÀNG LOOP ==================== */
+const VIETNAM_BOUNDS = [[6.8, 101.8], [23.6, 117.4]];
+
+const MAP_PRESETS = {
+  vietnam: { bounds: VIETNAM_BOUNDS },
+  danang: { center: [16.062, 108.205], zoom: 12 },
+  hoang_sa: { center: [16.45, 111.95], zoom: 8 },
+  truong_sa: { center: [9.95, 113.85], zoom: 7 },
+  phu_quoc: { center: [10.25, 103.98], zoom: 10 },
+  con_dao: { center: [8.69, 106.60], zoom: 11 },
+  cat_ba: { center: [20.78, 107.03], zoom: 11 },
+  ly_son: { center: [15.38, 109.12], zoom: 12 }
+};
+
+const VIETNAM_GEO_LABELS = [
+  // Quần đảo & Đảo trọng điểm (ưu tiên cao)
+  { id: 'hoang_sa', name: 'Quần đảo Hoàng Sa', sub: 'TP. Đà Nẵng', lat: 16.50, lng: 111.95, kind: 'archipelago', priority: 1, minZoom: 4, maxZoom: 8 },
+  { id: 'truong_sa', name: 'Quần đảo Trường Sa', sub: 'Tỉnh Khánh Hòa', lat: 10.05, lng: 114.15, kind: 'archipelago', priority: 1, minZoom: 4, maxZoom: 7 },
+  { id: 'phu_quoc', name: 'Đảo Phú Quốc', sub: 'Kiên Giang', lat: 10.29, lng: 103.98, kind: 'island', priority: 2, minZoom: 5, maxZoom: 13 },
+  { id: 'con_dao', name: 'Côn Đảo', sub: 'Bà Rịa - Vũng Tàu', lat: 8.68, lng: 106.60, kind: 'island', priority: 2, minZoom: 5, maxZoom: 13 },
+  { id: 'cat_ba', name: 'Đảo Cát Bà', sub: 'TP. Hải Phòng', lat: 20.80, lng: 107.02, kind: 'island', priority: 2, minZoom: 5, maxZoom: 13 },
+  { id: 'ly_son', name: 'Đảo Lý Sơn', sub: 'Quảng Ngãi', lat: 15.38, lng: 109.12, kind: 'island', priority: 2, minZoom: 5, maxZoom: 13 },
+  // Các đảo ven bờ quan trọng khác (hiện rõ khi phóng to)
+  { id: 'bach_long_vi', name: 'Đảo Bạch Long Vĩ', sub: 'TP. Hải Phòng', lat: 20.133, lng: 107.733, kind: 'island', priority: 3, minZoom: 6, maxZoom: 13 },
+  { id: 'co_to', name: 'Đảo Cô Tô', sub: 'Quảng Ninh', lat: 20.975, lng: 107.767, kind: 'island', priority: 3, minZoom: 7, maxZoom: 13 },
+  { id: 'cu_lao_cham', name: 'Cù Lao Chàm', sub: 'Quảng Nam', lat: 15.957, lng: 108.513, kind: 'island', priority: 3, minZoom: 8, maxZoom: 13 },
+  { id: 'phu_quy', name: 'Đảo Phú Quý', sub: 'Bình Thuận', lat: 10.525, lng: 108.944, kind: 'island', priority: 3, minZoom: 6, maxZoom: 13 },
+  { id: 'tho_chu', name: 'Đảo Thổ Chu', sub: 'Kiên Giang', lat: 9.297, lng: 103.470, kind: 'island', priority: 3, minZoom: 6, maxZoom: 13 },
+  { id: 'hon_khoai', name: 'Đảo Hòn Khoai', sub: 'Cà Mau', lat: 8.434, lng: 104.835, kind: 'island', priority: 3, minZoom: 7, maxZoom: 13 },
+  // Các đảo chi tiết thuộc QĐ Hoàng Sa (hiện khi zoom >= 8)
+  { id: 'hs_hoang_sa', name: 'Đảo Hoàng Sa', sub: 'QĐ. Hoàng Sa (Đà Nẵng)', lat: 16.535, lng: 111.610, kind: 'island_detail', priority: 2, minZoom: 8, maxZoom: 15 },
+  { id: 'hs_phu_lam', name: 'Đảo Phú Lâm', sub: 'QĐ. Hoàng Sa (Đà Nẵng)', lat: 16.835, lng: 112.339, kind: 'island_detail', priority: 2, minZoom: 8, maxZoom: 15 },
+  { id: 'hs_tri_ton', name: 'Đảo Tri Tôn', sub: 'QĐ. Hoàng Sa (Đà Nẵng)', lat: 15.784, lng: 111.203, kind: 'island_detail', priority: 3, minZoom: 8, maxZoom: 15 },
+  { id: 'hs_lin_con', name: 'Đảo Lin Côn', sub: 'QĐ. Hoàng Sa (Đà Nẵng)', lat: 16.666, lng: 112.732, kind: 'island_detail', priority: 3, minZoom: 8, maxZoom: 15 },
+  { id: 'hs_quang_anh', name: 'Đảo Quang Ảnh', sub: 'QĐ. Hoàng Sa (Đà Nẵng)', lat: 16.453, lng: 111.711, kind: 'island_detail', priority: 4, minZoom: 9, maxZoom: 15 },
+  { id: 'hs_huu_nhat', name: 'Đảo Hữu Nhật', sub: 'QĐ. Hoàng Sa (Đà Nẵng)', lat: 16.508, lng: 111.584, kind: 'island_detail', priority: 4, minZoom: 9, maxZoom: 15 },
+  // Các đảo chi tiết thuộc QĐ Trường Sa (hiện khi zoom >= 7)
+  { id: 'ts_lon', name: 'Đảo Trường Sa Lớn', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 8.644, lng: 111.919, kind: 'island_detail', priority: 2, minZoom: 7, maxZoom: 15 },
+  { id: 'ts_song_tu_tay', name: 'Đảo Song Tử Tây', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 11.429, lng: 114.331, kind: 'island_detail', priority: 2, minZoom: 7, maxZoom: 15 },
+  { id: 'ts_nam_yet', name: 'Đảo Nam Yết', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 10.180, lng: 114.366, kind: 'island_detail', priority: 2, minZoom: 8, maxZoom: 15 },
+  { id: 'ts_sinh_ton', name: 'Đảo Sinh Tồn', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 9.886, lng: 114.329, kind: 'island_detail', priority: 3, minZoom: 8, maxZoom: 15 },
+  { id: 'ts_son_ca', name: 'Đảo Sơn Ca', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 10.376, lng: 114.477, kind: 'island_detail', priority: 3, minZoom: 8, maxZoom: 15 },
+  { id: 'ts_phan_vinh', name: 'Đảo Phan Vinh', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 8.973, lng: 113.686, kind: 'island_detail', priority: 3, minZoom: 8, maxZoom: 15 },
+  { id: 'ts_an_bang', name: 'Đảo An Bang', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 7.891, lng: 112.921, kind: 'island_detail', priority: 3, minZoom: 8, maxZoom: 15 },
+  // Thành phố / Địa danh đất liền (ẩn khi zoom vào đường phố)
+  { id: 'city_hn', name: 'Hà Nội', sub: 'Thủ đô', lat: 21.0285, lng: 105.8542, kind: 'city', priority: 2, minZoom: 5, maxZoom: 9 },
+  { id: 'city_dn', name: 'Đà Nẵng', sub: 'Trung tâm LOOP', lat: 16.0544, lng: 108.2022, kind: 'city', priority: 2, minZoom: 5, maxZoom: 9 },
+  { id: 'city_hcm', name: 'TP. Hồ Chí Minh', sub: '', lat: 10.7769, lng: 106.7009, kind: 'city', priority: 2, minZoom: 5, maxZoom: 9 },
+  { id: 'city_ct', name: 'Cần Thơ', sub: '', lat: 10.0452, lng: 105.7469, kind: 'city', priority: 3, minZoom: 6, maxZoom: 9 },
+  // Biển & Quốc gia láng giềng
+  { id: 'sea_east', name: 'BIỂN ĐÔNG', sub: '', lat: 13.8, lng: 112.6, kind: 'sea', priority: 1, minZoom: 4, maxZoom: 8 },
+  { id: 'sea_tonkin', name: 'Vịnh Bắc Bộ', sub: '', lat: 19.7, lng: 107.6, kind: 'sea', priority: 3, minZoom: 5, maxZoom: 8 },
+  { id: 'sea_thailand', name: 'Vịnh Thái Lan', sub: '', lat: 9.2, lng: 102.2, kind: 'sea', priority: 3, minZoom: 5, maxZoom: 8 },
+  { id: 'nb_chn', name: 'TRUNG QUỐC', sub: '', lat: 23.6, lng: 107.4, kind: 'country', priority: 3, minZoom: 4, maxZoom: 7 },
+  { id: 'nb_lao', name: 'LÀO', sub: '', lat: 18.8, lng: 102.6, kind: 'country', priority: 3, minZoom: 4, maxZoom: 7 },
+  { id: 'nb_khm', name: 'CAMPUCHIA', sub: '', lat: 12.6, lng: 104.9, kind: 'country', priority: 3, minZoom: 4, maxZoom: 7 }
+];
+
+function loadVietnamGeoData() {
+  if (!state.vnGeoPromise) {
+    state.vnGeoPromise = Promise.all([
+      fetch('/data/region-neighbors.geojson').then((r) => (r.ok ? r.json() : null)),
+      fetch('/data/vietnam-provinces.geojson').then((r) => (r.ok ? r.json() : null)),
+      fetch('/data/vietnam-outline.geojson').then((r) => (r.ok ? r.json() : null)),
+      fetch('/data/vietnam-borders.geojson').then((r) => (r.ok ? r.json() : null))
+    ])
+      .then(([neighbors, provinces, outline, borders]) => ({ neighbors, provinces, outline, borders }))
+      .catch(() => null);
+  }
+  return state.vnGeoPromise;
+}
+
+function syncStreetUnderlayVisibility() {
+  if (!state.map || !state.mapStreetLayer) return;
+  const toggle = $('#mapStreetLayerToggle');
+  const wantStreet = toggle ? toggle.checked : true;
+  const z = state.map.getZoom();
+  const shouldShow = wantStreet && z >= 10;
+  if (shouldShow && !state.map.hasLayer(state.mapStreetLayer)) {
+    state.mapStreetLayer.addTo(state.map);
+  } else if (!shouldShow && state.map.hasLayer(state.mapStreetLayer)) {
+    state.map.removeLayer(state.mapStreetLayer);
+  }
+}
+
+function updateMapLabelsVisibility() {
+  if (!state.map || !state.mapLabels?.length) return;
+  const z = state.map.getZoom();
+  const placedBoxes = [];
+  const sorted = [...state.mapLabels].sort((a, b) => a.cfg.priority - b.cfg.priority);
+
+  for (const item of sorted) {
+    const { cfg, marker } = item;
+    const el = marker.getElement();
+    if (!el) continue;
+    if (z < cfg.minZoom || z > cfg.maxZoom) {
+      el.classList.add('is-label-hidden');
+      continue;
+    }
+    const pt = state.map.latLngToContainerPoint([cfg.lat, cfg.lng]);
+    const w = Math.max(76, cfg.name.length * 7.2 + 20);
+    const h = cfg.sub ? 34 : 22;
+    const box = { x1: pt.x - w / 2, y1: pt.y - h / 2, x2: pt.x + w / 2, y2: pt.y + h / 2 };
+    const overlaps = placedBoxes.some(
+      (b) => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)
+    );
+    if (overlaps) {
+      el.classList.add('is-label-hidden');
+    } else {
+      el.classList.remove('is-label-hidden');
+      placedBoxes.push(box);
+    }
+  }
+}
+
+function populateMapFilters(allStores) {
+  const distSel = $('#mapDistrictFilter');
+  if (!distSel) return;
+
+  const curDist = distSel.value || 'all';
+  const danangStores = (allStores || []).filter((s) => (s.province || 'TP. Đà Nẵng') === 'TP. Đà Nẵng');
+  const districts = [...new Set(danangStores.map((s) => s.district).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+  distSel.innerHTML = '<option value="all">Tất cả quận Đà Nẵng</option>' +
+    districts.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+  distSel.value = districts.includes(curDist) ? curDist : 'all';
+}
+
+function getFilteredMapStores() {
+  const q = normalizeViText($('#mapStoreSearch')?.value || '');
+  const dist = $('#mapDistrictFilter')?.value || 'all';
+  return (state.stores || []).filter((s) => {
+    const sProv = s.province || 'TP. Đà Nẵng';
+    if (sProv !== 'TP. Đà Nẵng') return false;
+    if (dist !== 'all' && s.district !== dist) return false;
+    if (q) {
+      const hay = normalizeViText(`${s.name} ${s.address} ${s.district} ${sProv} ${s.ownerName || ''} ${s.category || ''}`);
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function storeCategoryEmoji(cat) {
+  return { bakery: '🥐', cafe: '☕', restaurant: '🍱', healthy: '🥗', grocery: '🧺', convenience: '🏪' }[cat] || '🏪';
+}
+
+function buildStoreAvatarMarkup(s, extraCls = '') {
+  const avatarSrc = s.ownerAvatar || s.previewImage || '';
+  const initial = (s.name || 'L').trim().charAt(0).toUpperCase() || 'L';
+  if (avatarSrc) {
+    return `<div class="vn-store-avatar ${extraCls}"><img src="${esc(avatarSrc)}" alt="${esc(s.name)}" onerror="this.remove();this.parentNode.textContent='${esc(initial)}'" /></div>`;
+  }
+  return `<div class="vn-store-avatar ${extraCls}">${esc(initial)}</div>`;
+}
+
+function buildStorePopupHtml(s) {
+  const distTxt = s.distanceKm != null ? `Cách bạn <b>${s.distanceKm} km</b>` : '';
+  const ratingVal = Number(s.rating || 0).toFixed(1);
+  return `
+    <div class="vn-popup-card">
+      <div class="vn-popup-head">
+        ${buildStoreAvatarMarkup(s)}
+        <div class="vn-popup-title-wrap">
+          <strong>${esc(s.name)}</strong>
+          <div class="vn-popup-meta">★ ${ratingVal} · ${s.verified ? '✅ Đã xác minh' : 'Cửa hàng'}</div>
+        </div>
+      </div>
+      <div class="vn-popup-info">
+        <div>📍 ${esc(s.address)}</div>
+        <div>🏙️ ${esc(s.district)}${s.province ? `, ${esc(s.province)}` : ''}</div>
+        <div>📦 Đang mở: <b>${Number(s.activeBoxCount || 0)}</b> gói${distTxt ? ` · ${distTxt}` : ''}</div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm vn-popup-btn" data-open-store="${Number(s.id)}">Xem chi tiết cửa hàng →</button>
+    </div>`;
+}
+
+function renderMapStoreSidebar(filteredStores) {
+  const listEl = $('#mapStoreList');
+  const missingBanner = $('#mapMissingCoordBanner');
+  const countBadge = $('#mapStoreCountBadge');
+  const visibleNote = $('#mapVisibleStoresNote');
+  if (!listEl) return;
+
+  const validStores = filteredStores.filter((s) => s.hasCoordinates);
+  const missingStores = filteredStores.filter((s) => !s.hasCoordinates);
+
+  if (countBadge) countBadge.textContent = `${filteredStores.length} quán`;
+  if (visibleNote) visibleNote.textContent = `${validStores.length}/${filteredStores.length} quán tại Đà Nẵng trên bản đồ`;
+
+  if (missingBanner) {
+    if (missingStores.length > 0) {
+      missingBanner.classList.remove('hidden');
+      missingBanner.innerHTML = `
+        <strong>⚠️ ${missingStores.length} cửa hàng chưa có tọa độ bản đồ</strong>
+        <p class="small-note" style="margin:4px 0 6px">Hệ thống không tự gắn tọa độ giả. Bạn vẫn có thể xem thông tin chi tiết bên dưới:</p>
+        <div class="vn-missing-items">
+          ${missingStores.map((s) => `<button type="button" class="vn-missing-link" data-open-store="${Number(s.id)}">• ${esc(s.name)} (${esc(s.district)})</button>`).join('')}
+        </div>`;
+    } else {
+      missingBanner.classList.add('hidden');
+      missingBanner.innerHTML = '';
+    }
+  }
+
+  if (filteredStores.length === 0) {
+    listEl.innerHTML = '<div class="vn-store-empty">Không tìm thấy cửa hàng nào khớp từ khóa hoặc khu vực đã chọn.</div>';
+    return;
+  }
+
+  listEl.innerHTML = filteredStores
+    .map((s) => {
+      const distLabel = s.hasCoordinates && s.distanceKm != null ? `${s.distanceKm} km` : 'Chưa có tọa độ';
+      return `
+      <div class="vn-store-item ${s.hasCoordinates ? '' : 'is-no-coord'}" data-focus-store="${Number(s.id)}">
+        ${buildStoreAvatarMarkup(s, 'vn-store-avatar--sm')}
+        <div class="vn-store-item-body">
+          <div class="vn-store-item-title">${esc(s.name)}</div>
+          <div class="vn-store-item-sub">📍 ${esc(s.address)}</div>
+          <div class="vn-store-item-tags">
+            <span class="vn-tag ${Number(s.activeBoxCount || 0) > 0 ? 'is-open' : 'is-empty'}">${Number(s.activeBoxCount || 0)} gói</span>
+            <span class="vn-tag">${esc(distLabel)}</span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm vn-store-detail-btn" data-open-store="${Number(s.id)}">Chi tiết</button>
+      </div>`;
+    })
+    .join('');
+
+  listEl.querySelectorAll('[data-focus-store]').forEach((item) => {
+    item.addEventListener('click', (e) => {
+      if (e.target.closest('[data-open-store]')) return;
+      const sid = Number(item.dataset.focusStore);
+      const marker = state.storeMarkersById.get(sid);
+      if (marker && state.map) {
+        state.map.setView(marker.getLatLng(), Math.max(state.map.getZoom(), 14), { animate: !prefersReducedMotion() });
+        marker.openPopup();
+      } else {
+        openStoreDetailModal(sid);
+      }
+    });
+  });
+
+  listEl.querySelectorAll('[data-open-store]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openStoreDetailModal(Number(btn.dataset.openStore));
+    });
+  });
+  missingBanner?.querySelectorAll('[data-open-store]').forEach((btn) => {
+    btn.addEventListener('click', () => openStoreDetailModal(Number(btn.dataset.openStore)));
+  });
+}
+
+function renderStoreMarkersOnMap(filteredStores) {
+  if (!state.map || !state.mapLayerGroup) return;
+  state.mapLayerGroup.clearLayers();
+  state.storeMarkersById.clear();
+
+  const userLat = state.userLocation?.lat || state.smartProfile?.lat;
+  const userLng = state.userLocation?.lng || state.smartProfile?.lng;
+  const userLabel = state.userLocation?.label || state.smartProfile?.areaName || 'Vị trí của bạn';
+  const radiusM = Number(state.smartProfile?.maxDistanceKm || 3.5) * 1000;
+
+  if (Number.isFinite(Number(userLat)) && Number.isFinite(Number(userLng))) {
+    L.circleMarker([Number(userLat), Number(userLng)], {
+      pane: 'pane-stores',
+      radius: 8,
+      color: '#1d4ed8',
+      weight: 2.5,
+      fillColor: '#3b82f6',
+      fillOpacity: 0.95
+    })
+      .bindPopup(`<strong>📍 ${esc(userLabel)}</strong><br>Bán kính tìm kiếm: ${(radiusM / 1000).toFixed(1)} km`)
+      .addTo(state.mapLayerGroup);
+
+    L.circle([Number(userLat), Number(userLng)], {
+      pane: 'pane-stores',
+      radius: radiusM,
+      color: '#2563eb',
+      fillColor: '#3b82f6',
+      fillOpacity: 0.08,
+      weight: 1.5,
+      dashArray: '4 4'
+    }).addTo(state.mapLayerGroup);
+  }
+
+  for (const s of filteredStores) {
+    if (!s.hasCoordinates) continue;
+    const isOpen = Number(s.activeBoxCount || 0) > 0;
+    const markerIcon = L.divIcon({
+      className: 'vn-store-pin-wrap',
+      iconSize: [38, 42],
+      iconAnchor: [19, 40],
+      popupAnchor: [0, -34],
+      html: `
+        <div class="vn-store-pin ${isOpen ? 'is-open' : 'is-empty'}">
+          <span class="vn-pin-ico">${storeCategoryEmoji(s.category)}</span>
+          <span class="vn-pin-count">${Number(s.activeBoxCount || 0)}</span>
+        </div>`
+    });
+    const marker = L.marker([s.lat, s.lng], { icon: markerIcon, pane: 'pane-stores' })
+      .bindPopup(buildStorePopupHtml(s), { maxWidth: 290, className: 'vn-store-popup' })
+      .addTo(state.mapLayerGroup);
+    state.storeMarkersById.set(Number(s.id), marker);
+  }
+}
+
+function applyMapPreset(presetKey, autoFitStores = false) {
+  if (!state.map) return;
+  $$('[data-map-preset]').forEach((b) => b.classList.toggle('is-active', b.dataset.mapPreset === presetKey));
+  if (presetKey === 'danang' && autoFitStores) {
+    const valid = getFilteredMapStores().filter((s) => s.hasCoordinates);
+    if (valid.length > 0) {
+      const bounds = L.latLngBounds(valid.map((s) => [s.lat, s.lng]));
+      state.map.fitBounds(bounds.pad(0.25), { maxZoom: 13 });
+      return;
+    }
+  }
+  const p = MAP_PRESETS[presetKey] || MAP_PRESETS.vietnam;
+  if (p.bounds) {
+    state.map.fitBounds(p.bounds, { padding: [16, 16] });
+  } else if (p.center) {
+    state.map.setView(p.center, p.zoom, { animate: !prefersReducedMotion() });
+  }
+}
+
+function refreshStoreMapFilterView(panToFiltered = false) {
+  const filtered = getFilteredMapStores();
+  renderMapStoreSidebar(filtered);
+  renderStoreMarkersOnMap(filtered);
+  if (panToFiltered && state.map) {
+    const valid = filtered.filter((s) => s.hasCoordinates);
+    if (valid.length === 1) {
+      state.map.setView([valid[0].lat, valid[0].lng], 14, { animate: !prefersReducedMotion() });
+    } else if (valid.length > 1) {
+      const bounds = L.latLngBounds(valid.map((s) => [s.lat, s.lng]));
+      state.map.fitBounds(bounds.pad(0.22), { maxZoom: 13 });
+    }
+  }
+}
+
+async function openStoreDetailModal(storeId) {
+  const body = $('#storeDetailBody');
+  const modal = $('#storeDetailModal');
+  if (!body || !modal) return;
+  body.innerHTML = '<div class="home-state" role="status">Đang tải thông tin cửa hàng...</div>';
+  modal.classList.remove('hidden');
+  try {
+    const lat = state.userLocation?.lat || state.smartProfile?.lat || 16.0738;
+    const lng = state.userLocation?.lng || state.smartProfile?.lng || 108.1499;
+    const { store, boxes = [] } = await api(`/api/stores/${storeId}?lat=${lat}&lng=${lng}`);
+    const ratingVal = Number(store.rating || 0).toFixed(1);
+    const mapsLink = store.hasCoordinates
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${store.lat},${store.lng}`)}`
+      : null;
+
+    body.innerHTML = `
+      <div class="vn-sd-header">
+        ${buildStoreAvatarMarkup(store, 'vn-store-avatar--lg')}
+        <div class="vn-sd-head-info">
+          <div class="pd-seller-title-row">
+            <h2 style="margin:0">${esc(store.name)}</h2>
+            ${store.verified ? '<span class="pill-green">✅ Đã xác minh</span>' : ''}
+          </div>
+          ${store.ownerName ? `<div class="small-note muted">Chủ gian hàng: <strong>${esc(store.ownerName)}</strong></div>` : ''}
+          <div class="pd-seller-stats">
+            <span class="pd-rating-badge">★ ${ratingVal} / 5.0</span>
+            <span>· ${Number(store.completedOrders || 0)} đơn đã giao</span>
+            <span>· ${esc(store.province || 'TP. Đà Nẵng')}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="vn-sd-info">
+        <div><strong>📍 Địa chỉ:</strong> ${esc(store.address)} (${esc(store.district)}, ${esc(store.province || 'TP. Đà Nẵng')})</div>
+        <div><strong>🧭 Tọa độ GPS:</strong> ${store.hasCoordinates ? `${store.lat.toFixed(5)}, ${store.lng.toFixed(5)}${store.distanceKm != null ? ` · Cách bạn ${store.distanceKm} km` : ''}` : '<span class="error-text">Cửa hàng chưa cập nhật tọa độ trên bản đồ</span>'}</div>
+        ${store.phone ? `<div><strong>📞 Điện thoại:</strong> <a href="tel:${esc(store.phone)}" class="pd-phone-link">${esc(store.phone)}</a></div>` : ''}
+        ${store.description ? `<p class="muted small-note" style="margin-top:6px">${esc(store.description)}</p>` : ''}
+      </div>
+
+      <div class="vn-sd-actions">
+        ${mapsLink ? `<a href="${mapsLink}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Chỉ đường Google Maps ↗</a>` : ''}
+        ${store.hasCoordinates ? `<button type="button" class="btn btn-secondary btn-sm" id="sdFocusOnMapBtn">📍 Xem vị trí trên bản đồ</button>` : ''}
+      </div>
+
+      <div class="vn-sd-boxes">
+        <h4>🛍️ Gói thực phẩm đang mở bán (${boxes.length})</h4>
+        ${boxes.length === 0
+          ? '<p class="muted small-note">Hiện cửa hàng chưa có gói thực phẩm nào đang mở bán.</p>'
+          : `<div class="vn-sd-box-list">
+              ${boxes.map((b) => `
+                <button type="button" class="vn-sd-box-item" data-sd-open-box="${Number(b.id)}">
+                  ${foodImg(b.imageUrl, b.category, b.title, 'compact-thumb')}
+                  <div style="flex:1;min-width:0;text-align:left">
+                    <strong>${esc(b.title)}</strong>
+                    <div class="small-note muted" style="margin:2px 0 0">Còn ${b.quantityLeft}/${b.quantityTotal} · Nhận ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</div>
+                  </div>
+                  <div class="price-now">${b.rescuePrice === 0 ? 'Miễn phí' : fmtVnd(b.rescuePrice)}</div>
+                </button>`).join('')}
+            </div>`}
+      </div>`;
+
+    $('#sdFocusOnMapBtn')?.addEventListener('click', () => {
+      modal.classList.add('hidden');
+      const marker = state.storeMarkersById.get(Number(store.id));
+      if (marker && state.map) {
+        state.map.setView(marker.getLatLng(), 15, { animate: !prefersReducedMotion() });
+        marker.openPopup();
+        $('#storeMapSection')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+      }
+    });
+
+    body.querySelectorAll('[data-sd-open-box]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        modal.classList.add('hidden');
+        openProductDetail(Number(btn.dataset.sdOpenBox));
+      });
+    });
+  } catch (err) {
+    body.innerHTML = `<div class="home-state is-error" role="alert">${esc(err.message || 'Không tải được thông tin cửa hàng.')}</div>`;
+  }
+}
+
+function locateCurrentUser() {
+  if (!navigator.geolocation) {
+    toast('Trình duyệt của bạn không hỗ trợ định vị GPS.', true);
+    return;
+  }
+  const btn = $('#mapLocateMeBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Đang định vị...';
+  }
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      state.userLocation = {
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lng: Number(pos.coords.longitude.toFixed(6)),
+        label: 'Vị trí hiện tại của bạn (GPS)'
+      };
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '📍 Vị trí tôi';
+      }
+      toast('Đã xác định vị trí hiện tại của bạn!');
+      await loadStoresAndBoxes();
+      if (state.map) {
+        state.map.setView([state.userLocation.lat, state.userLocation.lng], 13, { animate: !prefersReducedMotion() });
+      }
+    },
+    (err) => {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '📍 Vị trí tôi';
+      }
+      const msg = err.code === 1
+        ? 'Bạn chưa cấp quyền truy cập vị trí. Hãy cho phép định vị để xem cửa hàng gần bạn.'
+        : 'Không thể lấy vị trí hiện tại. Vui lòng thử lại sau.';
+      toast(msg, true);
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+  );
+}
+
+async function renderDanangMap() {
   const el = $('#danangMap');
+  if (!el) return;
+  populateMapFilters(state.stores || []);
+  const filtered = getFilteredMapStores();
+  renderMapStoreSidebar(filtered);
+
   if (!window.L) {
-    el.innerHTML = '<div style="padding:16px"><strong>Bản đồ Đà Nẵng:</strong><br>' +
-      state.stores.map((s) => `• ${esc(s.name)} (${esc(s.district)}) — ${s.distanceKm} km`).join('<br>') +
+    el.innerHTML = '<div style="padding:16px"><strong>Bản đồ Việt Nam &amp; Cửa hàng LOOP:</strong><br>' +
+      filtered.map((s) => `• ${esc(s.name)} (${esc(s.district)}, ${esc(s.province || 'Đà Nẵng')})`).join('<br>') +
       '</div>';
     return;
   }
 
-  const userLat = state.smartProfile?.lat || 16.0738;
-  const userLng = state.smartProfile?.lng || 108.1499;
-  const radiusM = Number(state.smartProfile?.maxDistanceKm || 3.5) * 1000;
-
   if (!state.map) {
-    state.map = L.map('danangMap').setView([16.062, 108.205], 12);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(state.map);
+    state.map = L.map('danangMap', {
+      minZoom: 4,
+      maxZoom: 18,
+      zoomControl: true,
+      worldCopyJump: false,
+      maxBounds: [[5.5, 101.0], [24.5, 118.5]],
+      maxBoundsViscosity: 0.85
+    });
+
+    state.map.createPane('pane-tiles').style.zIndex = 150;
+    state.map.createPane('pane-neighbors').style.zIndex = 210;
+    state.map.createPane('pane-vietnam').style.zIndex = 230;
+    state.map.createPane('pane-coastline').style.zIndex = 250;
+    state.map.createPane('pane-borders').style.zIndex = 270;
+    state.map.createPane('pane-labels').style.zIndex = 450;
+    state.map.createPane('pane-stores').style.zIndex = 620;
+
+    state.mapStreetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', {
+      pane: 'pane-tiles',
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      opacity: 0.78,
+      maxZoom: 18
+    });
+
     state.mapLayerGroup = L.layerGroup().addTo(state.map);
+
+    state.map.on('popupopen', (e) => {
+      const popupEl = e.popup.getElement();
+      popupEl?.querySelectorAll('[data-open-store]').forEach((btn) => {
+        btn.addEventListener('click', () => openStoreDetailModal(Number(btn.dataset.openStore)));
+      });
+    });
+
+    state.map.on('zoomend moveend', () => {
+      syncStreetUnderlayVisibility();
+      updateMapLabelsVisibility();
+    });
+
+    // Mặc định cố định góc nhìn tại TP. Đà Nẵng, đồng thời vẫn tải đầy đủ lớp bản đồ Việt Nam & quần đảo Hoàng Sa, Trường Sa
+    state.map.setView([16.062, 108.205], 12);
+    state.mapInitialFitDone = true;
+
+    const geo = await loadVietnamGeoData();
+    if (geo && state.map) {
+      if (geo.neighbors) {
+        L.geoJSON(geo.neighbors, {
+          pane: 'pane-neighbors',
+          style: {
+            color: '#cfc9bc',
+            weight: 0.9,
+            fillColor: '#ebe7de',
+            fillOpacity: 0.82
+          },
+          onEachFeature: (feature, layer) => {
+            if (feature.properties?.nameVi) {
+              layer.bindTooltip(feature.properties.nameVi, { sticky: true, direction: 'center', className: 'vn-map-tooltip' });
+            }
+          }
+        }).addTo(state.map);
+      }
+
+      if (geo.provinces) {
+        L.geoJSON(geo.provinces, {
+          pane: 'pane-vietnam',
+          style: (feature) => {
+            const isIslandGroup = Boolean(feature.properties?.isArchipelago);
+            return isIslandGroup
+              ? {
+                  color: '#0f766e',
+                  weight: 1.6,
+                  fillColor: '#fde68a',
+                  fillOpacity: 0.95
+                }
+              : {
+                  color: '#88b89b',
+                  weight: 0.85,
+                  dashArray: '2 3',
+                  fillColor: '#f1faf3',
+                  fillOpacity: 0.95
+                };
+          },
+          onEachFeature: (feature, layer) => {
+            const label = feature.properties?.nameVi || feature.properties?.name;
+            if (label) {
+              layer.bindTooltip(label, { sticky: true, direction: 'top', className: 'vn-map-tooltip' });
+            }
+            if (!feature.properties?.isArchipelago) {
+              layer.on({
+                mouseover: (ev) => ev.target.setStyle({ fillColor: '#dcf4e4', weight: 1.3 }),
+                mouseout: (ev) => ev.target.setStyle({ fillColor: '#f1faf3', weight: 0.85 })
+              });
+            }
+          }
+        }).addTo(state.map);
+      }
+
+      if (geo.outline) {
+        L.geoJSON(geo.outline, {
+          pane: 'pane-coastline',
+          interactive: false,
+          style: {
+            color: '#0f766e',
+            weight: 1.7,
+            fill: false
+          }
+        }).addTo(state.map);
+      }
+
+      if (geo.borders) {
+        // Viền nền sáng + nét đứt biên giới quốc gia trên đất liền
+        L.geoJSON(geo.borders, {
+          pane: 'pane-borders',
+          interactive: false,
+          style: { color: '#fff1f2', weight: 4.2, opacity: 0.9 }
+        }).addTo(state.map);
+        L.geoJSON(geo.borders, {
+          pane: 'pane-borders',
+          style: { color: '#9f1239', weight: 2.2, dashArray: '7 4', opacity: 0.95 },
+          onEachFeature: (feature, layer) => {
+            if (feature.properties?.labelVi) {
+              layer.bindTooltip(feature.properties.labelVi, { sticky: true, className: 'vn-map-tooltip' });
+            }
+          }
+        }).addTo(state.map);
+      }
+
+      // Nhãn địa danh, biển và đảo/quần đảo Việt Nam
+      state.mapLabels = VIETNAM_GEO_LABELS.map((cfg) => {
+        const isIsland = cfg.kind === 'archipelago' || cfg.kind === 'island' || cfg.kind === 'island_detail';
+        const cls = `vn-geo-label is-${cfg.kind}`;
+        const icon = L.divIcon({
+          className: 'vn-geo-label-wrap',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+          html: `<div class="${cls}">${isIsland ? '<span class="vn-island-dot"></span>' : ''}<span class="vn-lbl-name">${esc(cfg.name)}</span>${cfg.sub ? `<span class="vn-lbl-sub">${esc(cfg.sub)}</span>` : ''}</div>`
+        });
+        const marker = L.marker([cfg.lat, cfg.lng], {
+          icon,
+          pane: 'pane-labels',
+          interactive: isIsland || cfg.kind === 'city'
+        }).addTo(state.map);
+
+        if (isIsland) {
+          marker.bindPopup(
+            `<strong>🏝️ ${esc(cfg.name)}</strong>${cfg.sub ? `<br>Thuộc: ${esc(cfg.sub)}` : ''}<br><span class="small-note muted">Tọa độ: ${cfg.lat.toFixed(3)}°N, ${cfg.lng.toFixed(3)}°E</span>`
+          );
+        }
+        return { cfg, marker };
+      });
+
+      syncStreetUnderlayVisibility();
+      updateMapLabelsVisibility();
+    }
   }
-  state.mapLayerGroup.clearLayers();
 
-  // User position & Smart Match radius
-  L.circleMarker([userLat, userLng], {
-    radius: 8,
-    color: '#0f766e',
-    fillColor: '#10b981',
-    fillOpacity: 0.9
-  })
-    .bindPopup(`<strong>Vị trí của bạn</strong><br>${esc(state.smartProfile?.areaName || 'TP. Đà Nẵng')}`)
-    .addTo(state.mapLayerGroup);
+  renderStoreMarkersOnMap(filtered);
+  setTimeout(() => {
+    state.map?.invalidateSize();
+    updateMapLabelsVisibility();
+  }, 160);
+}
 
-  L.circle([userLat, userLng], {
-    radius: radiusM,
-    color: '#10b981',
-    fillColor: '#10b981',
-    fillOpacity: 0.08,
-    weight: 1.5
-  }).addTo(state.mapLayerGroup);
+/* ==================== PRODUCT DETAIL VIEW ==================== */
+let productDetailReqSeq = 0;
 
-  for (const s of state.stores) {
-    L.marker([s.lat, s.lng])
-      .bindPopup(
-        `<strong>${esc(s.name)}</strong><br>${esc(s.address)}<br>Đang mở: <b>${s.activeBoxCount}</b> Surprise Box · Cách ${s.distanceKm} km`
-      )
-      .addTo(state.mapLayerGroup);
+function renderProductDetailSkeleton() {
+  return `
+    <div class="pd-topbar">
+      <button type="button" class="btn btn-outline btn-sm" id="pdBackBtn">← Quay lại</button>
+      <div class="pd-skeleton-line" style="width:220px;height:18px"></div>
+    </div>
+    <div class="pd-main-grid pd-skeleton" aria-busy="true" aria-label="Đang tải chi tiết sản phẩm">
+      <div class="card pd-gallery-card">
+        <div class="pd-skeleton-box" style="aspect-ratio:16/10;border-radius:16px"></div>
+        <div class="pd-skeleton-thumbs">
+          <div class="pd-skeleton-box"></div>
+          <div class="pd-skeleton-box"></div>
+          <div class="pd-skeleton-box"></div>
+        </div>
+      </div>
+      <div class="card pd-summary-card">
+        <div class="pd-skeleton-line" style="width:45%;height:22px"></div>
+        <div class="pd-skeleton-line" style="width:90%;height:32px;margin-top:12px"></div>
+        <div class="pd-skeleton-line" style="width:55%;height:28px;margin-top:14px"></div>
+        <div class="pd-skeleton-box" style="height:110px;border-radius:14px;margin-top:16px"></div>
+        <div class="pd-skeleton-box" style="height:82px;border-radius:14px;margin-top:14px"></div>
+        <div class="pd-skeleton-line" style="width:100%;height:46px;margin-top:16px"></div>
+      </div>
+    </div>`;
+}
+
+function renderProductDetailError({ title, message, canRetry = false }) {
+  return `
+    <div class="pd-topbar">
+      <button type="button" class="btn btn-outline btn-sm" id="pdBackBtn">← Quay lại</button>
+    </div>
+    <div class="card pd-error-card" role="alert">
+      <div class="pd-error-icon" aria-hidden="true">📦</div>
+      <h2>${esc(title)}</h2>
+      <p class="muted">${esc(message)}</p>
+      <div class="pd-error-actions">
+        <button type="button" class="btn btn-primary" id="pdErrorBackBtn">← Quay lại trang trước</button>
+        ${canRetry ? '<button type="button" class="btn btn-secondary" id="pdRetryBtn">↻ Thử lại</button>' : ''}
+        <button type="button" class="btn btn-outline" id="pdExploreBtn">Khám phá sản phẩm khác</button>
+      </div>
+    </div>`;
+}
+
+async function shareProduct(box) {
+  const url = `${window.location.origin}/product/${box.id}`;
+  const shareData = {
+    title: `${box.title} · LOOP Đà Nẵng`,
+    text: `${box.title} tại ${box.storeName} (${box.rescuePrice === 0 ? 'Miễn phí' : fmtVnd(box.rescuePrice)})`,
+    url
+  };
+  if (navigator.share) {
+    try {
+      await navigator.share(shareData);
+      toast('Đã mở chia sẻ sản phẩm!');
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
   }
-  setTimeout(() => state.map.invalidateSize(), 150);
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+    } else {
+      const tmp = document.createElement('input');
+      tmp.value = url;
+      document.body.appendChild(tmp);
+      tmp.select();
+      document.execCommand('copy');
+      tmp.remove();
+    }
+    toast('🔗 Đã sao chép đường dẫn sản phẩm!');
+  } catch {
+    toast(`Đường dẫn sản phẩm: ${url}`);
+  }
+}
+
+function openContactSellerModal(box) {
+  if (!requireLoginForAction(box.id, 1, 'contact_seller')) return;
+  const body = $('#contactSellerBody');
+  if (!body) return;
+  const sellerName = box.storeName || box.ownerName || 'Người đăng sản phẩm';
+  const phone = box.storePhone ? String(box.storePhone).trim() : '';
+  const ratingVal = Number(box.storeRating || 0).toFixed(1);
+
+  body.innerHTML = `
+    <h2 style="margin:0 0 6px">💬 Liên hệ người đăng</h2>
+    <p class="muted small-note" style="margin:0 0 14px">Gửi câu hỏi về thành phần, giờ nhận hoặc tình trạng gói thực phẩm.</p>
+    <div class="pd-seller-mini">
+      <div class="pd-seller-avatar" id="contactSellerAvatar"></div>
+      <div class="pd-seller-meta">
+        <strong>${esc(sellerName)}</strong>
+        ${box.ownerName && box.ownerName !== sellerName ? `<div class="small-note muted" style="margin:2px 0 0">Người phụ trách: ${esc(box.ownerName)}</div>` : ''}
+        <div class="small-note muted" style="margin:2px 0 0">★ ${ratingVal} · 📍 ${esc(box.storeDistrict || 'Đà Nẵng')}</div>
+      </div>
+    </div>
+    ${phone ? `
+      <div class="pd-contact-phone">
+        <span>📞 Điện thoại cửa hàng:</span>
+        <a href="tel:${esc(phone)}" class="pd-phone-link">${esc(phone)}</a>
+      </div>` : ''}
+    <form id="contactSellerForm" class="form-stack">
+      <label>
+        Nội dung tin nhắn cho người đăng
+        <textarea id="contactMsgInput" rows="4" minlength="3" maxlength="1000" required placeholder="Xin chào, tôi muốn hỏi thêm về gói '${esc(box.title)}'..."></textarea>
+      </label>
+      <div id="contactFormFeedback" class="auth-error hidden" role="alert"></div>
+      <div class="modal-action-btns">
+        <button type="button" class="btn btn-outline btn-action" id="contactCancelBtn">Đóng</button>
+        <button type="submit" class="btn btn-primary btn-action" id="contactSubmitBtn">Gửi tin nhắn</button>
+      </div>
+    </form>`;
+
+  renderAvatarEl(
+    $('#contactSellerAvatar'),
+    { name: box.ownerName || sellerName, avatar: box.ownerAvatar || '' },
+    sellerName.charAt(0).toUpperCase() || 'L'
+  );
+
+  $('#contactCancelBtn').addEventListener('click', () => $('#contactSellerModal').classList.add('hidden'));
+  $('#contactSellerForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = $('#contactMsgInput').value.trim();
+    const fb = $('#contactFormFeedback');
+    fb.classList.add('hidden');
+    if (msg.length < 3) {
+      fb.textContent = 'Vui lòng nhập nội dung tối thiểu 3 ký tự.';
+      fb.classList.remove('hidden');
+      return;
+    }
+    const submitBtn = $('#contactSubmitBtn');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Đang gửi...';
+    try {
+      const res = await api(`/api/boxes/${box.id}/contact`, {
+        method: 'POST',
+        body: { message: msg }
+      });
+      $('#contactSellerModal').classList.add('hidden');
+      toast(res.message || 'Đã gửi tin nhắn tới người đăng!');
+    } catch (err) {
+      if (err.status === 401) {
+        $('#contactSellerModal').classList.add('hidden');
+        handleUnauthorizedSession('contact_seller', box.id, 1);
+        return;
+      }
+      fb.textContent = err.message || 'Không thể gửi tin nhắn.';
+      fb.classList.remove('hidden');
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Gửi tin nhắn';
+    }
+  });
+  $('#contactSellerModal').classList.remove('hidden');
+  setTimeout(() => $('#contactMsgInput')?.focus(), 50);
+}
+
+function renderProductDetailLocationMap(box) {
+  const mapEl = $('#pdLocationMap');
+  if (!mapEl) return;
+  const hasCoords = box.lat !== null && box.lng !== null && Number.isFinite(Number(box.lat)) && Number.isFinite(Number(box.lng)) && !(Number(box.lat) === 0 && Number(box.lng) === 0);
+  const lat = Number(box.lat);
+  const lng = Number(box.lng);
+  if (!window.L || !hasCoords) {
+    mapEl.innerHTML = `<div class="pd-map-fallback">📍 ${esc(box.storeAddress || 'Đang cập nhật địa điểm')}${!hasCoords ? '<br><small class="muted">Cửa hàng chưa cập nhật tọa độ GPS.</small>' : ''}</div>`;
+    return;
+  }
+  try {
+    if (state.pdMap) {
+      state.pdMap.remove();
+      state.pdMap = null;
+    }
+    const m = L.map('pdLocationMap', { scrollWheelZoom: false }).setView([lat, lng], 15);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    }).addTo(m);
+    L.marker([lat, lng])
+      .bindPopup(`<strong>${esc(box.storeName)}</strong><br>${esc(box.storeAddress)}`)
+      .addTo(m)
+      .openPopup();
+    state.pdMap = m;
+    setTimeout(() => m.invalidateSize(), 180);
+  } catch {
+    mapEl.innerHTML = `<div class="pd-map-fallback">📍 ${esc(box.storeAddress || 'TP. Đà Nẵng')}</div>`;
+  }
+}
+
+function renderProductDetail(box, opts = {}) {
+  const root = $('#productDetailRoot');
+  const images = Array.isArray(box.images) && box.images.length > 0
+    ? box.images
+    : [box.imageUrl || CAT_FALLBACK_IMG[box.category] || '/assets/mixed-box.svg'];
+  const fbImg = CAT_FALLBACK_IMG[box.category] || '/assets/mixed-box.svg';
+  const pct = box.originalPrice > 0 ? Math.max(0, Math.round((1 - box.rescuePrice / box.originalPrice) * 100)) : 0;
+  const savedPerUnit = Math.max(0, Number(box.originalPrice || 0) - Number(box.rescuePrice || 0));
+  const status = productStatus(box);
+  const qtyLeft = Number(box.quantityLeft) || 0;
+  const qtyTotal = Math.max(Number(box.quantityTotal) || qtyLeft, qtyLeft, 1);
+  const stockPct = Math.round((qtyLeft / qtyTotal) * 100);
+  const isAvailable = box.status === 'active' && qtyLeft > 0;
+  const isFav = state.favorites.has(Number(box.id)) || Boolean(box.isFavorited);
+  if (isFav) state.favorites.add(Number(box.id));
+  const postedText = fmtPostedFull(box.createdAt) || 'Đang cập nhật';
+  const sellerName = box.storeName || box.ownerName || 'Cửa hàng đối tác';
+  const ratingText = Number(box.storeRating || 0).toFixed(1);
+  const completedCount = Number(box.storeCompletedOrders || 0);
+  const dietaryTags = Array.isArray(box.dietaryTags) ? box.dietaryTags : [];
+  const mapsUrl = Number.isFinite(Number(box.lat)) && Number.isFinite(Number(box.lng))
+    ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${box.lat},${box.lng}`)}`
+    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${box.storeAddress || ''} Đà Nẵng`)}`;
+
+  root.innerHTML = `
+    <div class="pd-topbar">
+      <button type="button" class="btn btn-outline btn-sm pd-back-btn" id="pdBackBtn">← Quay lại</button>
+      <nav class="pd-breadcrumb" aria-label="Điều hướng">
+        <button type="button" class="pd-crumb-link" id="pdHomeCrumb">Trang chủ</button>
+        <span aria-hidden="true">/</span>
+        <span>${esc(catLabel(box.category))}</span>
+        <span aria-hidden="true">/</span>
+        <span class="pd-crumb-current">${esc(box.title)}</span>
+      </nav>
+      <button type="button" class="btn btn-outline btn-sm pd-share-top" id="pdShareBtn">🔗 Chia sẻ</button>
+    </div>
+
+    ${!isAvailable ? `
+      <div class="pd-unavailable-banner" role="status">
+        <div>
+          <strong>${qtyLeft <= 0 || box.status === 'sold_out' ? '😔 Sản phẩm này đã hết hàng' : '⏸️ Sản phẩm hiện đang tạm ngưng nhận'}</strong>
+          <span>Bạn vẫn có thể lưu yêu thích hoặc quay lại để khám phá các gói còn hàng khác gần bạn.</span>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="pdBrowseOtherBtn">Xem sản phẩm khác</button>
+      </div>` : ''}
+
+    <div class="pd-main-grid">
+      <!-- Left: Multi-image Gallery -->
+      <section class="card pd-gallery-card" aria-label="Hình ảnh sản phẩm">
+        <div class="pd-hero-frame">
+          <img id="pdMainImage" src="${esc(images[0])}" alt="${esc(box.title)}" onerror="this.onerror=null;this.src='${esc(fbImg)}'" />
+          ${pct > 0 ? `<span class="pd-discount-badge">-${pct}%</span>` : ''}
+          <span class="home-status pd-status-badge is-${status.tone}">${esc(status.text)}</span>
+          ${images.length > 1 ? `
+            <button type="button" class="pd-gallery-nav prev" id="pdImgPrev" aria-label="Ảnh trước">‹</button>
+            <button type="button" class="pd-gallery-nav next" id="pdImgNext" aria-label="Ảnh tiếp theo">›</button>
+            <span class="pd-gallery-counter" id="pdImgCounter">1 / ${images.length}</span>
+          ` : ''}
+        </div>
+        ${images.length > 1 ? `
+          <div class="pd-thumbs" id="pdThumbs" role="tablist" aria-label="Chọn ảnh sản phẩm">
+            ${images.map((imgUrl, idx) => `
+              <button type="button" class="pd-thumb ${idx === 0 ? 'is-active' : ''}" data-pd-thumb="${idx}" aria-label="Xem ảnh ${idx + 1}">
+                <img src="${esc(imgUrl)}" alt="${esc(box.title)} - ảnh ${idx + 1}" onerror="this.onerror=null;this.src='${esc(fbImg)}'" />
+              </button>`).join('')}
+          </div>` : ''}
+      </section>
+
+      <!-- Right: Purchase & Core Info -->
+      <section class="card pd-summary-card" aria-label="Thông tin sản phẩm">
+        <div class="pd-badges-row">
+          <span class="pill-green">${esc(catLabel(box.category))}</span>
+          ${box.matchScore != null ? `<span class="pd-match-pill">⚡ ${box.matchScore}% Smart Match</span>` : ''}
+          <span class="pd-posted-pill">🕒 Đăng ${esc(postedText)}</span>
+        </div>
+
+        <h1 class="pd-title">${esc(box.title)}</h1>
+
+        <div class="pd-price-panel">
+          <div class="pd-price-main">
+            <span class="pd-price-now" id="pdUnitPrice">${box.rescuePrice === 0 ? 'Miễn phí' : fmtVnd(box.rescuePrice)}</span>
+            ${box.originalPrice > box.rescuePrice ? `<span class="pd-price-orig">${fmtVnd(box.originalPrice)}</span>` : ''}
+            ${pct > 0 ? `<span class="discount-tag">Tiết kiệm ${pct}%</span>` : ''}
+          </div>
+          ${savedPerUnit > 0 ? `<div class="small-note pd-save-note">Giảm ${fmtVnd(savedPerUnit)} mỗi phần so với giá gốc</div>` : ''}
+        </div>
+
+        <div class="pd-quick-facts">
+          <div class="pd-fact">
+            <span class="pd-fact-lbl">Tình trạng</span>
+            <strong class="pd-fact-val pd-tone-${status.tone}">${esc(status.text)}</strong>
+          </div>
+          <div class="pd-fact">
+            <span class="pd-fact-lbl">Số lượng hiện có</span>
+            <strong class="pd-fact-val">${isAvailable ? `Còn ${qtyLeft}/${qtyTotal} phần` : '0 phần (Đã hết)'}</strong>
+          </div>
+          <div class="pd-fact">
+            <span class="pd-fact-lbl">Khung giờ nhận</span>
+            <strong class="pd-fact-val">${esc(box.pickupStart)} – ${esc(box.pickupEnd)}</strong>
+          </div>
+          <div class="pd-fact">
+            <span class="pd-fact-lbl">Khoảng cách</span>
+            <strong class="pd-fact-val">${box.distanceKm != null ? `${box.distanceKm} km` : esc(box.storeDistrict || 'Đà Nẵng')}</strong>
+          </div>
+        </div>
+
+        <div class="stock-meter pd-stock-meter" aria-label="Còn ${qtyLeft} trên ${qtyTotal} phần">
+          <div class="stock-head">
+            <span>Tỷ lệ còn lại tại quán</span>
+            <span><b>${qtyLeft}</b>/${qtyTotal} phần</span>
+          </div>
+          <div class="stock-track"><div class="stock-fill" style="width:${stockPct}%"></div></div>
+        </div>
+
+        <div class="pd-pickup-highlight">
+          <div><strong>🕒 Thời gian &amp; phương thức nhận:</strong> ${esc(box.pickupStart)} – ${esc(box.pickupEnd)} · ${esc(box.pickupMethod || 'Nhận trực tiếp tại cửa hàng bằng mã QR LOOP')}</div>
+          <div><strong>📍 Địa điểm nhận:</strong> ${esc(box.storeAddress || '')}${box.storeDistrict ? ` (Q. ${esc(box.storeDistrict)})` : ''}</div>
+        </div>
+
+        <div class="pd-order-controls ${!isAvailable ? 'is-disabled' : ''}">
+          <div class="pd-qty-row">
+            <label for="pdOrderQty">Số lượng muốn nhận <span class="muted">(tối đa ${Math.min(5, Math.max(1, qtyLeft))})</span></label>
+            <div class="qty-control">
+              <button type="button" class="qty-btn" id="pdQtyDecBtn" ${!isAvailable ? 'disabled' : ''}>−</button>
+              <input type="number" id="pdOrderQty" min="1" max="${Math.max(1, Math.min(5, qtyLeft))}" value="1" ${!isAvailable ? 'disabled' : ''} />
+              <button type="button" class="qty-btn" id="pdQtyIncBtn" ${!isAvailable ? 'disabled' : ''}>+</button>
+            </div>
+          </div>
+          <div class="pd-total-row">
+            <span>Tổng thanh toán:</span>
+            <div>
+              <strong class="price-now" id="pdTotalPrice">${box.rescuePrice === 0 ? 'Miễn phí' : fmtVnd(box.rescuePrice)}</strong>
+              <span class="small-note muted" id="pdSavedTotal"></span>
+            </div>
+          </div>
+
+          <div id="pdPayBlock" class="modal-pay-block hidden">
+            <label for="pdOrderPay" style="font-size:0.88rem;font-weight:700;display:block;margin-bottom:6px">Chọn phương thức thanh toán / xác nhận nhận</label>
+            <select id="pdOrderPay" class="cart-pay-select">
+              <option value="momo">💜 Ví MoMo (Mô phỏng)</option>
+              <option value="vnpay">🔵 VNPay QR (Mô phỏng)</option>
+              <option value="cash">💵 Tiền mặt khi nhận tại quầy</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="pd-actions-primary">
+          <button type="button" class="btn btn-primary pd-btn-claim" id="pdClaimBtn" ${!isAvailable ? 'disabled' : ''}>
+            ${isAvailable ? '🤝 Nhận sản phẩm' : 'Đã hết / Ngừng bán'}
+          </button>
+          <button type="button" class="btn btn-secondary pd-btn-cart" id="pdAddCartBtn" ${!isAvailable ? 'disabled' : ''}>
+            🛒 Thêm vào giỏ
+          </button>
+        </div>
+
+        <div class="pd-actions-secondary">
+          <button type="button" class="btn btn-outline pd-btn-fav ${isFav ? 'is-fav' : ''}" id="pdFavBtn" data-box-id="${box.id}" aria-pressed="${isFav}">
+            ${isFav ? '❤️ Đã yêu thích' : '🤍 Lưu yêu thích'}
+          </button>
+          <button type="button" class="btn btn-outline" id="pdContactBtn">
+            💬 Liên hệ người đăng
+          </button>
+          <button type="button" class="btn btn-outline" id="pdShareQuickBtn">
+            🔗 Chia sẻ
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Seller / Poster Info Card -->
+    <section class="card pd-seller-card" aria-label="Thông tin người đăng">
+      <div class="pd-seller-left">
+        <div class="pd-seller-avatar pd-seller-avatar--lg" id="pdSellerAvatar"></div>
+        <div class="pd-seller-info">
+          <div class="pd-seller-title-row">
+            <h3>${esc(sellerName)}</h3>
+            ${box.storeVerified ? '<span class="pill-green">✅ Đã xác minh</span>' : ''}
+          </div>
+          ${box.ownerName && box.ownerName !== sellerName ? `<div class="small-note muted" style="margin:2px 0 4px">Người đăng: <strong>${esc(box.ownerName)}</strong></div>` : ''}
+          <div class="pd-seller-stats">
+            <span class="pd-rating-badge">★ ${ratingText} / 5.0</span>
+            <span>· ${completedCount} lượt giao thành công</span>
+            ${box.storeDistrict ? `<span>· Q. ${esc(box.storeDistrict)}</span>` : ''}
+          </div>
+          ${box.storeDescription ? `<p class="muted small-note" style="margin-top:6px">${esc(box.storeDescription)}</p>` : ''}
+        </div>
+      </div>
+      <div class="pd-seller-actions">
+        ${box.storePhone ? `<a href="tel:${esc(box.storePhone)}" class="btn btn-outline btn-sm">📞 ${esc(box.storePhone)}</a>` : ''}
+        <button type="button" class="btn btn-primary btn-sm" id="pdSellerContactBtn">💬 Liên hệ người đăng</button>
+      </div>
+    </section>
+
+    <!-- Details & Location Grid -->
+    <div class="pd-details-grid">
+      <section class="card pd-desc-card" aria-label="Mô tả chi tiết và an toàn thực phẩm">
+        <h3>📋 Mô tả chi tiết &amp; Thông tin sản phẩm</h3>
+        <p class="pd-description">${esc(box.description)}</p>
+        <dl class="pd-spec-list">
+          <div><dt>Danh mục</dt><dd>${esc(catLabel(box.category))} (${esc(box.category)})</dd></div>
+          <div><dt>Ngày đăng</dt><dd>${esc(postedText)}</dd></div>
+          <div><dt>Tình trạng</dt><dd>${esc(status.text)} · Còn ${qtyLeft}/${qtyTotal} phần</dd></div>
+          <div><dt>Khối lượng ước tính</dt><dd>${Number(box.weightKg || 0)} kg / phần</dd></div>
+          <div><dt>Khuyến nghị dùng</dt><dd>${esc(box.expiryNote || 'Sử dụng trong ngày')}</dd></div>
+          <div><dt>Bảo quản</dt><dd>${esc(box.storageCondition || 'Theo hướng dẫn tại cửa hàng')}</dd></div>
+          <div><dt>Thành phần dị ứng</dt><dd>${esc(box.allergens || 'Công bố tại cửa hàng')}</dd></div>
+          ${dietaryTags.length ? `<div><dt>Nhãn phù hợp</dt><dd class="pd-tags">${dietaryTags.map((t) => `<span class="listing-chip">${esc(t)}</span>`).join('')}</dd></div>` : ''}
+        </dl>
+      </section>
+
+      <section class="card pd-location-card" aria-label="Địa điểm và cách thức nhận sản phẩm">
+        <div class="card-head compact">
+          <h3>📍 Địa điểm &amp; Phương thức nhận</h3>
+          <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Mở Google Maps ↗</a>
+        </div>
+        <div class="pd-location-meta">
+          <div><strong>Địa chỉ nhận:</strong> ${esc(box.storeAddress || 'Đang cập nhật')}</div>
+          <div><strong>Khu vực:</strong> ${esc(box.storeDistrict ? `Quận ${box.storeDistrict}, TP. Đà Nẵng` : 'TP. Đà Nẵng')}</div>
+          <div><strong>Khung giờ nhận:</strong> ${esc(box.pickupStart)} – ${esc(box.pickupEnd)}</div>
+          <div><strong>Phương thức nhận:</strong> ${esc(box.pickupMethod || 'Nhận trực tiếp tại cửa hàng bằng mã QR LOOP')}</div>
+        </div>
+        <div id="pdLocationMap" class="pd-location-map"></div>
+      </section>
+    </div>
+  `;
+
+  // Render seller avatar safely
+  renderAvatarEl(
+    $('#pdSellerAvatar'),
+    { name: box.ownerName || sellerName, avatar: box.ownerAvatar || '' },
+    sellerName.charAt(0).toUpperCase() || 'L'
+  );
+
+  // Render map
+  renderProductDetailLocationMap(box);
+
+  // Gallery navigation
+  let activeImgIdx = 0;
+  function setGalleryImage(nextIdx) {
+    activeImgIdx = (nextIdx + images.length) % images.length;
+    const mainImg = $('#pdMainImage');
+    if (mainImg) mainImg.src = images[activeImgIdx];
+    const counter = $('#pdImgCounter');
+    if (counter) counter.textContent = `${activeImgIdx + 1} / ${images.length}`;
+    $$('[data-pd-thumb]').forEach((t) => {
+      t.classList.toggle('is-active', Number(t.dataset.pdThumb) === activeImgIdx);
+    });
+  }
+  $('#pdImgPrev')?.addEventListener('click', () => setGalleryImage(activeImgIdx - 1));
+  $('#pdImgNext')?.addEventListener('click', () => setGalleryImage(activeImgIdx + 1));
+  $$('[data-pd-thumb]').forEach((thumb) => {
+    thumb.addEventListener('click', () => setGalleryImage(Number(thumb.dataset.pdThumb)));
+  });
+
+  // Back & Share & Explore
+  $('#pdBackBtn')?.addEventListener('click', goBackFromProductDetail);
+  $('#pdHomeCrumb')?.addEventListener('click', goBackFromProductDetail);
+  $('#pdBrowseOtherBtn')?.addEventListener('click', goBackFromProductDetail);
+  $('#pdShareBtn')?.addEventListener('click', () => shareProduct(box));
+  $('#pdShareQuickBtn')?.addEventListener('click', () => shareProduct(box));
+
+  // Favorite button
+  $('#pdFavBtn')?.addEventListener('click', () => toggleFavorite(box.id, $('#pdFavBtn')));
+
+  // Contact seller buttons
+  $('#pdContactBtn')?.addEventListener('click', () => openContactSellerModal(box));
+  $('#pdSellerContactBtn')?.addEventListener('click', () => openContactSellerModal(box));
+
+  // Quantity & Claim / Cart
+  const qtyInput = $('#pdOrderQty');
+  const maxOrderQty = Math.max(1, Math.min(5, qtyLeft));
+  if (qtyInput && opts.initialQty && isAvailable) {
+    qtyInput.value = Math.max(1, Math.min(Number(opts.initialQty) || 1, maxOrderQty));
+  }
+  function updateDetailPrice() {
+    if (!qtyInput) return;
+    const q = isAvailable ? Math.max(1, Math.min(Number(qtyInput.value) || 1, maxOrderQty)) : 1;
+    qtyInput.value = q;
+    const totalEl = $('#pdTotalPrice');
+    if (totalEl) totalEl.textContent = box.rescuePrice === 0 ? 'Miễn phí' : fmtVnd(box.rescuePrice * q);
+    const savedEl = $('#pdSavedTotal');
+    if (savedEl) {
+      savedEl.textContent = savedPerUnit > 0 ? ` · Tiết kiệm ${fmtVnd(savedPerUnit * q)}` : '';
+    }
+  }
+  updateDetailPrice();
+
+  $('#pdQtyDecBtn')?.addEventListener('click', () => {
+    if (!qtyInput) return;
+    qtyInput.value = Math.max(1, Number(qtyInput.value) - 1);
+    updateDetailPrice();
+  });
+  $('#pdQtyIncBtn')?.addEventListener('click', () => {
+    if (!qtyInput) return;
+    qtyInput.value = Math.min(maxOrderQty, Number(qtyInput.value) + 1);
+    updateDetailPrice();
+  });
+  qtyInput?.addEventListener('input', updateDetailPrice);
+
+  $('#pdAddCartBtn')?.addEventListener('click', async () => {
+    if (!isAvailable) return;
+    const qty = Math.max(1, Number(qtyInput?.value) || 1);
+    if (!requireLoginForAction(box.id, qty, 'add_to_cart')) return;
+    try {
+      await api('/api/cart/add', { method: 'POST', body: { boxId: box.id, quantity: qty } });
+      toast(`🛒 Đã thêm "${box.title}" vào giỏ hàng!`);
+      bumpCartIcon();
+      await loadCart();
+    } catch (err) {
+      if (err.status === 401) return handleUnauthorizedSession('add_to_cart', box.id, qty);
+      toast(err.message, true);
+    }
+  });
+
+  let claimConfirmMode = Boolean(opts.showBuyNow);
+  let claimIdemKey = null;
+  let claimSig = '';
+  if (claimConfirmMode && isAvailable) {
+    $('#pdPayBlock')?.classList.remove('hidden');
+    const claimBtn = $('#pdClaimBtn');
+    if (claimBtn) claimBtn.textContent = '✅ Xác nhận nhận sản phẩm & Lấy mã QR';
+  }
+  $('#pdClaimBtn')?.addEventListener('click', async () => {
+    if (!isAvailable) return;
+    const qty = Math.max(1, Number(qtyInput?.value) || 1);
+    if (!requireLoginForAction(box.id, qty, 'buy_now')) return;
+    if (!claimConfirmMode) {
+      claimConfirmMode = true;
+      $('#pdPayBlock')?.classList.remove('hidden');
+      $('#pdClaimBtn').textContent = '✅ Xác nhận nhận sản phẩm & Lấy mã QR';
+      return;
+    }
+    const claimBtn = $('#pdClaimBtn');
+    claimBtn.disabled = true;
+    claimBtn.textContent = '⏳ Đang xử lý...';
+    try {
+      const paymentMethod = $('#pdOrderPay')?.value || 'momo';
+      const sig = `${box.id}:${qty}:${paymentMethod}`;
+      if (!claimIdemKey || claimSig !== sig) {
+        claimIdemKey = createIdempotencyKey();
+        claimSig = sig;
+      }
+      const { order } = await api('/api/orders', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': claimIdemKey },
+        body: { boxId: box.id, quantity: qty, paymentMethod }
+      });
+      claimIdemKey = null;
+      await loadStoresAndBoxes();
+      await loadHomeShowcase();
+      await loadMyOrders();
+      await openProductDetail(box.id, { skipHistory: true });
+      await showOrderSuccessModal([order]);
+    } catch (err) {
+      if (err.status === 401) {
+        claimBtn.disabled = false;
+        claimBtn.textContent = '✅ Xác nhận nhận sản phẩm & Lấy mã QR';
+        return handleUnauthorizedSession('buy_now', box.id, qty);
+      }
+      toast(err.message, true);
+      claimBtn.disabled = false;
+      claimBtn.textContent = '✅ Xác nhận nhận sản phẩm & Lấy mã QR';
+      if (err.status === 404 || err.status === 409 || err.status === 410) {
+        await openProductDetail(box.id, { skipHistory: true });
+      }
+    }
+  });
+
+  if (opts.openContact) {
+    openContactSellerModal(box);
+  }
+}
+
+async function openProductDetail(boxId, opts = {}) {
+  const id = Number(boxId);
+  if (state.activeView !== 'product-detail') {
+    state.detailReturnView = state.activeView || 'rescuer';
+    state.detailReturnTab = state.rescuerTab || 'explore';
+    state.detailReturnScrollY = window.scrollY || 0;
+  }
+
+  if (!opts.skipHistory) {
+    try {
+      window.history.pushState({ view: 'product-detail', boxId: id }, '', `/product/${id}`);
+      state.pushedDetailInSession = true;
+    } catch {}
+  }
+
+  state.activeView = 'product-detail';
+  $$('.tab-btn[data-view]').forEach((b) => b.classList.remove('active'));
+  $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== 'view-product-detail'));
+  animatePanel($('#view-product-detail'));
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+
+  const root = $('#productDetailRoot');
+  root.innerHTML = renderProductDetailSkeleton();
+  $('#pdBackBtn')?.addEventListener('click', goBackFromProductDetail);
+
+  const reqSeq = ++productDetailReqSeq;
+  try {
+    const lat = state.smartProfile?.lat || 16.0738;
+    const lng = state.smartProfile?.lng || 108.1499;
+    const { box } = await api(`/api/boxes/${id}?lat=${lat}&lng=${lng}`);
+    if (reqSeq !== productDetailReqSeq) return;
+    state.currentDetailBox = box;
+    renderProductDetail(box, opts);
+  } catch (err) {
+    if (reqSeq !== productDetailReqSeq) return;
+    state.currentDetailBox = null;
+    const isGone = err.status === 404 || err.status === 410;
+    root.innerHTML = renderProductDetailError({
+      title: err.status === 410 ? 'Sản phẩm đã bị xóa' : isGone ? 'Không tìm thấy sản phẩm' : 'Không thể tải thông tin sản phẩm',
+      message: err.message || 'Vui lòng kiểm tra lại đường dẫn hoặc thử lại sau.',
+      canRetry: !isGone
+    });
+    $('#pdBackBtn')?.addEventListener('click', goBackFromProductDetail);
+    $('#pdErrorBackBtn')?.addEventListener('click', goBackFromProductDetail);
+    $('#pdExploreBtn')?.addEventListener('click', goBackFromProductDetail);
+    $('#pdRetryBtn')?.addEventListener('click', () => openProductDetail(id, { ...opts, skipHistory: true }));
+  }
+}
+
+function restoreFromProductDetail() {
+  const targetView = state.detailReturnView && state.detailReturnView !== 'product-detail' ? state.detailReturnView : 'rescuer';
+  state.activeView = targetView;
+  if (targetView === 'home') setMainNavActive('home');
+  else if (targetView === 'rescuer') setMainNavActive('shop');
+  else setMainNavActive('');
+  $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${targetView}`));
+  animatePanel($(`#view-${targetView}`));
+  if (targetView === 'rescuer' && state.map) {
+    setTimeout(() => {
+      state.map.invalidateSize();
+      updateMapLabelsVisibility();
+    }, 120);
+  }
+  const restoreY = state.detailReturnScrollY || 0;
+  requestAnimationFrame(() => {
+    window.scrollTo({ top: restoreY, behavior: 'auto' });
+  });
+}
+
+function goBackFromProductDetail() {
+  if (state.pushedDetailInSession && window.history.state?.view === 'product-detail') {
+    window.history.back();
+    return;
+  }
+  const fallbackUrl = state.detailReturnView === 'home' ? '/' : '/cua-hang';
+  try {
+    window.history.replaceState({ view: state.detailReturnView || 'rescuer' }, '', fallbackUrl);
+  } catch {}
+  state.pushedDetailInSession = false;
+  restoreFromProductDetail();
 }
 
 async function openBoxModal(boxId, opts = {}) {
-  try {
-    const { box } = await api(`/api/boxes/${boxId}`);
-    const breakdown = box.matchBreakdown || {};
-    const body = $('#boxModalBody');
-    body.innerHTML = `
-      <div class="modal-hero-img">
-        ${foodImg(box.imageUrl, box.category, box.title)}
-        <span class="discount-tag">-${Math.round((1 - box.rescuePrice / box.originalPrice) * 100)}%</span>
-      </div>
-      <div style="margin-top:12px">
-        <span class="pill-green">${esc(catLabel(box.category))} · ${box.matchScore ?? 85}% Smart Match</span>
-        <h2 style="margin:4px 0">${esc(box.title)}</h2>
-        <p class="muted" style="margin:0 0 10px">🏪 <strong>${esc(box.storeName)}</strong> — ${esc(box.storeAddress)} (${box.distanceKm} km)</p>
-        <p>${esc(box.description)}</p>
-        <div class="modal-price-row">
-          <span class="price-now">${fmtVnd(box.rescuePrice)}</span>
-          <span class="price-orig">${fmtVnd(box.originalPrice)}</span>
-          <span class="muted small-note">· Còn ${box.quantityLeft}/${box.quantityTotal} gói</span>
-        </div>
-        <div class="safety-banner">
-          <div><strong>🕒 Khung giờ nhận:</strong> ${esc(box.pickupStart)} – ${esc(box.pickupEnd)}</div>
-          <div><strong>⏳ Khuyến nghị dùng:</strong> ${esc(box.expiryNote)}</div>
-          <div><strong>❄️ Bảo quản:</strong> ${esc(box.storageCondition)}</div>
-          <div><strong>⚠️ Thành phần dị ứng:</strong> ${esc(box.allergens || 'Công bố tại cửa hàng')}</div>
-        </div>
-        <div class="card" style="padding:12px;background:#f8fbf9;box-shadow:none">
-          <strong style="font-size:0.84rem">Chi tiết điểm Smart Match (${box.matchScore ?? 0}/100):</strong>
-          <div class="small-note muted">
-            Khoảng cách: ${breakdown.distance ?? 0}/25 · Giá: ${breakdown.price ?? 0}/25 · Khung giờ: ${breakdown.timeWindow ?? 0}/20 · Loại: ${breakdown.category ?? 0}/20 · Sở thích: ${breakdown.preference ?? 0}/10
-          </div>
-        </div>
-
-        <!-- ===== CHỌN SỐ LƯỢNG + THANH TOÁN ===== -->
-        <div class="modal-qty-row" style="margin-top:14px">
-          <label style="font-size:0.9rem;font-weight:600">Số lượng gói
-            <span class="muted" style="font-weight:400">(còn ${box.quantityLeft})</span>
-          </label>
-          <div class="qty-control">
-            <button type="button" class="qty-btn" id="qtyDecBtn">−</button>
-            <input type="number" id="orderQty" min="1" max="${box.quantityLeft}" value="1" />
-            <button type="button" class="qty-btn" id="qtyIncBtn">+</button>
-          </div>
-        </div>
-
-        <!-- Giá hiển thị động -->
-        <div class="modal-price-block">
-          <span class="price-now" id="modalTotalPrice">${fmtVnd(box.rescuePrice)}</span>
-          <span class="price-orig">${fmtVnd(box.originalPrice)}</span>
-          <span class="discount-tag">-${Math.round((1 - box.rescuePrice / box.originalPrice) * 100)}%</span>
-          <span class="small-note muted" id="modalSavedLabel"> · Tiết kiệm ${fmtVnd(box.originalPrice - box.rescuePrice)}/gói</span>
-        </div>
-
-        <!-- Thanh toán (chỉ hiện khi Mua ngay) -->
-        <div id="modalPayBlock" class="modal-pay-block hidden">
-          <label style="font-size:0.88rem;font-weight:600;display:block;margin-bottom:4px">Phương thức thanh toán</label>
-          <select id="orderPay" class="cart-pay-select">
-            <option value="momo">💜 Ví MoMo (Mô phỏng)</option>
-            <option value="vnpay">🔵 VNPay QR (Mô phỏng)</option>
-            <option value="cash">💵 Tiền mặt tại quầy</option>
-          </select>
-        </div>
-
-        <!-- 2 nút hành động -->
-        <div class="modal-action-btns">
-          <button class="btn btn-secondary btn-action" id="modalAddCartBtn">
-            🛒 Thêm vào giỏ
-          </button>
-          <button class="btn btn-primary btn-action" id="modalBuyNowBtn">
-            ⚡ Mua ngay
-          </button>
-        </div>
-
-        <!-- Form ẩn để submit Mua ngay -->
-        <form id="checkoutForm" style="display:none"></form>
-      </div>`;
-
-    // ── Điều chỉnh số lượng ─────────────────────────────────────────────────
-    const qtyInput = $('#orderQty');
-    if (opts.initialQty) {
-      qtyInput.value = Math.max(1, Math.min(Number(opts.initialQty) || 1, box.quantityLeft));
-    }
-    function updateModalPrice() {
-      const q = Math.max(1, Math.min(Number(qtyInput.value) || 1, box.quantityLeft));
-      qtyInput.value = q;
-      $('#modalTotalPrice').textContent = fmtVnd(box.rescuePrice * q);
-      $('#modalSavedLabel').textContent = ` · Tiết kiệm ${fmtVnd((box.originalPrice - box.rescuePrice) * q)}`;
-    }
-    updateModalPrice();
-    $('#qtyDecBtn').addEventListener('click', () => { qtyInput.value = Math.max(1, Number(qtyInput.value) - 1); updateModalPrice(); });
-    $('#qtyIncBtn').addEventListener('click', () => { qtyInput.value = Math.min(box.quantityLeft, Number(qtyInput.value) + 1); updateModalPrice(); });
-    qtyInput.addEventListener('input', updateModalPrice);
-
-    // ── Thêm vào giỏ hàng ──────────────────────────────────────────────────
-    $('#modalAddCartBtn').addEventListener('click', async () => {
-      const qty = Math.max(1, Number(qtyInput.value) || 1);
-      if (!requireLoginForAction(box.id, qty, 'add_to_cart')) return;
-      try {
-        await api('/api/cart/add', { method: 'POST', body: { boxId: box.id, quantity: qty } });
-        toast(`🛒 Đã thêm "${box.title}" vào giỏ hàng!`);
-        $('#boxModal').classList.add('hidden');
-        bumpCartIcon();
-        await loadCart();
-      } catch (err) {
-        toast(err.message, true);
-      }
-    });
-
-    // ── Mua ngay ───────────────────────────────────────────────────────────
-    let buyNowMode = Boolean(opts.showBuyNow);
-    let buyNowIdemKey = null;
-    let buyNowSig = '';
-    if (buyNowMode) {
-      $('#modalPayBlock').classList.remove('hidden');
-      $('#modalBuyNowBtn').textContent = '✅ Xác nhận đặt & Nhận mã QR';
-    }
-    $('#modalBuyNowBtn').addEventListener('click', async () => {
-      const qty = Math.max(1, Number(qtyInput.value) || 1);
-      if (!requireLoginForAction(box.id, qty, 'buy_now')) return;
-      if (!buyNowMode) {
-        // Lần đầu bấm: hiện ô thanh toán
-        buyNowMode = true;
-        $('#modalPayBlock').classList.remove('hidden');
-        $('#modalBuyNowBtn').textContent = '✅ Xác nhận đặt & Nhận mã QR';
-        return;
-      }
-      // Lần hai bấm: đặt hàng
-      try {
-        const paymentMethod = $('#orderPay').value;
-        const sig = `${box.id}:${qty}:${paymentMethod}`;
-        if (!buyNowIdemKey || buyNowSig !== sig) {
-          buyNowIdemKey = createIdempotencyKey();
-          buyNowSig = sig;
-        }
-        const { order } = await api('/api/orders', {
-          method: 'POST',
-          headers: { 'Idempotency-Key': buyNowIdemKey },
-          body: { boxId: box.id, quantity: qty, paymentMethod }
-        });
-        buyNowIdemKey = null;
-        $('#boxModal').classList.add('hidden');
-        await loadRescuerWorkspace();
-        await showOrderSuccessModal([order]);
-      } catch (err) {
-        toast(err.message, true);
-      }
-    });
-
-    $('#boxModal').classList.remove('hidden');
-  } catch (err) {
-    toast(err.message, true);
-  }
+  return openProductDetail(boxId, opts);
 }
 
 /* ==================== ORDER SUCCESS MODAL ==================== */
@@ -2175,6 +3528,7 @@ async function loadAdminWorkspace() {
     </table>`;
 }
 
+<<<<<<< HEAD
 async function goHome() {
   ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#authModal'].forEach((sel) => {
     const el = $(sel);
@@ -2195,25 +3549,103 @@ async function goHome() {
 
   if (state.activeView !== 'rescuer') {
     await switchView('rescuer');
+=======
+const LEGAL_DOCS = {
+  privacy: {
+    title: '🔒 Chính sách bảo mật',
+    body: `
+      <p>LOOP Đà Nẵng cam kết bảo vệ thông tin tài khoản, vị trí và lịch sử giao dịch của người dùng.</p>
+      <ul>
+        <li>Mật khẩu được mã hóa một chiều và không bao giờ hiển thị công khai.</li>
+        <li>Tọa độ GPS của bạn chỉ được sử dụng để tính khoảng cách đến các cửa hàng gần nhất khi bạn cho phép.</li>
+        <li>Thông tin liên hệ chỉ phục vụ quá trình trao nhận thực phẩm giữa người dùng và cửa hàng.</li>
+      </ul>`
+  },
+  terms: {
+    title: '📜 Điều khoản sử dụng',
+    body: `
+      <p>Khi tham gia cộng đồng LOOP, người dùng và cửa hàng đồng thuận các nguyên tắc:</p>
+      <ul>
+        <li>Cửa hàng công bố trung thực thành phần, hạn dùng khuyến nghị và điều kiện bảo quản.</li>
+        <li>Người nhận đến đúng khung giờ công bố và xuất trình mã QR đơn hàng tại quầy.</li>
+        <li>Không sử dụng nền tảng cho các nội dung sai lệch hoặc sản phẩm kém chất lượng.</li>
+      </ul>`
+  },
+  safety: {
+    title: '🥗 Tiêu chuẩn an toàn thực phẩm',
+    body: `
+      <p>Mọi sản phẩm đăng trên LOOP đều phải còn hạn sử dụng an toàn và rõ nguồn gốc:</p>
+      <ul>
+        <li>Ghi rõ điều kiện bảo quản (nhiệt độ phòng, ngăn mát) và thời gian nên tiêu thụ.</li>
+        <li>Công bố các thành phần dễ gây dị ứng (gluten, sữa, trứng, hải sản, hạt...).</li>
+        <li>Khuyến khích kiểm tra kỹ thông tin tại trang chi tiết trước khi gửi yêu cầu nhận.</li>
+      </ul>`
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   }
-  switchRescuerTab('explore');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+function openLegalModal(docKey) {
+  const doc = LEGAL_DOCS[docKey];
+  const body = $('#legalModalBody');
+  if (!doc || !body) return;
+  body.innerHTML = `<h2 style="margin:0 0 10px">${doc.title}</h2><div class="lp-legal-content">${doc.body}</div>`;
+  $('#legalModal')?.classList.remove('hidden');
+}
+
+async function goHome() {
+  await navigateMainNav('home');
 }
 
 /* ==================== EVENT WIRING ==================== */
 function bindEvents() {
-  $('#brandHome').addEventListener('click', goHome);
+  $('#brandHome').addEventListener('click', () => navigateMainNav('home'));
   $('#brandHome').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      goHome();
+      navigateMainNav('home');
     }
   });
+<<<<<<< HEAD
   // Menu topbar riêng cho từng không gian vai trò
   $$('[data-buyer-tab]').forEach((btn) => btn.addEventListener('click', () => goBuyerTab(btn.dataset.buyerTab)));
   $$('[data-provider-tab]').forEach((btn) => btn.addEventListener('click', () => goProviderTab(btn.dataset.providerTab)));
   $$('[data-provider-goto]').forEach((btn) => btn.addEventListener('click', () => goProviderTab(btn.dataset.providerGoto)));
   $$('[data-admin-home]').forEach((btn) => btn.addEventListener('click', () => goHome()));
+=======
+  $$('#mainNav [data-nav]').forEach((btn) => {
+    btn.addEventListener('click', () => navigateMainNav(btn.dataset.nav));
+  });
+  $$('[data-footer-nav]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.footerNav;
+      if (target === 'store') switchView('store');
+      else navigateMainNav(target);
+    });
+  });
+  $$('[data-legal-doc]').forEach((btn) => {
+    btn.addEventListener('click', () => openLegalModal(btn.dataset.legalDoc));
+  });
+  $('#closeLegalModalBtn')?.addEventListener('click', () => $('#legalModal').classList.add('hidden'));
+  $('#legalModal')?.addEventListener('click', (e) => {
+    if (e.target === $('#legalModal')) $('#legalModal').classList.add('hidden');
+  });
+
+  // Landing Page CTA & Section Actions
+  $('#heroExploreBtn')?.addEventListener('click', () => navigateMainNav('shop'));
+  $('#heroLearnMoreBtn')?.addEventListener('click', () => {
+    $('#homeProblem')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  });
+  $('#homeViewAllShopBtn')?.addEventListener('click', () => navigateMainNav('shop'));
+  $('#ctaExploreBtn')?.addEventListener('click', () => navigateMainNav('shop'));
+  $('#ctaJoinBtn')?.addEventListener('click', () => {
+    if (state.token && state.user) {
+      navigateMainNav('shop');
+      return;
+    }
+    openAuthModal('register');
+  });
+
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   $$('[data-demo-role]').forEach((btn) =>
     btn.addEventListener('click', () => {
       setDemoFabOpen(false);
@@ -2236,21 +3668,38 @@ function bindEvents() {
   });
   $$('[data-rescuer-tab]').forEach((btn) => btn.addEventListener('click', () => switchRescuerTab(btn.dataset.rescuerTab)));
 
-  $('#findFoodNowBtn').addEventListener('click', () => goToFoodList());
-  $('#homeSeeAllBtn').addEventListener('click', () => goToFoodList({ category: 'all' }));
-  $('#exploreCoffeeBtn').addEventListener('click', () => goToFoodList({ category: 'Cafe Box' }));
-  $('#homeCatGrid').addEventListener('click', (e) => {
+  $('#findFoodNowBtn')?.addEventListener('click', () => goToFoodList());
+  $('#homeCatGrid')?.addEventListener('click', (e) => {
     const card = e.target.closest('[data-home-cat]');
     if (!card) return;
     goToFoodList({ category: card.dataset.homeCat });
   });
-  document.querySelector('.home-landing')?.addEventListener('click', (e) => {
+  $('#view-home')?.addEventListener('click', (e) => {
     if (e.target.closest('[data-home-retry]')) {
       loadHomeShowcase();
       return;
     }
-    const openBtn = e.target.closest('[data-home-open]');
-    if (openBtn) openBoxModal(Number(openBtn.dataset.homeOpen));
+    const favBtn = e.target.closest('[data-fav-box]');
+    if (favBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleFavorite(Number(favBtn.dataset.favBox), favBtn);
+      return;
+    }
+    const openEl = e.target.closest('[data-open-box], [data-home-open]');
+    if (openEl) {
+      const id = Number(openEl.dataset.openBox || openEl.dataset.homeOpen);
+      if (id) openProductDetail(id);
+    }
+  });
+  $('#view-home')?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.closest('[data-fav-box]')) return;
+    const card = e.target.closest('.home-product[data-open-box]');
+    if (card) {
+      e.preventDefault();
+      openProductDetail(Number(card.dataset.openBox));
+    }
   });
 
   $('#openSmartMatchBtn').addEventListener('click', () => $('#smartMatchPanel').classList.remove('hidden'));
@@ -2298,6 +3747,10 @@ function bindEvents() {
     $(id).addEventListener('input', loadStoresAndBoxes);
     $(id).addEventListener('change', loadStoresAndBoxes);
   });
+  $('#filterStatus')?.addEventListener('change', () => {
+    applyClientBoxFilters();
+    renderBoxes();
+  });
   $('#mysterySpinBtn').addEventListener('click', mysterySpin);
   $('#favFilterChip').addEventListener('click', () => {
     state.favOnly = !state.favOnly;
@@ -2305,6 +3758,29 @@ function bindEvents() {
     renderBoxes();
   });
   updateFavChip();
+
+  // Vietnam Store Map controls
+  $('#mapStoreSearch')?.addEventListener('input', () => refreshStoreMapFilterView(false));
+  $('#mapProvinceFilter')?.addEventListener('change', () => {
+    populateMapFilters(state.stores || []);
+    refreshStoreMapFilterView(true);
+  });
+  $('#mapDistrictFilter')?.addEventListener('change', () => refreshStoreMapFilterView(true));
+  $$('[data-map-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => applyMapPreset(btn.dataset.mapPreset, true));
+  });
+  $('#mapLocateMeBtn')?.addEventListener('click', locateCurrentUser);
+  $('#mapStreetLayerToggle')?.addEventListener('change', syncStreetUnderlayVisibility);
+  $('#mapFullscreenBtn')?.addEventListener('click', () => {
+    const wrap = $('#vnMapCanvasWrap');
+    if (!wrap) return;
+    const isExpanded = wrap.classList.toggle('is-expanded');
+    $('#mapFullscreenBtn').textContent = isExpanded ? '✕ Thu gọn' : '⛶';
+    setTimeout(() => {
+      state.map?.invalidateSize();
+      updateMapLabelsVisibility();
+    }, 150);
+  });
 
   // Notifications drawer
   $('#notifToggleBtn').addEventListener('click', () => {
@@ -2325,7 +3801,20 @@ function bindEvents() {
 
   // Modals
   $('#closeBoxModalBtn').addEventListener('click', () => $('#boxModal').classList.add('hidden'));
+<<<<<<< HEAD
   $('#authModalBtn').addEventListener('click', () => openAuthModal({ tab: 'login', portal: 'buyer' }));
+=======
+  $('#closeStoreModalBtn')?.addEventListener('click', () => $('#storeDetailModal').classList.add('hidden'));
+  $('#storeDetailModal')?.addEventListener('click', (e) => {
+    if (e.target === $('#storeDetailModal')) $('#storeDetailModal').classList.add('hidden');
+  });
+  $('#closeContactModalBtn')?.addEventListener('click', () => $('#contactSellerModal').classList.add('hidden'));
+  $('#contactSellerModal')?.addEventListener('click', (e) => {
+    if (e.target === $('#contactSellerModal')) $('#contactSellerModal').classList.add('hidden');
+  });
+  $('#headerLoginBtn')?.addEventListener('click', () => openAuthModal('login'));
+  $('#headerRegisterBtn')?.addEventListener('click', () => openAuthModal('register'));
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   $('#closeAuthModalBtn').addEventListener('click', () => $('#authModal').classList.add('hidden'));
   $('#authModal').addEventListener('click', (e) => {
     if (e.target === $('#authModal')) $('#authModal').classList.add('hidden');
@@ -2334,6 +3823,9 @@ function bindEvents() {
     if (e.key === 'Escape') {
       $('#authModal').classList.add('hidden');
       $('#boxModal').classList.add('hidden');
+      $('#storeDetailModal')?.classList.add('hidden');
+      $('#contactSellerModal')?.classList.add('hidden');
+      $('#legalModal')?.classList.add('hidden');
       $('#cartDrawer').classList.add('hidden');
       $('#notifDrawer').classList.add('hidden');
       $('#userDropdown')?.classList.add('hidden');
@@ -2345,7 +3837,11 @@ function bindEvents() {
   $('#userPill')?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (!state.user) {
+<<<<<<< HEAD
       openAuthModal({ tab: 'login', portal: 'buyer' });
+=======
+      openAuthModal('login');
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
       return;
     }
     const menu = $('#userDropdown');
@@ -2429,14 +3925,21 @@ function bindEvents() {
     btn.addEventListener('click', async () => {
       $('#userDropdown')?.classList.add('hidden');
       $('#userPill')?.setAttribute('aria-expanded', 'false');
-      await switchView(btn.dataset.userView);
+      const v = btn.dataset.userView;
+      if (v === 'home') await navigateMainNav('home');
+      else if (v === 'rescuer') await navigateMainNav('shop');
+      else await switchView(v);
     });
   });
 
   $('#headerAccountBtn')?.addEventListener('click', () => {
     $('#userDropdown')?.classList.add('hidden');
     $('#userPill')?.setAttribute('aria-expanded', 'false');
+<<<<<<< HEAD
     openAuthModal({ tab: 'login' });
+=======
+    openAuthModal('login');
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
   });
 
   $('#headerLogoutBtn')?.addEventListener('click', () => {
@@ -2497,7 +4000,29 @@ function bindEvents() {
     });
   });
 
-  $('#regPassword').addEventListener('input', (e) => evaluatePasswordStrength(e.target.value));
+  function updatePwConfirmHint() {
+    const hint = $('#pwConfirmHint');
+    if (!hint) return;
+    const pw = $('#regPassword')?.value || '';
+    const confirmPw = $('#regPasswordConfirm')?.value || '';
+    if (!confirmPw) {
+      hint.className = 'small-note muted';
+      hint.textContent = '';
+      return;
+    }
+    if (pw === confirmPw) {
+      hint.className = 'small-note ok-text';
+      hint.textContent = '✓ Mật khẩu khớp';
+    } else {
+      hint.className = 'small-note error-text';
+      hint.textContent = 'Mật khẩu chưa khớp';
+    }
+  }
+  $('#regPassword').addEventListener('input', (e) => {
+    evaluatePasswordStrength(e.target.value);
+    updatePwConfirmHint();
+  });
+  $('#regPasswordConfirm')?.addEventListener('input', updatePwConfirmHint);
   initPhoneCountrySelector();
   $('#regPhone')?.addEventListener('input', () => validateRegisterPhoneInstant(false));
   $('#regPhone')?.addEventListener('blur', () => validateRegisterPhoneInstant(true));
@@ -2509,6 +4034,12 @@ function bindEvents() {
   $('#loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     showAuthError('');
+    const submitBtn = $('#loginSubmitBtn');
+    const origHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span>Đang đăng nhập...</span>';
+    }
     try {
       const data = await api('/api/auth/login', {
         method: 'POST',
@@ -2519,9 +4050,32 @@ function bindEvents() {
       localStorage.setItem('loop_token', state.token);
       updateUserHeader();
       $('#authModal').classList.add('hidden');
+<<<<<<< HEAD
       await enterSpaceAfterAuth(data.user, `Xin chào ${data.user.name}!`);
+=======
+      toast(`Xin chào ${data.user.name}!`);
+      await loadFavoritesFromServer();
+      await loadCart();
+      if (state.pendingPurchaseAction) {
+        if (state.activeView !== 'product-detail') {
+          await switchView('rescuer');
+        }
+        await restorePendingPurchaseAction();
+      } else if (data.user.role === 'store' || data.user.role === 'admin') {
+        await switchView(data.user.role);
+      } else if (state.activeView === 'rescuer') {
+        await loadRescuerWorkspace();
+      } else {
+        await loadPublicStats();
+      }
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
     } catch (err) {
       showAuthError(err.message);
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = origHtml;
+      }
     }
   });
 
@@ -2542,6 +4096,12 @@ function bindEvents() {
       showAuthError('Số điện thoại chưa đúng định dạng quốc gia đã chọn.');
       return;
     }
+    const submitBtn = $('#registerSubmitBtn');
+    const origHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span>Đang tạo tài khoản...</span>';
+    }
     try {
       const data = await api('/api/auth/register', {
         method: 'POST',
@@ -2560,9 +4120,32 @@ function bindEvents() {
       localStorage.setItem('loop_token', state.token);
       updateUserHeader();
       $('#authModal').classList.add('hidden');
+<<<<<<< HEAD
       await enterSpaceAfterAuth(data.user, 'Đăng ký thành công!');
+=======
+      toast('Đăng ký thành công! Chào mừng bạn đến với LOOP Đà Nẵng.');
+      await loadFavoritesFromServer();
+      await loadCart();
+      if (state.pendingPurchaseAction) {
+        if (state.activeView !== 'product-detail') {
+          await switchView('rescuer');
+        }
+        await restorePendingPurchaseAction();
+      } else if (data.user.role === 'store' || data.user.role === 'admin') {
+        await switchView(data.user.role);
+      } else if (state.activeView === 'rescuer') {
+        await loadRescuerWorkspace();
+      } else {
+        await loadPublicStats();
+      }
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
     } catch (err) {
       showAuthError(err.message);
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = origHtml;
+      }
     }
   });
 
@@ -2949,7 +4532,11 @@ function bindCartEvents() {
   let cartCheckoutSig = '';
   $('#cartCheckoutBtn').addEventListener('click', async () => {
     if (!state.token || !state.user) {
+<<<<<<< HEAD
       openAuthModal({ tab: 'login', portal: 'buyer' });
+=======
+      openAuthModal('login');
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
       toast('Vui lòng đăng nhập để thanh toán.');
       return;
     }
@@ -2978,15 +4565,62 @@ function bindCartEvents() {
   });
 }
 
-/* ==================== BOOT ==================== */
+/* ==================== BOOT & ROUTING ==================== */
+function getRouteProductId() {
+  const pathMatch = /^\/product\/(\d+)\/?$/.exec(window.location.pathname);
+  if (pathMatch) return Number(pathMatch[1]);
+  const qId = new URLSearchParams(window.location.search).get('product');
+  return qId && /^\d+$/.test(qId) ? Number(qId) : null;
+}
+
+function getRouteTarget() {
+  const pid = getRouteProductId();
+  if (pid) return { type: 'product-detail', productId: pid };
+  const p = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (p === '/cua-hang' || p === '/shop' || p === '/explore') return { type: 'nav', nav: 'shop' };
+  if (p === '/cach-hoat-dong') return { type: 'nav', nav: 'how-it-works' };
+  if (p === '/ve-chung-toi') return { type: 'nav', nav: 'about' };
+  if (p === '/doi-tac' || p === '/store') return { type: 'view', view: 'store' };
+  if (p === '/admin') return { type: 'view', view: 'admin' };
+  if (p === '/profile') return { type: 'view', view: 'profile' };
+  return { type: 'nav', nav: 'home' };
+}
+
+window.addEventListener('popstate', () => {
+  const target = getRouteTarget();
+  if (target.type === 'product-detail') {
+    openProductDetail(target.productId, { skipHistory: true });
+  } else if (state.activeView === 'product-detail' && ((target.nav === 'shop' && state.detailReturnView === 'rescuer') || (target.nav === 'home' && state.detailReturnView === 'home'))) {
+    restoreFromProductDetail();
+  } else if (target.type === 'nav') {
+    navigateMainNav(target.nav, { skipHistory: true, noScroll: target.nav === 'home' });
+  } else if (target.type === 'view') {
+    switchView(target.view, { keepUrl: true });
+  }
+});
+
 (async function boot() {
   bindEvents();
   bindCartEvents();
   bindCategoryPanel();
   bindOrdersUI();
   await ensureSession();
+<<<<<<< HEAD
   applyRoleSpace();
   // Mở đúng không gian theo vai trò của phiên hiện tại (Người mua / Đối tác Cửa hàng / Quản trị)
   await switchView(SPACE_HOME_VIEW[currentSpace()]);
   await loadCart(); // Load giỏ hàng lúc khởi động để hiển thị badge
+=======
+  const target = getRouteTarget();
+  if (target.type === 'product-detail') {
+    await Promise.all([loadRescuerWorkspace(), loadCart()]);
+    await openProductDetail(target.productId, { skipHistory: true });
+  } else if (target.type === 'nav') {
+    await Promise.all([loadNotifications(), loadCart()]);
+    await navigateMainNav(target.nav, { skipHistory: true, noScroll: target.nav === 'home' });
+  } else if (target.type === 'view') {
+    await Promise.all([loadNotifications(), loadCart()]);
+    await switchView(target.view, { keepUrl: true });
+  }
+>>>>>>> f3db64076bee9d161b549908b246386fc2ed7a93
 })();
