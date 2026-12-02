@@ -69,26 +69,42 @@ storeRouter.get('/dashboard', requireRole('store', 'admin'), (req, res) => {
 });
 
 storeRouter.post('/register', requireAuth, (req, res) => {
-  const { name, category = 'bakery', district = 'Hải Châu', address, lat, lng, phone = '', description = '' } = req.body || {};
+  const {
+    name,
+    category = 'bakery',
+    province = 'TP. Đà Nẵng',
+    district = 'Hải Châu',
+    address,
+    lat,
+    lng,
+    phone = '',
+    description = ''
+  } = req.body || {};
   if (!name || !address) {
-    return res.status(400).json({ error: 'Vui lòng nhập tên cửa hàng và địa chỉ tại Đà Nẵng.' });
+    return res.status(400).json({ error: 'Vui lòng nhập tên cửa hàng và địa chỉ.' });
   }
-  const DANANG_DISTRICT_COORDS = {
-    'Liên Chiểu': [16.0762, 108.1518],
-    'Hải Châu': [16.0678, 108.2245],
-    'Thanh Khê': [16.0645, 108.1879],
-    'Sơn Trà': [16.0752, 108.2398],
-    'Ngũ Hành Sơn': [16.0485, 108.2412],
-    'Cẩm Lệ': [16.0188, 108.2125]
-  };
-  const fallbackCoord = DANANG_DISTRICT_COORDS[district] || [16.0678, 108.2208];
-  const finalLat = Number(lat || fallbackCoord[0]);
-  const finalLng = Number(lng || fallbackCoord[1]);
+  const hasLatLng =
+    lat !== undefined && lat !== null && lat !== '' &&
+    lng !== undefined && lng !== null && lng !== '' &&
+    Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
+  const finalLat = hasLatLng ? Number(lat) : null;
+  const finalLng = hasLatLng ? Number(lng) : null;
 
   const info = db.prepare(`
-    INSERT INTO stores (ownerUserId, name, category, district, address, lat, lng, phone, description, verified)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-  `).run(req.user.id, String(name).trim(), String(category), String(district), String(address).trim(), finalLat, finalLng, String(phone), String(description));
+    INSERT INTO stores (ownerUserId, name, category, province, district, address, lat, lng, phone, description, verified)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
+  `).run(
+    req.user.id,
+    String(name).trim(),
+    String(category),
+    String(province || 'TP. Đà Nẵng').trim(),
+    String(district).trim(),
+    String(address).trim(),
+    finalLat,
+    finalLng,
+    String(phone),
+    String(description)
+  );
 
   if (req.user.role === 'rescuer') {
     db.prepare("UPDATE users SET role = 'store' WHERE id = ?").run(req.user.id);
@@ -102,15 +118,21 @@ storeRouter.put('/stores/:storeId', requireRole('store', 'admin'), (req, res) =>
   if (store === null) return res.status(404).json({ error: 'Không tìm thấy cửa hàng.' });
   if (store === undefined) return res.status(403).json({ error: 'Không có quyền chỉnh sửa cửa hàng này.' });
 
-  const { name, address, phone, description } = req.body || {};
+  const { name, province, district, address, phone, description, lat, lng } = req.body || {};
+  const nextLat = lat === null ? null : (lat !== undefined && lat !== '' && Number.isFinite(Number(lat)) ? Number(lat) : store.lat);
+  const nextLng = lng === null ? null : (lng !== undefined && lng !== '' && Number.isFinite(Number(lng)) ? Number(lng) : store.lng);
   db.prepare(`
-    UPDATE stores SET name = ?, address = ?, phone = ?, description = ?
+    UPDATE stores SET name = ?, province = ?, district = ?, address = ?, phone = ?, description = ?, lat = ?, lng = ?
     WHERE id = ?
   `).run(
     String(name || store.name).trim(),
+    String(province || store.province || 'TP. Đà Nẵng').trim(),
+    String(district || store.district).trim(),
     String(address || store.address).trim(),
     String(phone ?? store.phone),
     String(description ?? store.description),
+    nextLat,
+    nextLng,
     store.id
   );
   return res.json({ store: db.prepare('SELECT * FROM stores WHERE id = ?').get(store.id) });

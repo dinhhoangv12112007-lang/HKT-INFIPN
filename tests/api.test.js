@@ -669,3 +669,84 @@ test('Product detail API: multi-image, seller metadata, missing/removed/sold_out
   const spaHtml = await spaRes.text();
   assert.ok(spaHtml.includes('view-product-detail'));
 });
+
+test('Vietnam GIS GeoJSON assets & Store Map APIs: provinces, borders, Hoàng Sa/Trường Sa, store filters & missing coords', async () => {
+  // 1. Verify GeoJSON files are served and contain verified Vietnam provinces, borders, and islands
+  const [provRes, borderRes, outlineRes, neighborRes] = await Promise.all([
+    fetch(`${baseUrl}/data/vietnam-provinces.geojson`),
+    fetch(`${baseUrl}/data/vietnam-borders.geojson`),
+    fetch(`${baseUrl}/data/vietnam-outline.geojson`),
+    fetch(`${baseUrl}/data/region-neighbors.geojson`)
+  ]);
+  assert.equal(provRes.status, 200);
+  assert.equal(borderRes.status, 200);
+  assert.equal(outlineRes.status, 200);
+  assert.equal(neighborRes.status, 200);
+
+  const provJson = await provRes.json();
+  const borderJson = await borderRes.json();
+  assert.equal(provJson.features.length, 65);
+  const hoangSa = provJson.features.find((f) => f.properties.archipelago === 'hoang_sa');
+  const truongSa = provJson.features.find((f) => f.properties.archipelago === 'truong_sa');
+  assert.ok(hoangSa && hoangSa.geometry.coordinates.length === 22);
+  assert.ok(truongSa && truongSa.geometry.coordinates.length === 304);
+
+  const partners = new Set(borderJson.features.map((f) => f.properties.partner));
+  assert.ok(partners.has('China'));
+  assert.ok(partners.has('Laos'));
+  assert.ok(partners.has('Cambodia'));
+
+  // 2. Store listing API returns coordinates, owner info, province, and supports search/province/district filters
+  const allStores = await req('/api/stores');
+  assert.equal(allStores.status, 200);
+  assert.ok(allStores.data.stores.length >= 6);
+  const firstStore = allStores.data.stores[0];
+  assert.equal(firstStore.hasCoordinates, true);
+  assert.ok(firstStore.province);
+  assert.ok('ownerName' in firstStore);
+  assert.ok('ownerAvatar' in firstStore);
+
+  const filteredDistrict = await req('/api/stores?district=Hải%20Châu');
+  assert.equal(filteredDistrict.status, 200);
+  assert.ok(filteredDistrict.data.stores.length > 0);
+  assert.ok(filteredDistrict.data.stores.every((s) => s.district === 'Hải Châu'));
+
+  // 3. Store detail API returns store & active boxes
+  const storeDetail = await req(`/api/stores/${firstStore.id}`);
+  assert.equal(storeDetail.status, 200);
+  assert.equal(storeDetail.data.store.id, firstStore.id);
+  assert.ok(Array.isArray(storeDetail.data.boxes));
+
+  // 4. Registering a store without coordinates preserves null (no fake coordinates), and /api/stores marks hasCoordinates: false
+  const storeLogin = await req('/api/auth/demo-login', { method: 'POST', body: { role: 'store' } });
+  const adminLogin = await req('/api/auth/login', { method: 'POST', body: { email: 'admin@loop.dn', password: 'loop2026' } });
+  const regNoCoord = await req('/api/store/register', {
+    method: 'POST',
+    token: storeLogin.data.token,
+    body: {
+      name: 'Cửa hàng Chưa Có GPS — Huế',
+      category: 'cafe',
+      province: 'Thừa Thiên Huế',
+      district: 'TP. Huế',
+      address: '15 Lê Lợi, TP. Huế'
+    }
+  });
+  assert.equal(regNoCoord.status, 201);
+  assert.equal(regNoCoord.data.store.lat, null);
+  assert.equal(regNoCoord.data.store.lng, null);
+
+  await req(`/api/admin/stores/${regNoCoord.data.store.id}/verify`, {
+    method: 'PATCH',
+    token: adminLogin.data.token,
+    body: { verified: true }
+  });
+
+  const hueStores = await req('/api/stores?province=Thừa%20Thiên%20Huế');
+  assert.equal(hueStores.status, 200);
+  const foundNoCoord = hueStores.data.stores.find((s) => s.id === regNoCoord.data.store.id);
+  assert.ok(foundNoCoord);
+  assert.equal(foundNoCoord.hasCoordinates, false);
+  assert.equal(foundNoCoord.lat, null);
+  assert.equal(foundNoCoord.lng, null);
+  assert.equal(foundNoCoord.distanceKm, null);
+});

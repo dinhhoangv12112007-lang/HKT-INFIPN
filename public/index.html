@@ -73,10 +73,11 @@
         </div>
       </div>
 
-      <nav class="role-tabs" aria-label="Chuyển không gian vai trò">
-        <button class="tab-btn active" id="navHomeBtn" data-view="rescuer" type="button" title="Quay về trang chủ"><span class="tab-ico" aria-hidden="true">🏠</span> Trang chủ</button>
-        <button class="tab-btn" data-view="store" type="button"><span class="tab-ico" aria-hidden="true">🏪</span> Cửa hàng (Provider)</button>
-        <button class="tab-btn" data-view="admin" type="button"><span class="tab-ico" aria-hidden="true">🛡️</span> Quản trị viên</button>
+      <nav class="role-tabs main-nav" id="mainNav" aria-label="Điều hướng chính">
+        <button class="tab-btn active" id="navHomeBtn" data-nav="home" type="button"><span class="tab-ico" aria-hidden="true">🏠</span> Trang chủ</button>
+        <button class="tab-btn" id="navShopBtn" data-nav="shop" type="button"><span class="tab-ico" aria-hidden="true">🛍️</span> Cửa hàng</button>
+        <button class="tab-btn" id="navHowBtn" data-nav="how-it-works" type="button"><span class="tab-ico" aria-hidden="true">⚙️</span> Cách hoạt động</button>
+        <button class="tab-btn" id="navAboutBtn" data-nav="about" type="button"><span class="tab-ico" aria-hidden="true">🌱</span> Về chúng tôi</button>
       </nav>
 
       <div class="topbar-actions">
@@ -101,8 +102,9 @@
             </div>
             <div class="user-dropdown-divider"></div>
             <button type="button" class="user-dropdown-item" id="headerProfileBtn" role="menuitem">👤 Hồ sơ cá nhân</button>
-            <button type="button" class="user-dropdown-item" data-user-view="rescuer" role="menuitem">🏠 Trang chủ (Khám phá)</button>
-            <button type="button" class="user-dropdown-item" data-user-view="store" role="menuitem">🏪 Cửa hàng (Provider)</button>
+            <button type="button" class="user-dropdown-item" data-user-view="home" role="menuitem">🏠 Trang chủ (Giới thiệu)</button>
+            <button type="button" class="user-dropdown-item" data-user-view="rescuer" role="menuitem">🛍️ Cửa hàng thực phẩm</button>
+            <button type="button" class="user-dropdown-item" data-user-view="store" role="menuitem">🏪 Kênh đối tác (Đăng món)</button>
             <button type="button" class="user-dropdown-item" data-user-view="admin" role="menuitem">🛡️ Quản trị viên</button>
             <div class="user-dropdown-divider"></div>
             <button type="button" class="user-dropdown-item" id="headerAccountBtn" role="menuitem">🔑 Chuyển tài khoản</button>
@@ -206,15 +208,331 @@
   <!-- ==================== END GIỎ HÀNG DRAWER ==================== -->
 
   <main class="container main-content">
-    <!-- ==================== VIEW 1: FOOD RESCUER ==================== -->
-    <section id="view-rescuer" class="view-section">
-      <!-- Hero + Community Impact Strip -->
+    <!-- ==================== VIEW 0: TRANG CHỦ — GIỚI THIỆU DỰ ÁN LOOP ==================== -->
+    <section id="view-home" class="view-section" aria-label="Trang chủ giới thiệu dự án LOOP">
+      <!-- Phần 1: Hero Banner -->
+      <section class="lp-hero" id="homeHero" aria-labelledby="lpHeroTitle">
+        <div class="lp-hero-copy">
+          <span class="pill-green">♻️ Nền tảng kết nối cộng đồng · Vì một lối sống không lãng phí</span>
+          <h1 id="lpHeroTitle">Đừng để thực phẩm tốt trở thành lãng phí.</h1>
+          <p class="lp-hero-lead">
+            LOOP kết nối những cửa hàng, nhà cung cấp và cộng đồng để chia sẻ thực phẩm còn giá trị sử dụng, góp phần giảm lãng phí và xây dựng một cộng đồng bền vững hơn.
+          </p>
+          <div class="lp-hero-actions">
+            <button type="button" class="btn btn-primary lp-cta-lg" id="heroExploreBtn">🛍️ Khám phá thực phẩm</button>
+            <button type="button" class="btn btn-secondary lp-cta-lg" id="heroLearnMoreBtn">🌱 Tìm hiểu về LOOP</button>
+          </div>
+          <div class="lp-hero-highlights">
+            <span>✓ Thực phẩm còn hạn sử dụng &amp; rõ nguồn gốc</span>
+            <span>✓ Kết nối trực tiếp cửa hàng địa phương</span>
+            <span>✓ Trao nhận minh bạch qua mã QR</span>
+          </div>
+        </div>
+        <div class="lp-hero-visual" aria-hidden="true">
+          <div class="lp-collage-grid">
+            <figure class="lp-collage-card is-tall">
+              <img src="/assets/food/bakery/bakery-pastry-kraft-box-01.png" alt="Bánh tươi cuối ngày được chia sẻ trên LOOP" />
+              <figcaption>🥐 Tiệm bánh địa phương</figcaption>
+            </figure>
+            <figure class="lp-collage-card">
+              <img src="/assets/food/healthy/healthy-box-salad-ga-ngo-01.png" alt="Thực phẩm tươi ngon sử dụng trong ngày" />
+              <figcaption>🥗 Đồ ăn tươi sạch</figcaption>
+            </figure>
+            <figure class="lp-collage-card">
+              <img src="/assets/food/cafe/cafe-box-hop-qua-ca-phe-01.png" alt="Đồ uống và bánh ngọt từ quán cà phê cộng đồng" />
+              <figcaption>☕ Cộng đồng sẻ chia</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <!-- Phần 2: Thực trạng lãng phí thực phẩm -->
+      <section class="lp-section lp-problem" id="homeProblem" aria-labelledby="lpProblemTitle">
+        <header class="lp-section-head">
+          <span class="home-kicker">Thực trạng &amp; Lý do LOOP ra đời</span>
+          <h2 id="lpProblemTitle">Thực trạng lãng phí thực phẩm hiện nay</h2>
+          <p>Mỗi ngày, hàng triệu phần ăn vẫn còn chất lượng tốt bị loại bỏ trong khi nhiều người vẫn cần nguồn thực phẩm hợp lý.</p>
+        </header>
+
+        <div class="lp-problem-layout">
+          <div class="lp-problem-points">
+            <article class="lp-info-card">
+              <span class="lp-ico-badge">🥖</span>
+              <div>
+                <h3>Thực phẩm còn giá trị bị bỏ đi</h3>
+                <p>Bánh tươi, cơm hộp, rau củ và đồ uống cuối ngày tại các cửa hàng vẫn đảm bảo chất lượng nhưng khó tiêu thụ hết trước giờ đóng cửa.</p>
+              </div>
+            </article>
+            <article class="lp-info-card">
+              <span class="lp-ico-badge">🏪</span>
+              <div>
+                <h3>Cửa hàng thiếu kênh kết nối kịp thời</h3>
+                <p>Các tiệm bánh, quán ăn và nhà cung cấp địa phương chưa có một nền tảng tập trung để công bố nhanh thực phẩm dư thừa tới người ở gần.</p>
+              </div>
+            </article>
+            <article class="lp-info-card">
+              <span class="lp-ico-badge">🤝</span>
+              <div>
+                <h3>Nhu cầu tiếp cận thực phẩm hợp lý</h3>
+                <p>Sinh viên, người lao động và hộ gia đình luôn tìm kiếm nguồn thực phẩm an toàn, minh bạch với mức chi phí tiết kiệm hơn.</p>
+              </div>
+            </article>
+          </div>
+
+          <aside class="card lp-infographic" aria-label="Số liệu thực trạng lãng phí thực phẩm từ nguồn uy tín">
+            <div class="lp-infographic-head">
+              <h3>📊 Bức tranh lãng phí thực phẩm toàn cầu</h3>
+              <span class="badge-soft">Số liệu đã kiểm chứng</span>
+            </div>
+            <div class="lp-stat-grid-2">
+              <div class="lp-metric-tile">
+                <div class="lp-metric-num">1,05 tỷ tấn</div>
+                <div class="lp-metric-lbl">Thực phẩm bị lãng phí mỗi năm (~19% nguồn cung tới người tiêu dùng)</div>
+              </div>
+              <div class="lp-metric-tile">
+                <div class="lp-metric-num">8–10%</div>
+                <div class="lp-metric-lbl">Tổng phát thải khí nhà kính toàn cầu liên quan đến thất thoát &amp; lãng phí thực phẩm</div>
+              </div>
+            </div>
+            <div class="lp-sector-bars">
+              <div class="lp-sector-title">Phân bổ lãng phí thực phẩm theo khu vực phát sinh (UNEP 2024):</div>
+              <div class="bar-row"><span>Hộ gia đình</span><div class="bar-track"><div class="bar-fill" style="width:60%"></div></div><span>60%</span></div>
+              <div class="bar-row"><span>Dịch vụ ăn uống</span><div class="bar-track"><div class="bar-fill" style="width:27%;background:#FF6B35"></div></div><span>27%</span></div>
+              <div class="bar-row"><span>Bán lẻ &amp; cửa hàng</span><div class="bar-track"><div class="bar-fill" style="width:13%;background:#0F5132"></div></div><span>13%</span></div>
+            </div>
+            <p class="lp-source-note">
+              Nguồn tham khảo: <strong>UNEP Food Waste Index Report 2024</strong> (1,05 tỷ tấn/năm; &gt;1 tỷ bữa ăn/ngày tại hộ gia đình; 290 triệu tấn từ dịch vụ ăn uống; 131 triệu tấn từ bán lẻ) và <strong>FAO</strong> (~13% lương thực thất thoát trước khâu bán lẻ).
+            </p>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Phần 3: LOOP đã tạo ra những giá trị gì? -->
+      <section class="lp-section lp-impact" id="homeImpact" aria-labelledby="lpImpactTitle">
+        <header class="lp-section-head">
+          <div>
+            <span class="home-kicker">Tác động cộng đồng ghi nhận trên hệ thống</span>
+            <h2 id="lpImpactTitle">LOOP đã tạo ra những giá trị gì?</h2>
+            <p>Số liệu được tổng hợp trực tiếp từ cơ sở dữ liệu hoạt động của hệ thống LOOP.</p>
+          </div>
+          <span class="pill-green" id="lpImpactSourceBadge">🔄 Đang đồng bộ dữ liệu thực tế...</span>
+        </header>
+
+        <div class="lp-impact-kpis" id="lpImpactKpis">
+          <article class="card lp-kpi-card">
+            <div class="lp-kpi-ico">📦</div>
+            <div class="stat-val" id="lpStatShared">--</div>
+            <div class="stat-lbl">Tổng phần thực phẩm đã chia sẻ</div>
+          </article>
+          <article class="card lp-kpi-card">
+            <div class="lp-kpi-ico">♻️</div>
+            <div class="stat-val" id="lpStatRescued">--</div>
+            <div class="stat-lbl">Phần thực phẩm đã giải cứu</div>
+          </article>
+          <article class="card lp-kpi-card">
+            <div class="lp-kpi-ico">🏪</div>
+            <div class="stat-val" id="lpStatStores">--</div>
+            <div class="stat-lbl">Cửa hàng / nhà cung cấp tham gia</div>
+          </article>
+          <article class="card lp-kpi-card">
+            <div class="lp-kpi-ico">👥</div>
+            <div class="stat-val" id="lpStatUsers">--</div>
+            <div class="stat-lbl">Thành viên cộng đồng kết nối</div>
+          </article>
+          <article class="card lp-kpi-card">
+            <div class="lp-kpi-ico">🌿</div>
+            <div class="stat-val" id="lpStatKg">-- kg</div>
+            <div class="stat-lbl" id="lpStatKgNote">Thực phẩm giảm lãng phí</div>
+          </article>
+        </div>
+
+        <div class="card lp-impact-chart-card">
+          <div class="lp-chart-head">
+            <h3>📈 Cơ cấu thực phẩm đang mở chia sẻ theo danh mục (Dữ liệu thực tế)</h3>
+            <span class="small-note muted" id="lpSavedVndNote">Đang tính giá trị tiết kiệm cộng đồng...</span>
+          </div>
+          <div id="lpCategoryChart" class="lp-category-chart">
+            <p class="muted small-note">Đang tải biểu đồ từ cơ sở dữ liệu...</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Phần 4: LOOP hoạt động như thế nào? -->
+      <section class="lp-section lp-how" id="homeHowItWorks" aria-labelledby="lpHowTitle">
+        <header class="lp-section-head">
+          <span class="home-kicker">Quy trình đơn giản &amp; minh bạch</span>
+          <h2 id="lpHowTitle">LOOP hoạt động như thế nào?</h2>
+          <p>Chỉ 4 bước để thực phẩm còn ngon tìm đúng người cần trong cộng đồng.</p>
+        </header>
+
+        <div class="lp-steps-grid">
+          <article class="card lp-step-card">
+            <div class="lp-step-num">01</div>
+            <div class="lp-step-img"><img src="/assets/bakery-box.svg" alt="Cửa hàng đăng thực phẩm" /></div>
+            <h3>Đăng thực phẩm</h3>
+            <p>Cửa hàng đăng thông tin thực phẩm còn giá trị sử dụng, số lượng, hạn dùng khuyến nghị và khung giờ nhận.</p>
+          </article>
+          <article class="card lp-step-card">
+            <div class="lp-step-num">02</div>
+            <div class="lp-step-img"><img src="/assets/box-cat-all.svg" alt="Người dùng khám phá trên LOOP" /></div>
+            <h3>Khám phá</h3>
+            <p>Người dùng tìm kiếm theo từ khóa, lọc theo giá, quận, danh mục hoặc xem trực tiếp trên bản đồ cửa hàng.</p>
+          </article>
+          <article class="card lp-step-card">
+            <div class="lp-step-num">03</div>
+            <div class="lp-step-img"><img src="/assets/lunch-box.svg" alt="Kết nối nhận thực phẩm" /></div>
+            <h3>Kết nối</h3>
+            <p>Người dùng xem chi tiết sản phẩm, liên hệ người đăng hoặc gửi yêu cầu nhận/mua theo hình thức hỗ trợ.</p>
+          </article>
+          <article class="card lp-step-card">
+            <div class="lp-step-num">04</div>
+            <div class="lp-step-img"><img src="/assets/healthy-box.svg" alt="Xác nhận trao nhận qua QR" /></div>
+            <h3>Trao nhận</h3>
+            <p>Hai bên xác nhận bằng mã QR đơn hàng tại cửa hàng, hoàn tất trao nhận và cập nhật chỉ số tác động xanh.</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- Phần 5: Những tính năng nổi bật của LOOP -->
+      <section class="lp-section lp-features" id="homeFeatures" aria-labelledby="lpFeaturesTitle">
+        <header class="lp-section-head">
+          <span class="home-kicker">Hệ sinh thái công nghệ vì cộng đồng</span>
+          <h2 id="lpFeaturesTitle">Những tính năng nổi bật của LOOP</h2>
+          <p>Nhấn vào từng tính năng để trải nghiệm trực tiếp chức năng tương ứng trên nền tảng.</p>
+        </header>
+
+        <div class="lp-features-grid">
+          <button type="button" class="card lp-feature-card" data-feature-action="search">
+            <span class="lp-feature-ico">🔍</span>
+            <h3>Tìm kiếm &amp; lọc thực phẩm</h3>
+            <p>Tìm nhanh theo tên món, mức giá, danh mục, quận và tình trạng còn hàng.</p>
+          </button>
+          <button type="button" class="card lp-feature-card" data-feature-action="map">
+            <span class="lp-feature-ico">🗺️</span>
+            <h3>Bản đồ cửa hàng &amp; vị trí nhận</h3>
+            <p>Xem vị trí cửa hàng Đà Nẵng trên bản đồ GIS Việt Nam chuẩn xác kèm định vị GPS.</p>
+          </button>
+          <button type="button" class="card lp-feature-card" data-feature-action="store-post">
+            <span class="lp-feature-ico">📸</span>
+            <h3>Đăng bán hoặc chia sẻ thực phẩm</h3>
+            <p>Chủ quán đăng gói dư nhanh chóng với trợ lý LOOP AI và kiểm tra an toàn.</p>
+          </button>
+          <button type="button" class="card lp-feature-card" data-feature-action="product-detail">
+            <span class="lp-feature-ico">📦</span>
+            <h3>Xem chi tiết sản phẩm</h3>
+            <p>Đầy đủ ảnh, thành phần dị ứng, bảo quản, người đăng, đánh giá và địa điểm nhận.</p>
+          </button>
+          <button type="button" class="card lp-feature-card" data-feature-action="shop">
+            <span class="lp-feature-ico">🤝</span>
+            <h3>Gửi yêu cầu nhận thực phẩm</h3>
+            <p>Đặt giữ trực tiếp hoặc thêm vào giỏ hàng để thanh toán/xác nhận nhận tại quầy.</p>
+          </button>
+          <button type="button" class="card lp-feature-card" data-feature-action="orders">
+            <span class="lp-feature-ico">🧾</span>
+            <h3>Quản lý đơn hàng &amp; lịch sử</h3>
+            <p>Theo dõi trạng thái đơn, mã QR nhận hàng và lịch sử các gói đã giải cứu.</p>
+          </button>
+          <button type="button" class="card lp-feature-card" data-feature-action="reviews">
+            <span class="lp-feature-ico">⭐</span>
+            <h3>Đánh giá &amp; thông tin cửa hàng</h3>
+            <p>Hiển thị điểm đánh giá, xác minh cửa hàng và kênh nhắn tin liên hệ người đăng.</p>
+          </button>
+          <button type="button" class="card lp-feature-card" data-feature-action="notifications">
+            <span class="lp-feature-ico">🔔</span>
+            <h3>Thông báo trạng thái &amp; Smart Match</h3>
+            <p>Nhận cảnh báo khi có gói phù hợp nhu cầu hoặc cập nhật trạng thái đơn hàng.</p>
+          </button>
+          <button type="button" class="card lp-feature-card" data-feature-action="store-manage">
+            <span class="lp-feature-ico">📊</span>
+            <h3>Quản lý cửa hàng &amp; sản phẩm</h3>
+            <p>Xác nhận QR giao nhận, bật/tắt gói mở bán và xem thống kê kinh doanh B2B.</p>
+          </button>
+        </div>
+      </section>
+
+      <!-- Phần 6: Sản phẩm nổi bật / Thực phẩm mới được chia sẻ -->
+      <section class="lp-section lp-featured" id="homeFeaturedProducts" aria-labelledby="lpFeaturedTitle">
+        <header class="lp-section-head lp-section-head--row">
+          <div>
+            <span class="home-kicker">Cầu nối đến khu vực Cửa hàng</span>
+            <h2 id="lpFeaturedTitle">Thực phẩm mới được chia sẻ</h2>
+            <p>Một số phần thực phẩm mới nhất đang mở trên LOOP. Nhấn vào sản phẩm để xem chi tiết.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="homeViewAllShopBtn">Xem tất cả thực phẩm →</button>
+        </header>
+
+        <div class="lp-featured-grid" id="homeFeaturedGrid" aria-live="polite">
+          <div class="home-state" role="status">Đang tải thực phẩm mới được chia sẻ...</div>
+        </div>
+      </section>
+
+      <!-- Phần 7: Giá trị cộng đồng & tác động môi trường (Về chúng tôi) -->
+      <section class="lp-section lp-about" id="homeAbout" aria-labelledby="lpAboutTitle">
+        <header class="lp-section-head">
+          <span class="home-kicker">Về chúng tôi · Sứ mệnh &amp; Giá trị</span>
+          <h2 id="lpAboutTitle">Giá trị cộng đồng &amp; tác động môi trường</h2>
+          <p>LOOP hướng tới một vòng tuần hoàn bền vững cho từng bữa ăn tại Việt Nam, bắt đầu từ TP. Đà Nẵng.</p>
+        </header>
+
+        <div class="lp-about-grid">
+          <div class="home-value-grid lp-values-5">
+            <article class="home-value">
+              <span class="home-value-icon" aria-hidden="true">♻️</span>
+              <h3>Giảm thiểu lãng phí thực phẩm</h3>
+              <p>Giữ lại những phần bánh, cơm, đồ uống còn chất lượng tốt trước khi bị loại bỏ cuối ngày.</p>
+            </article>
+            <article class="home-value">
+              <span class="home-value-icon" aria-hidden="true">💰</span>
+              <h3>Tiết kiệm chi phí tiêu dùng</h3>
+              <p>Giúp sinh viên và người dân tiếp cận bữa ăn ngon với mức chi phí hợp lý và minh bạch.</p>
+            </article>
+            <article class="home-value">
+              <span class="home-value-icon" aria-hidden="true">🏪</span>
+              <h3>Hỗ trợ cửa hàng xử lý đồ dư</h3>
+              <p>Giúp tiệm bánh, quán ăn thu hồi một phần chi phí nguyên liệu và lan tỏa thương hiệu xanh.</p>
+            </article>
+            <article class="home-value">
+              <span class="home-value-icon" aria-hidden="true">🤝</span>
+              <h3>Tăng kết nối &amp; chia sẻ cộng đồng</h3>
+              <p>Mỗi phần thực phẩm trao tay là cầu nối tương trợ giữa chủ quán và hàng xóm xung quanh.</p>
+            </article>
+            <article class="home-value">
+              <span class="home-value-icon" aria-hidden="true">🌍</span>
+              <h3>Xây dựng lối sống bền vững</h3>
+              <p>Giảm rác thải hữu cơ và hạn chế phát thải khí nhà kính từ thực phẩm bị bỏ phí.</p>
+            </article>
+          </div>
+
+          <div class="lp-about-gallery">
+            <img src="/assets/food/lunch/lunch-box-bento-nhieu-mon-01.png" alt="Suất ăn được chuẩn bị chỉnh chu trên LOOP" />
+            <img src="/assets/food/mixed/mixed-box-hat-dinh-duong-01.png" alt="Thực phẩm và nông sản dinh dưỡng chia sẻ cùng cộng đồng" />
+          </div>
+        </div>
+      </section>
+
+      <!-- Phần 8: Kêu gọi tham gia (CTA) -->
+      <section class="lp-cta-banner" id="homeCta" aria-labelledby="lpCtaTitle">
+        <div class="lp-cta-copy">
+          <span class="pill-green">🌟 Tham gia mạng lưới giảm lãng phí thực phẩm</span>
+          <h2 id="lpCtaTitle">Cùng LOOP tạo nên sự thay đổi từ những hành động nhỏ.</h2>
+          <p>Dù bạn là người muốn tìm bữa ăn ngon tiết kiệm hay cửa hàng muốn chia sẻ thực phẩm cuối ngày, mỗi hành động đều tạo ra giá trị thật.</p>
+        </div>
+        <div class="lp-cta-actions">
+          <button type="button" class="btn btn-primary lp-cta-lg" id="ctaJoinBtn">✨ Tham gia cùng LOOP</button>
+          <button type="button" class="btn btn-secondary lp-cta-lg" id="ctaExploreBtn">🛍️ Khám phá thực phẩm</button>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== VIEW 1: CỬA HÀNG (KHU VỰC TÌM KIẾM, MUA & NHẬN THỰC PHẨM) ==================== -->
+    <section id="view-rescuer" class="view-section hidden" aria-label="Cửa hàng thực phẩm LOOP">
+      <!-- Shop Header + Live Stats -->
       <div class="hero-card">
         <div class="hero-left">
-          <span class="pill-green">🌅 Surprise Box giá hời · Gợi ý đúng gu bạn tại Đà Nẵng</span>
-          <h1>Cứu thực phẩm ngon cuối ngày, tiết kiệm đến 65% tại Đà Nẵng</h1>
+          <span class="pill-green">🛍️ Khu vực Cửa hàng LOOP · Tìm kiếm, mua &amp; nhận thực phẩm</span>
+          <h1>Khám phá thực phẩm đang mở chia sẻ quanh bạn</h1>
           <p>
-            Kết nối tiệm bánh, quán cà phê và nhà hàng địa phương quanh Hải Châu, Liên Chiểu, Thanh Khê, Sơn Trà, Ngũ Hành Sơn, Cẩm Lệ với sinh viên và cộng đồng.
+            Tìm kiếm theo danh mục, mức giá, quận tại Đà Nẵng hoặc xem vị trí cửa hàng trực tiếp trên bản đồ để đặt giữ và nhận hàng nhanh bằng mã QR.
           </p>
           <div class="hero-actions">
             <button class="btn btn-primary" id="findFoodNowBtn" type="button">Tìm thực phẩm ngay</button>
@@ -319,97 +637,13 @@
 
       <!-- Tab: Explore Boxes + Da Nang Map -->
       <div id="rescuer-tab-explore">
-        <div class="home-landing">
-          <section class="home-block" id="homeCategories" aria-labelledby="homeCatTitle">
-            <header class="home-block-head">
-              <div>
-                <span class="home-kicker">Khám phá theo loại</span>
-                <h2 id="homeCatTitle">Danh mục thực phẩm</h2>
-                <p>Chọn một danh mục để xem đúng các gói đang mở bán trên LOOP.</p>
-              </div>
-            </header>
-            <div class="home-cat-grid" id="homeCatGrid" role="list"></div>
-          </section>
-
-          <section class="home-block" id="homeNewest" aria-labelledby="homeNewestTitle">
-            <header class="home-block-head">
-              <div>
-                <span class="home-kicker">Mới trên LOOP</span>
-                <h2 id="homeNewestTitle">Sản phẩm mới đăng</h2>
-                <p>Những gói được đăng gần nhất, lấy trực tiếp từ danh sách đang mở bán.</p>
-              </div>
-              <button type="button" class="btn btn-outline btn-sm" id="homeSeeAllBtn">Xem danh sách</button>
-            </header>
-            <div class="home-product-grid" id="homeNewestGrid" aria-live="polite">
-              <div class="home-state" role="status">Đang tải sản phẩm mới...</div>
-            </div>
-          </section>
-
-          <section class="home-coffee" id="homeCoffee" aria-labelledby="homeCoffeeTitle">
-            <div class="home-coffee-visual">
-              <img src="/assets/food/cafe/cafe-box-hop-qua-ca-phe-01.png" alt="Hộp quà cà phê đang được các quán Đà Nẵng chia sẻ trên LOOP" width="640" height="800" />
-            </div>
-            <div class="home-coffee-copy">
-              <span class="home-kicker">Cafe Box</span>
-              <h2 id="homeCoffeeTitle">Box cà phê</h2>
-              <p>
-                Cà phê, trà và bánh còn ngon cuối ngày từ các quán quanh Đà Nẵng. Mỗi Box cà phê giữ lại một phần đồ uống, bánh ngọt thay vì để chúng bị bỏ đi sau giờ đóng cửa.
-              </p>
-              <ul class="home-coffee-points">
-                <li>Nhận trong khung giờ quán đã công bố</li>
-                <li>Giá cứu thấp hơn giá gốc trên từng gói</li>
-                <li>Xem thành phần và đặt giữ ngay trong trang chi tiết</li>
-              </ul>
-              <div class="home-coffee-actions">
-                <button type="button" class="btn btn-primary" id="exploreCoffeeBtn">Khám phá Box cà phê</button>
-                <span class="home-coffee-count" id="homeCoffeeCount">Đang kiểm tra gói đang bán...</span>
-              </div>
-              <div class="home-coffee-products" id="homeCoffeeProducts" aria-live="polite">
-                <p class="home-state">Đang tải Box cà phê...</p>
-              </div>
-            </div>
-          </section>
-
-          <section class="home-block home-values" id="homeValues" aria-labelledby="homeValuesTitle">
-            <header class="home-block-head">
-              <div>
-                <span class="home-kicker">Vì sao có LOOP</span>
-                <h2 id="homeValuesTitle">Giá trị của LOOP</h2>
-                <p>Một vòng tuần hoàn nhỏ cho bữa ăn còn ngon tại Đà Nẵng.</p>
-              </div>
-            </header>
-            <div class="home-value-grid">
-              <article class="home-value">
-                <span class="home-value-icon" aria-hidden="true">
-                  <svg viewBox="0 0 48 48" width="36" height="36"><path d="M24 6c-2 6-8 8-8 14a8 8 0 0 0 16 0c0-6-6-8-8-14z" fill="#84CC16"/><path d="M14 30c2 6 6 8 10 8s8-2 10-8" fill="none" stroke="#0F5132" stroke-width="2.4" stroke-linecap="round"/><path d="M18 38h12" stroke="#0F5132" stroke-width="2.4" stroke-linecap="round"/></svg>
-                </span>
-                <h3>Hạn chế lãng phí thực phẩm</h3>
-                <p>Suất ăn, bánh và đồ uống còn dùng được được giữ lại thay vì trở thành đồ bỏ cuối ngày.</p>
-              </article>
-              <article class="home-value">
-                <span class="home-value-icon" aria-hidden="true">
-                  <svg viewBox="0 0 48 48" width="36" height="36"><circle cx="16" cy="18" r="6" fill="#0F5132"/><circle cx="32" cy="18" r="6" fill="#84CC16"/><path d="M8 36c1.2-6 4.4-9 8-9s6.8 3 8 9M24 36c1.2-6 4.4-9 8-9s6.8 3 8 9" fill="none" stroke="#0F5132" stroke-width="2.4" stroke-linecap="round"/></svg>
-                </span>
-                <h3>Kết nối người chia sẻ và người cần</h3>
-                <p>Cửa hàng đăng gói dư, người ở gần xem vị trí, số lượng và đặt giữ trong danh sách hiện có.</p>
-              </article>
-              <article class="home-value">
-                <span class="home-value-icon" aria-hidden="true">
-                  <svg viewBox="0 0 48 48" width="36" height="36"><path d="M24 40s-12-7.2-12-16a6.5 6.5 0 0 1 12-3 6.5 6.5 0 0 1 12 3c0 8.8-12 16-12 16z" fill="#FF6B35"/><path d="M24 21v8M20 25h8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
-                </span>
-                <h3>Lan tỏa tinh thần tương trợ</h3>
-                <p>Mỗi hộp được nhận là một phần sẻ chia giữa quán, sinh viên và hàng xóm trong thành phố.</p>
-              </article>
-              <article class="home-value">
-                <span class="home-value-icon" aria-hidden="true">
-                  <svg viewBox="0 0 48 48" width="36" height="36"><circle cx="24" cy="24" r="14" fill="none" stroke="#0F5132" stroke-width="2.4"/><path d="M24 14c6 4 8 8 8 12a8 8 0 0 1-16 0c2-2 4-6 8-12z" fill="#84CC16"/><path d="M16 34c4 3 12 3 16 0" fill="none" stroke="#16A34A" stroke-width="2" stroke-linecap="round"/></svg>
-                </span>
-                <h3>Góp phần bảo vệ môi trường</h3>
-                <p>Bớt thực phẩm bị bỏ đi cũng là bớt rác thải và phần phát thải gắn với đồ ăn không được dùng.</p>
-              </article>
-            </div>
-          </section>
-        </div>
+        <section class="shop-cat-strip" id="homeCategories" aria-labelledby="homeCatTitle">
+          <div class="shop-cat-head">
+            <h2 id="homeCatTitle">Danh mục thực phẩm</h2>
+            <span class="small-note muted">Chọn nhanh loại thực phẩm bạn muốn tìm</span>
+          </div>
+          <div class="home-cat-grid" id="homeCatGrid" role="list"></div>
+        </section>
 
         <div class="filters-bar card">
           <div class="filter-search-group">
@@ -446,8 +680,14 @@
             <option value="45000">≤ 45.000đ</option>
             <option value="60000">≤ 60.000đ</option>
           </select>
+          <select id="filterStatus" aria-label="Lọc theo trạng thái còn hàng">
+            <option value="all">Mọi trạng thái</option>
+            <option value="available">Còn nhiều (&gt; 2 phần)</option>
+            <option value="low">Sắp hết (≤ 2 phần)</option>
+          </select>
           <select id="filterSort">
             <option value="smart">Ưu tiên Smart Match</option>
+            <option value="newest">Mới đăng nhất</option>
             <option value="distance">Gần tôi nhất</option>
             <option value="price">Giá thấp nhất</option>
           </select>
@@ -843,6 +1083,62 @@
       <div id="productDetailRoot" class="pd-shell"></div>
     </section>
   </main>
+
+  <!-- ==================== PHẦN 9: FOOTER ==================== -->
+  <footer class="lp-footer" id="mainFooter">
+    <div class="container lp-footer-grid">
+      <div class="lp-footer-brand">
+        <div class="brand-word" style="font-size:1.35rem;color:#fff">LOOP <span class="badge-city">Đà Nẵng</span></div>
+        <p>Nền tảng kết nối cộng đồng nhằm giảm thiểu lãng phí thực phẩm, giúp thực phẩm còn giá trị sử dụng đến đúng người cần.</p>
+        <div class="lp-footer-social" aria-label="Kênh mạng xã hội LOOP">
+          <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" aria-label="Facebook LOOP">Facebook</a>
+          <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" aria-label="Instagram LOOP">Instagram</a>
+          <a href="https://youtube.com" target="_blank" rel="noopener noreferrer" aria-label="YouTube LOOP">YouTube</a>
+        </div>
+      </div>
+
+      <div class="lp-footer-col">
+        <h4>Điều hướng nhanh</h4>
+        <ul>
+          <li><button type="button" class="lp-footer-link" data-footer-nav="home">Trang chủ</button></li>
+          <li><button type="button" class="lp-footer-link" data-footer-nav="shop">Cửa hàng thực phẩm</button></li>
+          <li><button type="button" class="lp-footer-link" data-footer-nav="how-it-works">Cách hoạt động</button></li>
+          <li><button type="button" class="lp-footer-link" data-footer-nav="about">Về chúng tôi</button></li>
+          <li><button type="button" class="lp-footer-link" data-footer-nav="store">Kênh đối tác cửa hàng</button></li>
+        </ul>
+      </div>
+
+      <div class="lp-footer-col">
+        <h4>Liên hệ</h4>
+        <ul>
+          <li>📍 TP. Đà Nẵng, Việt Nam</li>
+          <li>✉️ <a href="mailto:lienhe@loop.dn">lienhe@loop.dn</a></li>
+          <li>📞 <a href="tel:02363888999">0236 3888 999</a></li>
+          <li>🕒 Hỗ trợ: 08:00 – 21:30 hằng ngày</li>
+        </ul>
+      </div>
+
+      <div class="lp-footer-col">
+        <h4>Chính sách &amp; Quy định</h4>
+        <ul>
+          <li><button type="button" class="lp-footer-link" data-legal-doc="privacy">Chính sách bảo mật</button></li>
+          <li><button type="button" class="lp-footer-link" data-legal-doc="terms">Điều khoản sử dụng</button></li>
+          <li><button type="button" class="lp-footer-link" data-legal-doc="safety">Tiêu chuẩn an toàn thực phẩm</button></li>
+        </ul>
+      </div>
+    </div>
+    <div class="container lp-footer-bottom">
+      <span>© 2026 LOOP Đà Nẵng · Nền tảng kết nối giảm lãng phí thực phẩm vì cộng đồng.</span>
+    </div>
+  </footer>
+
+  <!-- Legal / Policy Modal -->
+  <div class="modal-backdrop hidden" id="legalModal">
+    <div class="modal-card modal-sm">
+      <button class="icon-btn modal-close" id="closeLegalModalBtn" aria-label="Đóng">✕</button>
+      <div id="legalModalBody"></div>
+    </div>
+  </div>
 
   <!-- Store Detail Modal -->
   <div class="modal-backdrop hidden" id="storeDetailModal">

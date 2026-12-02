@@ -70,22 +70,120 @@ function getProfileForRequest(req) {
   };
 }
 
+function hasValidCoords(lat, lng) {
+  if (lat === null || lat === undefined || lng === null || lng === undefined) return false;
+  if (lat === '' || lng === '') return false;
+  const nLat = Number(lat);
+  const nLng = Number(lng);
+  return Number.isFinite(nLat) && Number.isFinite(nLng) && !(nLat === 0 && nLng === 0) && Math.abs(nLat) <= 90 && Math.abs(nLng) <= 180;
+}
+
 rescuerRouter.get('/stores', optionalAuth, (req, res) => {
   const lat = Number(req.query.lat || 16.0678);
   const lng = Number(req.query.lng || 108.2208);
+  const { search, province, district, category } = req.query;
   const rows = db.prepare(`
     SELECT s.*,
-      (SELECT COUNT(*) FROM food_boxes fb WHERE fb.storeId = s.id AND fb.status = 'active' AND fb.quantityLeft > 0) AS activeBoxCount
+      u.name AS ownerName,
+      u.avatar AS ownerAvatar,
+      (SELECT fb.imageUrl FROM food_boxes fb WHERE fb.storeId = s.id AND fb.status = 'active' AND fb.quantityLeft > 0 ORDER BY fb.id DESC LIMIT 1) AS previewImage,
+      (SELECT COUNT(*) FROM food_boxes fb WHERE fb.storeId = s.id AND fb.status = 'active' AND fb.quantityLeft > 0) AS activeBoxCount,
+      (SELECT COUNT(*) FROM orders o WHERE o.storeId = s.id AND o.status = 'picked_up') AS completedOrders
     FROM stores s
+    LEFT JOIN users u ON u.id = s.ownerUserId
     WHERE s.verified = 1
     ORDER BY s.id ASC
   `).all();
 
-  const stores = rows.map((s) => ({
-    ...s,
-    distanceKm: haversineKm(lat, lng, s.lat, s.lng)
-  }));
+  let stores = rows.map((s) => {
+    const valid = hasValidCoords(s.lat, s.lng);
+    return {
+      ...s,
+      province: s.province || 'TP. Đà Nẵng',
+      hasCoordinates: valid,
+      lat: valid ? Number(s.lat) : null,
+      lng: valid ? Number(s.lng) : null,
+      distanceKm: valid ? haversineKm(lat, lng, Number(s.lat), Number(s.lng)) : null
+    };
+  });
+
+  if (province && province !== 'all') {
+    const p = String(province).trim().toLowerCase();
+    stores = stores.filter((s) => String(s.province || '').toLowerCase() === p);
+  }
+  if (district && district !== 'all') {
+    const d = String(district).trim().toLowerCase();
+    stores = stores.filter((s) => String(s.district || '').toLowerCase() === d);
+  }
+  if (category && category !== 'all') {
+    const c = String(category).trim().toLowerCase();
+    stores = stores.filter((s) => String(s.category || '').toLowerCase() === c);
+  }
+  if (search) {
+    const q = String(search).toLowerCase().trim();
+    stores = stores.filter((s) =>
+      `${s.name} ${s.address} ${s.district} ${s.province || ''} ${s.ownerName || ''} ${s.description || ''}`.toLowerCase().includes(q)
+    );
+  }
+
   return res.json({ stores });
+});
+
+rescuerRouter.get('/stores/:id', optionalAuth, (req, res) => {
+  const storeId = Number(req.params.id);
+  if (!Number.isInteger(storeId) || storeId <= 0) {
+    return res.status(404).json({ error: 'Không tìm thấy cửa hàng.' });
+  }
+  const lat = Number(req.query.lat || 16.0678);
+  const lng = Number(req.query.lng || 108.2208);
+
+  const row = db.prepare(`
+    SELECT s.*,
+      u.name AS ownerName,
+      u.avatar AS ownerAvatar,
+      (SELECT fb.imageUrl FROM food_boxes fb WHERE fb.storeId = s.id AND fb.status = 'active' AND fb.quantityLeft > 0 ORDER BY fb.id DESC LIMIT 1) AS previewImage,
+      (SELECT COUNT(*) FROM food_boxes fb WHERE fb.storeId = s.id AND fb.status = 'active' AND fb.quantityLeft > 0) AS activeBoxCount,
+      (SELECT COUNT(*) FROM orders o WHERE o.storeId = s.id AND o.status = 'picked_up') AS completedOrders
+    FROM stores s
+    LEFT JOIN users u ON u.id = s.ownerUserId
+    WHERE s.id = ?
+  `).get(storeId);
+
+  if (!row) {
+    return res.status(404).json({ error: 'Không tìm thấy cửa hàng.' });
+  }
+  if (!row.verified && req.user?.role !== 'admin' && req.user?.id !== row.ownerUserId) {
+    return res.status(404).json({ error: 'Không tìm thấy cửa hàng.' });
+  }
+
+  const valid = hasValidCoords(row.lat, row.lng);
+  const store = {
+    ...row,
+    province: row.province || 'TP. Đà Nẵng',
+    hasCoordinates: valid,
+    lat: valid ? Number(row.lat) : null,
+    lng: valid ? Number(row.lng) : null,
+    distanceKm: valid ? haversineKm(lat, lng, Number(row.lat), Number(row.lng)) : null
+  };
+
+  const boxRows = db.prepare(`
+    SELECT fb.*, s.name AS storeName, s.district AS storeDistrict, s.address AS storeAddress,
+      s.lat, s.lng, s.rating AS storeRating, s.category AS storeCategory,
+      u.name AS ownerName, u.avatar AS ownerAvatar
+    FROM food_boxes fb
+    JOIN stores s ON s.id = fb.storeId
+    LEFT JOIN users u ON u.id = s.ownerUserId
+    WHERE fb.storeId = ? AND fb.status = 'active' AND fb.quantityLeft > 0
+    ORDER BY fb.id DESC
+  `).all(store.id);
+
+  const profile = getProfileForRequest(req);
+  const favSet = req.user
+    ? new Set(db.prepare('SELECT boxId FROM favorites WHERE userId = ?').all(req.user.id).map((r) => Number(r.boxId)))
+    : null;
+  const boxes = boxRows.map((b) => formatBoxRow(b, profile, favSet));
+
+  return res.json({ store, boxes });
 });
 
 rescuerRouter.get('/stores/nearby-synapse', async (req, res) => {
@@ -149,6 +247,8 @@ rescuerRouter.get('/boxes', optionalAuth, (req, res) => {
     boxes.sort((a, b) => a.distanceKm - b.distanceKm);
   } else if (sort === 'price') {
     boxes.sort((a, b) => a.rescuePrice - b.rescuePrice);
+  } else if (sort === 'newest') {
+    boxes.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || Number(b.id) - Number(a.id));
   } else {
     boxes.sort((a, b) => b.matchScore - a.matchScore || a.distanceKm - b.distanceKm);
   }

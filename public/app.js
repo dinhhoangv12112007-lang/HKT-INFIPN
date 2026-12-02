@@ -3,7 +3,8 @@ const state = {
   user: null,
   demoAuthEnabled: true,
   regPhoneCountry: 'VN',
-  activeView: 'rescuer',
+  activeView: 'home',
+  activeNav: 'home',
   rescuerTab: 'explore',
   boxes: [],
   stores: [],
@@ -462,8 +463,8 @@ function logoutUser() {
   if (userPill) userPill.setAttribute('aria-expanded', 'false');
   updateUserHeader();
   setAuthTab('login');
-  if (state.activeView === 'profile') {
-    switchView('rescuer');
+  if (['profile', 'store', 'admin'].includes(state.activeView)) {
+    navigateMainNav('home');
   }
   toast('Đã đăng xuất. Bạn có thể đăng nhập hoặc đăng ký tài khoản mới.');
 }
@@ -626,6 +627,44 @@ function validateRegisterPhoneInstant(strict = false) {
   return false;
 }
 
+function setMainNavActive(navKey) {
+  state.activeNav = navKey;
+  $$('#mainNav [data-nav]').forEach((b) => b.classList.toggle('active', b.dataset.nav === navKey));
+}
+
+async function navigateMainNav(navKey, opts = {}) {
+  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#storeDetailModal', '#contactSellerModal', '#legalModal', '#authModal'].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.classList.add('hidden');
+  });
+
+  if (navKey === 'shop') {
+    if (!opts.skipHistory) {
+      try { window.history.pushState({ view: 'rescuer', nav: 'shop' }, '', '/cua-hang'); } catch {}
+    }
+    setMainNavActive('shop');
+    await switchView('rescuer', { keepUrl: true });
+    switchRescuerTab('explore');
+    if (!opts.noScroll) window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    return;
+  }
+
+  const pathByNav = { home: '/', 'how-it-works': '/cach-hoat-dong', about: '/ve-chung-toi' };
+  if (!opts.skipHistory && pathByNav[navKey]) {
+    try { window.history.pushState({ view: 'home', nav: navKey }, '', pathByNav[navKey]); } catch {}
+  }
+  await switchView('home', { keepUrl: true });
+  setMainNavActive(navKey);
+
+  if (navKey === 'how-it-works') {
+    requestAnimationFrame(() => $('#homeHowItWorks')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' }));
+  } else if (navKey === 'about') {
+    requestAnimationFrame(() => $('#homeAbout')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' }));
+  } else if (!opts.noScroll) {
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }
+}
+
 async function switchView(view, opts = {}) {
   if (view === 'admin' && state.user?.role !== 'admin') {
     requireAdminLogin();
@@ -633,12 +672,16 @@ async function switchView(view, opts = {}) {
   }
   if (view !== 'product-detail' && window.location.pathname.startsWith('/product/') && !opts.keepUrl) {
     try {
-      window.history.replaceState({ view }, '', '/');
+      const fallbackUrl = view === 'rescuer' ? '/cua-hang' : '/';
+      window.history.replaceState({ view }, '', fallbackUrl);
     } catch {}
     state.pushedDetailInSession = false;
   }
   state.activeView = view;
-  $$('.tab-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  if (view === 'home') setMainNavActive(opts.nav || 'home');
+  else if (view === 'rescuer' || view === 'product-detail') setMainNavActive('shop');
+  else setMainNavActive('');
+
   $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${view}`));
   animatePanel($(`#view-${view}`));
 
@@ -649,7 +692,16 @@ async function switchView(view, opts = {}) {
     }
   }
 
-  if (view === 'rescuer' && !opts.preserveList) await loadRescuerWorkspace();
+  if (view === 'home') {
+    await Promise.all([loadPublicStats(), loadHomeShowcase()]);
+  }
+  if (view === 'rescuer') {
+    if (!opts.preserveList) await loadRescuerWorkspace();
+    setTimeout(() => {
+      state.map?.invalidateSize();
+      updateMapLabelsVisibility();
+    }, 160);
+  }
   if (view === 'store') await loadStoreWorkspace();
   if (view === 'admin') await loadAdminWorkspace();
   if (view === 'profile') await loadProfileWorkspace();
@@ -698,14 +750,63 @@ async function loadProfileWorkspace() {
 
 /* ==================== PUBLIC STATS & NOTIFICATIONS ==================== */
 async function loadPublicStats() {
+  const sourceBadge = $('#lpImpactSourceBadge');
   try {
-    const { stats } = await api('/api/public/stats');
-    // Đếm tăng mượt trong 800ms (lần đầu từ 0, các lần sau từ số đang hiển thị)
+    const { stats, byCategory = [] } = await api('/api/public/stats');
+    // Shop view stats
     animateCount($('#statRescuedBoxes'), stats.rescuedBoxes, (v) => String(v));
     animateCount($('#statRescuedKg'), stats.rescuedKg, (v) => `${v} kg`);
     animateCount($('#statSavedVnd'), stats.savedVnd, (v) => fmtVnd(Math.round(v)));
     animateCount($('#statActiveStores'), stats.activeStores, (v) => String(v));
-  } catch {}
+
+    // Home Landing Page stats (dữ liệu thực tế từ DB)
+    animateCount($('#lpStatShared'), stats.totalSharedUnits ?? 0, (v) => String(v));
+    animateCount($('#lpStatRescued'), stats.rescuedBoxes ?? 0, (v) => String(v));
+    animateCount($('#lpStatStores'), stats.activeStores ?? 0, (v) => String(v));
+    animateCount($('#lpStatUsers'), stats.totalUsers ?? 0, (v) => String(v));
+    animateCount($('#lpStatKg'), stats.rescuedKg ?? 0, (v) => `${v} kg`);
+
+    if ($('#lpStatKgNote')) {
+      const co2 = Number(stats.co2SavedKg || 0);
+      $('#lpStatKgNote').textContent = co2 > 0
+        ? `Thực phẩm giảm lãng phí (~${co2} kg CO₂e)`
+        : 'Thực phẩm ước tính giảm lãng phí';
+    }
+    if ($('#lpSavedVndNote')) {
+      const saved = Number(stats.savedVnd || 0);
+      $('#lpSavedVndNote').textContent = saved > 0
+        ? `Cộng đồng tiết kiệm ước tính: ${fmtVnd(saved)}`
+        : 'Chưa có giao dịch hoàn tất để tính tiết kiệm';
+    }
+    if (sourceBadge) {
+      const hasData = Number(stats.totalSharedUnits || 0) > 0 || Number(stats.activeStores || 0) > 0;
+      sourceBadge.textContent = hasData ? '✅ Số liệu thực tế từ hệ thống LOOP' : 'ℹ️ Chưa có dữ liệu hoạt động';
+    }
+
+    const chartEl = $('#lpCategoryChart');
+    if (chartEl) {
+      if (!byCategory.length) {
+        chartEl.innerHTML = '<p class="muted small-note">Chưa có gói thực phẩm nào đang mở chia sẻ trong cơ sở dữ liệu.</p>';
+      } else {
+        const maxUnits = Math.max(1, ...byCategory.map((c) => Number(c.unitsLeft || 0)));
+        chartEl.innerHTML = byCategory
+          .map((c) => {
+            const units = Number(c.unitsLeft || 0);
+            const boxes = Number(c.boxCount || 0);
+            const pct = Math.round((units / maxUnits) * 100);
+            return `
+            <div class="bar-row lp-chart-row">
+              <span>${esc(catLabel(c.category))}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+              <span>${units} phần (${boxes} gói)</span>
+            </div>`;
+          })
+          .join('');
+      }
+    }
+  } catch {
+    if (sourceBadge) sourceBadge.textContent = '⚠️ Chưa kết nối được dữ liệu máy chủ';
+  }
 }
 
 async function loadNotifications() {
@@ -740,7 +841,7 @@ async function loadNotifications() {
         const bid = item.dataset.boxId;
         await api(`/api/notifications/${nid}/read`, { method: 'POST' }).catch(() => {});
         await loadNotifications();
-        if (bid && (state.activeView === 'rescuer' || state.activeView === 'product-detail')) {
+        if (bid) {
           $('#notifDrawer').classList.add('hidden');
           openProductDetail(Number(bid));
         }
@@ -1075,65 +1176,40 @@ function homeProductCard(b) {
     </article>`;
 }
 
-function renderHomeNewest(boxes) {
-  const grid = $('#homeNewestGrid');
+function renderHomeFeaturedProducts(boxes) {
+  const grid = $('#homeFeaturedGrid');
   if (!grid) return;
-  const newest = sortBoxesByNewest(boxes).slice(0, 8);
-  if (newest.length === 0) {
-    grid.innerHTML = `<div class="home-state">Chưa có sản phẩm nào đang mở bán. Khi cửa hàng đăng gói mới, danh sách sẽ hiện tại đây.</div>`;
+  const featured = sortBoxesByNewest(boxes).slice(0, 6);
+  if (featured.length === 0) {
+    grid.innerHTML = `<div class="home-state">Hiện chưa có thực phẩm nào đang mở chia sẻ. Khi cửa hàng đăng thực phẩm mới, sản phẩm sẽ hiển thị tại đây.</div>`;
     return;
   }
-  grid.innerHTML = newest.map(homeProductCard).join('');
-}
-
-function renderHomeCoffee(boxes) {
-  const host = $('#homeCoffeeProducts');
-  const countEl = $('#homeCoffeeCount');
-  const cafe = sortBoxesByNewest((boxes || []).filter((b) => b.category === 'Cafe Box'));
-  if (countEl) {
-    countEl.textContent = cafe.length
-      ? `${cafe.length} Box cà phê đang mở bán`
-      : 'Chưa có Box cà phê đang mở bán';
-  }
-  if (!host) return;
-  if (cafe.length === 0) {
-    host.innerHTML = `<p class="home-state">Hiện chưa có Box cà phê nào đang mở. Nút khám phá vẫn mở đúng danh mục cà phê trên danh sách.</p>`;
-    return;
-  }
-  host.innerHTML = cafe.slice(0, 3).map(homeProductCard).join('');
+  grid.innerHTML = featured.map(homeProductCard).join('');
 }
 
 let homeShowcaseReq = 0;
 async function loadHomeShowcase() {
   const req = ++homeShowcaseReq;
-  const grid = $('#homeNewestGrid');
-  const coffee = $('#homeCoffeeProducts');
-  if (grid) grid.innerHTML = `<div class="home-state" role="status">Đang tải sản phẩm mới...</div>`;
-  if (coffee) coffee.innerHTML = `<p class="home-state" role="status">Đang tải Box cà phê...</p>`;
+  const featuredGrid = $('#homeFeaturedGrid');
+  if (featuredGrid) featuredGrid.innerHTML = `<div class="home-state" role="status">Đang tải thực phẩm mới được chia sẻ...</div>`;
   renderHomeCategories();
   try {
     const data = await api('/api/boxes');
     if (req !== homeShowcaseReq) return;
     state.homeBoxes = Array.isArray(data?.boxes) ? data.boxes : [];
     renderHomeCategories();
-    renderHomeNewest(state.homeBoxes);
-    renderHomeCoffee(state.homeBoxes);
+    renderHomeFeaturedProducts(state.homeBoxes);
   } catch (err) {
     if (req !== homeShowcaseReq) return;
     const message = err?.message || 'Không kết nối được máy chủ.';
-    if (grid) {
-      grid.innerHTML = `<div class="home-state is-error" role="alert"><p>Không tải được sản phẩm mới. ${esc(message)}</p><button type="button" class="btn btn-outline btn-sm" data-home-retry>Thử lại</button></div>`;
+    if (featuredGrid) {
+      featuredGrid.innerHTML = `<div class="home-state is-error" role="alert"><p>Không tải được danh sách thực phẩm nổi bật. ${esc(message)}</p><button type="button" class="btn btn-outline btn-sm" data-home-retry>Thử lại</button></div>`;
     }
-    if (coffee) {
-      coffee.innerHTML = `<p class="home-state is-error" role="alert">Không tải được Box cà phê. ${esc(message)}</p>`;
-    }
-    const countEl = $('#homeCoffeeCount');
-    if (countEl) countEl.textContent = 'Chưa tải được số Box cà phê';
   }
 }
 
 async function goToFoodList({ category } = {}) {
-  if (state.activeView !== 'rescuer') await switchView('rescuer');
+  if (state.activeView !== 'rescuer') await navigateMainNav('shop', { noScroll: true });
   switchRescuerTab('explore');
   if (category) {
     const sel = $('#filterCategory');
@@ -1149,10 +1225,13 @@ async function goToFoodList({ category } = {}) {
   requestAnimationFrame(() => target?.scrollIntoView({ behavior, block: 'start' }));
 }
 
-// Lọc phía client: loại Box và chip "❤️ Đã thích"
+// Lọc phía client: loại Box, trạng thái còn hàng và chip "❤️ Đã thích"
 function applyClientBoxFilters(cat = $('#filterCategory').value) {
   let list = state.allBoxes || [];
   if (cat !== 'all') list = list.filter((b) => b.category === cat);
+  const statusVal = $('#filterStatus')?.value || 'all';
+  if (statusVal === 'available') list = list.filter((b) => Number(b.quantityLeft) > 2);
+  else if (statusVal === 'low') list = list.filter((b) => Number(b.quantityLeft) > 0 && Number(b.quantityLeft) <= 2);
   if (state.favOnly) list = list.filter((b) => state.favorites.has(Number(b.id)));
   state.boxes = list;
 }
@@ -1168,9 +1247,12 @@ function renderListingHeader() {
   const q = $('#filterSearch').value.trim();
   const dist = $('#filterDistrict').value;
   const maxPrice = $('#filterMaxPrice').value;
+  const statusVal = $('#filterStatus')?.value || 'all';
   if (cat !== 'all') chips.push(catLabel(cat));
   if (dist !== 'all') chips.push(`Q. ${dist}`);
   if (maxPrice) chips.push(`≤ ${fmtVnd(Number(maxPrice))}`);
+  if (statusVal === 'available') chips.push('Còn nhiều');
+  if (statusVal === 'low') chips.push('Sắp hết');
   if (q) chips.push(`“${q}”`);
   const sortSel = $('#filterSort');
   chips.push(sortSel.options[sortSel.selectedIndex]?.text || '');
@@ -2603,7 +2685,9 @@ async function openProductDetail(boxId, opts = {}) {
 function restoreFromProductDetail() {
   const targetView = state.detailReturnView && state.detailReturnView !== 'product-detail' ? state.detailReturnView : 'rescuer';
   state.activeView = targetView;
-  $$('.tab-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === targetView));
+  if (targetView === 'home') setMainNavActive('home');
+  else if (targetView === 'rescuer') setMainNavActive('shop');
+  else setMainNavActive('');
   $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${targetView}`));
   animatePanel($(`#view-${targetView}`));
   if (targetView === 'rescuer' && state.map) {
@@ -2623,8 +2707,9 @@ function goBackFromProductDetail() {
     window.history.back();
     return;
   }
+  const fallbackUrl = state.detailReturnView === 'home' ? '/' : '/cua-hang';
   try {
-    window.history.replaceState({ view: state.detailReturnView || 'rescuer' }, '', '/');
+    window.history.replaceState({ view: state.detailReturnView || 'rescuer' }, '', fallbackUrl);
   } catch {}
   state.pushedDetailInSession = false;
   restoreFromProductDetail();
@@ -3028,37 +3113,122 @@ async function loadAdminWorkspace() {
     </table>`;
 }
 
-async function goHome() {
-  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#storeDetailModal', '#contactSellerModal', '#authModal'].forEach((sel) => {
-    const el = $(sel);
-    if (el) el.classList.add('hidden');
-  });
-
-  if (state.activeView !== 'rescuer') {
-    await switchView('rescuer');
+const LEGAL_DOCS = {
+  privacy: {
+    title: '🔒 Chính sách bảo mật',
+    body: `
+      <p>LOOP Đà Nẵng cam kết bảo vệ thông tin tài khoản, vị trí và lịch sử giao dịch của người dùng.</p>
+      <ul>
+        <li>Mật khẩu được mã hóa một chiều và không bao giờ hiển thị công khai.</li>
+        <li>Tọa độ GPS của bạn chỉ được sử dụng để tính khoảng cách đến các cửa hàng gần nhất khi bạn cho phép.</li>
+        <li>Thông tin liên hệ chỉ phục vụ quá trình trao nhận thực phẩm giữa người dùng và cửa hàng.</li>
+      </ul>`
+  },
+  terms: {
+    title: '📜 Điều khoản sử dụng',
+    body: `
+      <p>Khi tham gia cộng đồng LOOP, người dùng và cửa hàng đồng thuận các nguyên tắc:</p>
+      <ul>
+        <li>Cửa hàng công bố trung thực thành phần, hạn dùng khuyến nghị và điều kiện bảo quản.</li>
+        <li>Người nhận đến đúng khung giờ công bố và xuất trình mã QR đơn hàng tại quầy.</li>
+        <li>Không sử dụng nền tảng cho các nội dung sai lệch hoặc sản phẩm kém chất lượng.</li>
+      </ul>`
+  },
+  safety: {
+    title: '🥗 Tiêu chuẩn an toàn thực phẩm',
+    body: `
+      <p>Mọi sản phẩm đăng trên LOOP đều phải còn hạn sử dụng an toàn và rõ nguồn gốc:</p>
+      <ul>
+        <li>Ghi rõ điều kiện bảo quản (nhiệt độ phòng, ngăn mát) và thời gian nên tiêu thụ.</li>
+        <li>Công bố các thành phần dễ gây dị ứng (gluten, sữa, trứng, hải sản, hạt...).</li>
+        <li>Khuyến khích kiểm tra kỹ thông tin tại trang chi tiết trước khi gửi yêu cầu nhận.</li>
+      </ul>`
   }
-  switchRescuerTab('explore');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+function openLegalModal(docKey) {
+  const doc = LEGAL_DOCS[docKey];
+  const body = $('#legalModalBody');
+  if (!doc || !body) return;
+  body.innerHTML = `<h2 style="margin:0 0 10px">${doc.title}</h2><div class="lp-legal-content">${doc.body}</div>`;
+  $('#legalModal')?.classList.remove('hidden');
+}
+
+async function goHome() {
+  await navigateMainNav('home');
 }
 
 /* ==================== EVENT WIRING ==================== */
 function bindEvents() {
-  $('#brandHome').addEventListener('click', goHome);
+  $('#brandHome').addEventListener('click', () => navigateMainNav('home'));
   $('#brandHome').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      goHome();
+      navigateMainNav('home');
     }
   });
-  $$('.tab-btn[data-view]').forEach((btn) =>
+  $$('#mainNav [data-nav]').forEach((btn) => {
+    btn.addEventListener('click', () => navigateMainNav(btn.dataset.nav));
+  });
+  $$('[data-footer-nav]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      if (btn.id === 'navHomeBtn') {
-        goHome();
+      const target = btn.dataset.footerNav;
+      if (target === 'store') switchView('store');
+      else navigateMainNav(target);
+    });
+  });
+  $$('[data-legal-doc]').forEach((btn) => {
+    btn.addEventListener('click', () => openLegalModal(btn.dataset.legalDoc));
+  });
+  $('#closeLegalModalBtn')?.addEventListener('click', () => $('#legalModal').classList.add('hidden'));
+  $('#legalModal')?.addEventListener('click', (e) => {
+    if (e.target === $('#legalModal')) $('#legalModal').classList.add('hidden');
+  });
+
+  // Landing Page CTA & Section Actions
+  $('#heroExploreBtn')?.addEventListener('click', () => navigateMainNav('shop'));
+  $('#heroLearnMoreBtn')?.addEventListener('click', () => {
+    $('#homeProblem')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  });
+  $('#homeViewAllShopBtn')?.addEventListener('click', () => navigateMainNav('shop'));
+  $('#ctaExploreBtn')?.addEventListener('click', () => navigateMainNav('shop'));
+  $('#ctaJoinBtn')?.addEventListener('click', () => {
+    if (state.token && state.user) {
+      navigateMainNav('shop');
+      return;
+    }
+    setAuthTab('register');
+    showAuthError('');
+    $('#authModal')?.classList.remove('hidden');
+  });
+
+  $$('[data-feature-action]').forEach((card) => {
+    card.addEventListener('click', async () => {
+      const act = card.dataset.featureAction;
+      if (act === 'search') {
+        await navigateMainNav('shop');
+        setTimeout(() => $('#filterSearch')?.focus(), 180);
+      } else if (act === 'map' || act === 'reviews') {
+        await navigateMainNav('shop', { noScroll: true });
+        requestAnimationFrame(() => $('#storeMapSection')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' }));
+      } else if (act === 'store-post' || act === 'store-manage') {
+        await switchView('store');
+      } else if (act === 'product-detail') {
+        const firstBox = (state.homeBoxes || state.allBoxes || [])[0];
+        if (firstBox) await openProductDetail(firstBox.id);
+        else await navigateMainNav('shop');
+      } else if (act === 'orders') {
+        await navigateMainNav('shop', { noScroll: true });
+        switchRescuerTab('orders');
+      } else if (act === 'notifications') {
+        $('#cartDrawer')?.classList.add('hidden');
+        $('#notifDrawer')?.classList.toggle('hidden');
       } else {
-        switchView(btn.dataset.view);
+        await navigateMainNav('shop');
       }
-    })
-  );
+    });
+  });
+
   $$('[data-demo-role]').forEach((btn) =>
     btn.addEventListener('click', () => {
       setDemoFabOpen(false);
@@ -3081,15 +3251,13 @@ function bindEvents() {
   });
   $$('[data-rescuer-tab]').forEach((btn) => btn.addEventListener('click', () => switchRescuerTab(btn.dataset.rescuerTab)));
 
-  $('#findFoodNowBtn').addEventListener('click', () => goToFoodList());
-  $('#homeSeeAllBtn').addEventListener('click', () => goToFoodList({ category: 'all' }));
-  $('#exploreCoffeeBtn').addEventListener('click', () => goToFoodList({ category: 'Cafe Box' }));
-  $('#homeCatGrid').addEventListener('click', (e) => {
+  $('#findFoodNowBtn')?.addEventListener('click', () => goToFoodList());
+  $('#homeCatGrid')?.addEventListener('click', (e) => {
     const card = e.target.closest('[data-home-cat]');
     if (!card) return;
     goToFoodList({ category: card.dataset.homeCat });
   });
-  document.querySelector('.home-landing')?.addEventListener('click', (e) => {
+  $('#view-home')?.addEventListener('click', (e) => {
     if (e.target.closest('[data-home-retry]')) {
       loadHomeShowcase();
       return;
@@ -3107,7 +3275,7 @@ function bindEvents() {
       if (id) openProductDetail(id);
     }
   });
-  document.querySelector('.home-landing')?.addEventListener('keydown', (e) => {
+  $('#view-home')?.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     if (e.target.closest('[data-fav-box]')) return;
     const card = e.target.closest('.home-product[data-open-box]');
@@ -3161,6 +3329,10 @@ function bindEvents() {
   ['#filterSearch', '#filterCategory', '#filterDistrict', '#filterMaxPrice', '#filterSort'].forEach((id) => {
     $(id).addEventListener('input', loadStoresAndBoxes);
     $(id).addEventListener('change', loadStoresAndBoxes);
+  });
+  $('#filterStatus')?.addEventListener('change', () => {
+    applyClientBoxFilters();
+    renderBoxes();
   });
   $('#mysterySpinBtn').addEventListener('click', mysterySpin);
   $('#favFilterChip').addEventListener('click', () => {
@@ -3234,6 +3406,7 @@ function bindEvents() {
       $('#boxModal').classList.add('hidden');
       $('#storeDetailModal')?.classList.add('hidden');
       $('#contactSellerModal')?.classList.add('hidden');
+      $('#legalModal')?.classList.add('hidden');
       $('#cartDrawer').classList.add('hidden');
       $('#notifDrawer').classList.add('hidden');
       $('#userDropdown')?.classList.add('hidden');
@@ -3330,7 +3503,10 @@ function bindEvents() {
     btn.addEventListener('click', async () => {
       $('#userDropdown')?.classList.add('hidden');
       $('#userPill')?.setAttribute('aria-expanded', 'false');
-      await switchView(btn.dataset.userView);
+      const v = btn.dataset.userView;
+      if (v === 'home') await navigateMainNav('home');
+      else if (v === 'rescuer') await navigateMainNav('shop');
+      else await switchView(v);
     });
   });
 
@@ -3423,8 +3599,12 @@ function bindEvents() {
           await switchView('rescuer');
         }
         await restorePendingPurchaseAction();
-      } else {
+      } else if (data.user.role === 'store' || data.user.role === 'admin') {
         await switchView(data.user.role);
+      } else if (state.activeView === 'rescuer') {
+        await loadRescuerWorkspace();
+      } else {
+        await loadPublicStats();
       }
     } catch (err) {
       showAuthError(err.message);
@@ -3474,8 +3654,12 @@ function bindEvents() {
           await switchView('rescuer');
         }
         await restorePendingPurchaseAction();
-      } else {
+      } else if (data.user.role === 'store' || data.user.role === 'admin') {
         await switchView(data.user.role);
+      } else if (state.activeView === 'rescuer') {
+        await loadRescuerWorkspace();
+      } else {
+        await loadPublicStats();
       }
     } catch (err) {
       showAuthError(err.message);
@@ -3902,12 +4086,29 @@ function getRouteProductId() {
   return qId && /^\d+$/.test(qId) ? Number(qId) : null;
 }
 
-window.addEventListener('popstate', () => {
+function getRouteTarget() {
   const pid = getRouteProductId();
-  if (pid) {
-    openProductDetail(pid, { skipHistory: true });
-  } else if (state.activeView === 'product-detail') {
+  if (pid) return { type: 'product-detail', productId: pid };
+  const p = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (p === '/cua-hang' || p === '/shop' || p === '/explore') return { type: 'nav', nav: 'shop' };
+  if (p === '/cach-hoat-dong') return { type: 'nav', nav: 'how-it-works' };
+  if (p === '/ve-chung-toi') return { type: 'nav', nav: 'about' };
+  if (p === '/doi-tac' || p === '/store') return { type: 'view', view: 'store' };
+  if (p === '/admin') return { type: 'view', view: 'admin' };
+  if (p === '/profile') return { type: 'view', view: 'profile' };
+  return { type: 'nav', nav: 'home' };
+}
+
+window.addEventListener('popstate', () => {
+  const target = getRouteTarget();
+  if (target.type === 'product-detail') {
+    openProductDetail(target.productId, { skipHistory: true });
+  } else if (state.activeView === 'product-detail' && ((target.nav === 'shop' && state.detailReturnView === 'rescuer') || (target.nav === 'home' && state.detailReturnView === 'home'))) {
     restoreFromProductDetail();
+  } else if (target.type === 'nav') {
+    navigateMainNav(target.nav, { skipHistory: true, noScroll: target.nav === 'home' });
+  } else if (target.type === 'view') {
+    switchView(target.view, { keepUrl: true });
   }
 });
 
@@ -3916,12 +4117,15 @@ window.addEventListener('popstate', () => {
   bindCartEvents();
   bindCategoryPanel();
   await ensureSession();
-  const initialProductId = getRouteProductId();
-  if (initialProductId) {
+  const target = getRouteTarget();
+  if (target.type === 'product-detail') {
     await Promise.all([loadRescuerWorkspace(), loadCart()]);
-    await openProductDetail(initialProductId, { skipHistory: true });
-  } else {
-    await loadRescuerWorkspace();
-    await loadCart(); // Load giỏ hàng lúc khởi động để hiển thị badge
+    await openProductDetail(target.productId, { skipHistory: true });
+  } else if (target.type === 'nav') {
+    await Promise.all([loadNotifications(), loadCart()]);
+    await navigateMainNav(target.nav, { skipHistory: true, noScroll: target.nav === 'home' });
+  } else if (target.type === 'view') {
+    await Promise.all([loadNotifications(), loadCart()]);
+    await switchView(target.view, { keepUrl: true });
   }
 })();

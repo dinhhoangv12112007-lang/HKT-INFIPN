@@ -36,16 +36,33 @@ export function createApp() {
   });
 
   app.get('/api/public/stats', (_req, res) => {
-    const stats = db.prepare(`
+    const raw = db.prepare(`
       SELECT
         (SELECT COUNT(*) FROM stores WHERE verified = 1) AS activeStores,
         (SELECT COUNT(*) FROM food_boxes WHERE status = 'active' AND quantityLeft > 0) AS activeBoxes,
+        (SELECT COALESCE(SUM(quantityTotal), 0) FROM food_boxes WHERE status != 'removed') AS totalSharedUnits,
         (SELECT COALESCE(SUM(quantity), 0) FROM orders WHERE status = 'picked_up') AS rescuedBoxes,
+        (SELECT COALESCE(SUM(quantity), 0) FROM orders WHERE status = 'reserved') AS reservedBoxes,
         (SELECT ROUND(COALESCE(SUM(weightKg), 0), 2) FROM orders WHERE status = 'picked_up') AS rescuedKg,
-        (SELECT COALESCE(SUM(savedVnd), 0) FROM orders WHERE status = 'picked_up') AS savedVnd
+        (SELECT COALESCE(SUM(savedVnd), 0) FROM orders WHERE status = 'picked_up') AS savedVnd,
+        (SELECT COUNT(*) FROM users) AS totalUsers,
+        (SELECT COUNT(DISTINCT userId) FROM orders WHERE status != 'cancelled') AS connectedRescuers
     `).get();
+    const rescuedKg = Number(raw?.rescuedKg || 0);
+    const stats = {
+      ...raw,
+      rescuedKg,
+      co2SavedKg: Number((rescuedKg * 2.5).toFixed(2))
+    };
+    const byCategory = db.prepare(`
+      SELECT category, COUNT(*) AS boxCount, COALESCE(SUM(quantityLeft), 0) AS unitsLeft
+      FROM food_boxes
+      WHERE status = 'active' AND quantityLeft > 0
+      GROUP BY category
+      ORDER BY boxCount DESC
+    `).all();
     const campaigns = db.prepare("SELECT * FROM campaigns WHERE status = 'active' ORDER BY id DESC").all();
-    res.json({ stats, campaigns });
+    res.json({ stats, byCategory, campaigns });
   });
 
   app.use('/api/auth', authRouter);
