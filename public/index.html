@@ -217,8 +217,9 @@
             Kết nối tiệm bánh, quán cà phê và nhà hàng địa phương quanh Hải Châu, Liên Chiểu, Thanh Khê, Sơn Trà, Ngũ Hành Sơn, Cẩm Lệ với sinh viên và cộng đồng.
           </p>
           <div class="hero-actions">
-            <button class="btn btn-primary" id="openSmartMatchBtn">⚡ Thiết lập LOOP Smart Match</button>
-            <button class="btn btn-secondary" id="scrollToImpactBtn">🌱 Xem LOOP Impact của tôi</button>
+            <button class="btn btn-primary" id="findFoodNowBtn" type="button">Tìm thực phẩm ngay</button>
+            <button class="btn btn-secondary" id="openSmartMatchBtn" type="button">⚡ Thiết lập LOOP Smart Match</button>
+            <button class="btn btn-secondary" id="scrollToImpactBtn" type="button">🌱 Xem LOOP Impact của tôi</button>
           </div>
         </div>
         <div class="hero-stats" id="publicStatsGrid">
@@ -318,6 +319,98 @@
 
       <!-- Tab: Explore Boxes + Da Nang Map -->
       <div id="rescuer-tab-explore">
+        <div class="home-landing">
+          <section class="home-block" id="homeCategories" aria-labelledby="homeCatTitle">
+            <header class="home-block-head">
+              <div>
+                <span class="home-kicker">Khám phá theo loại</span>
+                <h2 id="homeCatTitle">Danh mục thực phẩm</h2>
+                <p>Chọn một danh mục để xem đúng các gói đang mở bán trên LOOP.</p>
+              </div>
+            </header>
+            <div class="home-cat-grid" id="homeCatGrid" role="list"></div>
+          </section>
+
+          <section class="home-block" id="homeNewest" aria-labelledby="homeNewestTitle">
+            <header class="home-block-head">
+              <div>
+                <span class="home-kicker">Mới trên LOOP</span>
+                <h2 id="homeNewestTitle">Sản phẩm mới đăng</h2>
+                <p>Những gói được đăng gần nhất, lấy trực tiếp từ danh sách đang mở bán.</p>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" id="homeSeeAllBtn">Xem danh sách</button>
+            </header>
+            <div class="home-product-grid" id="homeNewestGrid" aria-live="polite">
+              <div class="home-state" role="status">Đang tải sản phẩm mới...</div>
+            </div>
+          </section>
+
+          <section class="home-coffee" id="homeCoffee" aria-labelledby="homeCoffeeTitle">
+            <div class="home-coffee-visual">
+              <img src="/assets/food/cafe/cafe-box-hop-qua-ca-phe-01.png" alt="Hộp quà cà phê đang được các quán Đà Nẵng chia sẻ trên LOOP" width="640" height="800" />
+            </div>
+            <div class="home-coffee-copy">
+              <span class="home-kicker">Cafe Box</span>
+              <h2 id="homeCoffeeTitle">Box cà phê</h2>
+              <p>
+                Cà phê, trà và bánh còn ngon cuối ngày từ các quán quanh Đà Nẵng. Mỗi Box cà phê giữ lại một phần đồ uống, bánh ngọt thay vì để chúng bị bỏ đi sau giờ đóng cửa.
+              </p>
+              <ul class="home-coffee-points">
+                <li>Nhận trong khung giờ quán đã công bố</li>
+                <li>Giá cứu thấp hơn giá gốc trên từng gói</li>
+                <li>Xem thành phần và đặt giữ ngay trong trang chi tiết</li>
+              </ul>
+              <div class="home-coffee-actions">
+                <button type="button" class="btn btn-primary" id="exploreCoffeeBtn">Khám phá Box cà phê</button>
+                <span class="home-coffee-count" id="homeCoffeeCount">Đang kiểm tra gói đang bán...</span>
+              </div>
+              <div class="home-coffee-products" id="homeCoffeeProducts" aria-live="polite">
+                <p class="home-state">Đang tải Box cà phê...</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="home-block home-values" id="homeValues" aria-labelledby="homeValuesTitle">
+            <header class="home-block-head">
+              <div>
+                <span class="home-kicker">Vì sao có LOOP</span>
+                <h2 id="homeValuesTitle">Giá trị của LOOP</h2>
+                <p>Một vòng tuần hoàn nhỏ cho bữa ăn còn ngon tại Đà Nẵng.</p>
+              </div>
+            </header>
+            <div class="home-value-grid">
+              <article class="home-value">
+                <span class="home-value-icon" aria-hidden="true">
+                  <svg viewBox="0 0 48 48" width="36" height="36"><path d="M24 6c-2 6-8 8-8 14a8 8 0 0 0 16 0c0-6-6-8-8-14z" fill="#84CC16"/><path d="M14 30c2 6 6 8 10 8s8-2 10-8" fill="none" stroke="#0F5132" stroke-width="2.4" stroke-linecap="round"/><path d="M18 38h12" stroke="#0F5132" stroke-width="2.4" stroke-linecap="round"/></svg>
+                </span>
+                <h3>Hạn chế lãng phí thực phẩm</h3>
+                <p>Suất ăn, bánh và đồ uống còn dùng được được giữ lại thay vì trở thành đồ bỏ cuối ngày.</p>
+              </article>
+              <article class="home-value">
+                <span class="home-value-icon" aria-hidden="true">
+                  <svg viewBox="0 0 48 48" width="36" height="36"><circle cx="16" cy="18" r="6" fill="#0F5132"/><circle cx="32" cy="18" r="6" fill="#84CC16"/><path d="M8 36c1.2-6 4.4-9 8-9s6.8 3 8 9M24 36c1.2-6 4.4-9 8-9s6.8 3 8 9" fill="none" stroke="#0F5132" stroke-width="2.4" stroke-linecap="round"/></svg>
+                </span>
+                <h3>Kết nối người chia sẻ và người cần</h3>
+                <p>Cửa hàng đăng gói dư, người ở gần xem vị trí, số lượng và đặt giữ trong danh sách hiện có.</p>
+              </article>
+              <article class="home-value">
+                <span class="home-value-icon" aria-hidden="true">
+                  <svg viewBox="0 0 48 48" width="36" height="36"><path d="M24 40s-12-7.2-12-16a6.5 6.5 0 0 1 12-3 6.5 6.5 0 0 1 12 3c0 8.8-12 16-12 16z" fill="#FF6B35"/><path d="M24 21v8M20 25h8" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>
+                </span>
+                <h3>Lan tỏa tinh thần tương trợ</h3>
+                <p>Mỗi hộp được nhận là một phần sẻ chia giữa quán, sinh viên và hàng xóm trong thành phố.</p>
+              </article>
+              <article class="home-value">
+                <span class="home-value-icon" aria-hidden="true">
+                  <svg viewBox="0 0 48 48" width="36" height="36"><circle cx="24" cy="24" r="14" fill="none" stroke="#0F5132" stroke-width="2.4"/><path d="M24 14c6 4 8 8 8 12a8 8 0 0 1-16 0c2-2 4-6 8-12z" fill="#84CC16"/><path d="M16 34c4 3 12 3 16 0" fill="none" stroke="#16A34A" stroke-width="2" stroke-linecap="round"/></svg>
+                </span>
+                <h3>Góp phần bảo vệ môi trường</h3>
+                <p>Bớt thực phẩm bị bỏ đi cũng là bớt rác thải và phần phát thải gắn với đồ ăn không được dùng.</p>
+              </article>
+            </div>
+          </section>
+        </div>
+
         <div class="filters-bar card">
           <div class="filter-search-group">
             <input type="text" id="filterSearch" placeholder="Tìm bánh, cơm trưa, salad, tên quán..." />
@@ -362,7 +455,7 @@
         </div>
 
         <div class="explore-layout">
-          <section class="listing-section" aria-labelledby="listingTitle">
+          <section class="listing-section" id="foodListing" aria-labelledby="listingTitle">
             <header class="listing-head">
               <div class="listing-head-main">
                 <span class="listing-eyebrow">Surprise Box cuối ngày</span>
