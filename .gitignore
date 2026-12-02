@@ -6,3 +6,4 @@ uploads/
 h.env
 *.db
 *.sqlite
+.claude/ 
