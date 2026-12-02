@@ -4731,6 +4731,24 @@ function cmCatIcon(name) {
   return CM_CAT_ICONS[name] || '🏷️';
 }
 
+// Màu sticker danh mục (Phiên 6): theo thứ tự 7 danh mục seed trong CM_CAT_ICONS → class cm-tone-1..7
+const CM_CAT_TONES = Object.keys(CM_CAT_ICONS);
+function cmCatTone(name) {
+  const i = CM_CAT_TONES.indexOf(name);
+  return i >= 0 ? `cm-tone-${i + 1}` : '';
+}
+
+// Gắn class hiệu ứng tạm thời rồi tự gỡ (chỉ gọi từ thao tác click của người dùng)
+function cmFlashClass(el, cls, ms = 500) {
+  if (!el) return;
+  clearTimeout(el._cmFx?.[cls]);
+  el.classList.remove(cls);
+  void el.offsetWidth;
+  el.classList.add(cls);
+  el._cmFx = el._cmFx || {};
+  el._cmFx[cls] = setTimeout(() => el.classList.remove(cls), ms);
+}
+
 function cmAvatarHtml(author, size = 'md') {
   const name = String(author?.name || 'LOOP').trim();
   const initial = (name.charAt(0) || 'L').toUpperCase();
@@ -4897,17 +4915,17 @@ function renderCommunityCategories() {
 
   const pills = $('#cmCategoryPills');
   if (pills) {
-    const pill = (id, label, count) => {
+    const pill = (id, label, count, tone = '') => {
       const on = String(cm.categoryId) === String(id);
-      return `<button type="button" class="cm-pill ${on ? 'active' : ''}" data-cm-cat="${esc(id)}" aria-pressed="${on}">${label}${count !== null ? ` <span class="cm-pill-count mono">${count}</span>` : ''}</button>`;
+      return `<button type="button" class="cm-pill ${tone} ${on ? 'active' : ''}" data-cm-cat="${esc(id)}" aria-pressed="${on}">${label}${count !== null ? ` <span class="cm-pill-count mono">${count}</span>` : ''}</button>`;
     };
-    pills.innerHTML = pill('', '🌈 Tất cả', total) + cats.map((c) => pill(c.id, `${cmCatIcon(c.name)} ${esc(c.name)}`, Number(c.postCount) || 0)).join('');
+    pills.innerHTML = pill('', '🌈 Tất cả', total) + cats.map((c) => pill(c.id, `${cmCatIcon(c.name)} ${esc(c.name)}`, Number(c.postCount) || 0, cmCatTone(c.name))).join('');
   }
   const side = $('#cmSideCats');
   if (side) {
     side.innerHTML = cats.length
       ? cats.map((c) => `
-        <li><button type="button" class="cm-side-cat ${String(cm.categoryId) === String(c.id) && cm.scope === 'feed' ? 'active' : ''}" data-cm-cat="${c.id}" title="${esc(c.description || '')}">
+        <li><button type="button" class="cm-side-cat ${cmCatTone(c.name)} ${String(cm.categoryId) === String(c.id) && cm.scope === 'feed' ? 'active' : ''}" data-cm-cat="${c.id}" title="${esc(c.description || '')}">
           <span>${cmCatIcon(c.name)} ${esc(c.name)}</span><span class="mono">${Number(c.postCount) || 0}</span>
         </button></li>`).join('')
       : '<li class="muted small-note">Chưa tải được danh mục.</li>';
@@ -4951,7 +4969,7 @@ function renderCommunitySkeleton() {
   const feed = $('#cmFeed');
   if (!feed) return;
   $('#cmResultNote')?.classList.add('hidden');
-  feed.innerHTML = [0, 1].map(() => `
+  feed.innerHTML = [0, 1, 2].map(() => `
     <div class="cm-card cm-skeleton" aria-hidden="true">
       <div class="cm-card-head"><span class="cm-sk cm-sk-avatar"></span><div class="cm-card-meta"><span class="cm-sk cm-sk-line w40"></span><span class="cm-sk cm-sk-line w25"></span></div></div>
       <span class="cm-sk cm-sk-line w70 h18"></span><span class="cm-sk cm-sk-line w100"></span><span class="cm-sk cm-sk-line w90"></span>
@@ -5006,10 +5024,17 @@ function renderCommunityFeed(appendFrom = 0) {
   }
   const mode = cm.scope === 'mine' ? 'mine' : 'feed';
   const html = (ids) => ids.map((id) => cm.posts.get(id)).filter(Boolean).map((p) => cmPostCardHtml(p, { mode })).join('');
-  if (appendFrom > 0 && feed.querySelector('[data-cm-post]')) {
+  const appending = appendFrom > 0 && feed.querySelector('[data-cm-post]');
+  const before = appending ? feed.querySelectorAll(':scope > .cm-card').length : 0;
+  if (appending) {
     feed.insertAdjacentHTML('beforeend', html(cm.order.slice(appendFrom)));
   } else {
     feed.innerHTML = html(cm.order);
+  }
+  // Staggered Card Cascade (Phiên 6): chỉ các thẻ vừa chèn nhận độ trễ 0/55/110ms…
+  const cards = feed.querySelectorAll(':scope > .cm-card');
+  for (let i = before; i < cards.length; i++) {
+    cards[i].style.setProperty('--cm-stagger', `${Math.min(i - before, 8) * 55}ms`);
   }
 }
 
@@ -5102,7 +5127,7 @@ function cmPostCardHtml(p, { mode = 'feed', preview = false } = {}) {
         <span class="cm-time" title="${esc(cmFullDate(p.createdAt))}">${esc(cmTimeAgo(p.createdAt) || 'Vừa xong')}${edited ? ' · đã chỉnh sửa' : ''}</span>
       </div>
       <div class="cm-card-tags">
-        ${p.categoryName ? `<span class="cm-cat-badge">${cmCatIcon(p.categoryName)} ${esc(p.categoryName)}</span>` : ''}
+        ${p.categoryName ? `<span class="cm-cat-badge ${cmCatTone(p.categoryName)}">${cmCatIcon(p.categoryName)} ${esc(p.categoryName)}</span>` : ''}
         ${mine ? cmStatusBadgeHtml(p.status) : ''}
       </div>
       ${!preview && approved && !mine ? cmPostMenuHtml(p) : ''}
@@ -5162,7 +5187,8 @@ async function toggleCommunityLike(postId) {
   p.isLiked = !p.isLiked;
   p.likeCount = Math.max(0, (Number(p.likeCount) || 0) + (p.isLiked ? 1 : -1));
   cmSyncPostUI(p);
-  if (p.isLiked) $$(`[data-cm-post="${postId}"] [data-cm-action="like"]`).forEach((b) => replayAnimation(b, 'pop'));
+  // Graffiti Spray-Burst: chỉ khi người dùng bấm Thích (class tạm, tự gỡ sau 500ms)
+  if (p.isLiked) $$(`[data-cm-post="${postId}"] [data-cm-action="like"]`).forEach((b) => cmFlashClass(b, 'is-burst', 500));
   try {
     const r = await api(`/api/community/posts/${postId}/like`, { method: 'POST' });
     p.isLiked = Boolean(r.liked);
@@ -5184,6 +5210,7 @@ async function toggleCommunityBookmark(postId) {
   const prev = p.isSaved;
   p.isSaved = !p.isSaved;
   cmSyncPostUI(p);
+  if (p.isSaved) $$(`[data-cm-post="${postId}"] [data-cm-action="save"]`).forEach((b) => cmFlashClass(b, 'is-saving', 500));
   try {
     const r = await api(`/api/community/posts/${postId}/bookmark`, { method: 'POST' });
     p.isSaved = Boolean(r.bookmarked);
@@ -5198,7 +5225,24 @@ async function toggleCommunityBookmark(postId) {
   }
 }
 
-async function shareCommunityPost(postId) {
+// Nút Chia sẻ trên thanh tương tác: tạm đổi sang "✓ Đã chép" (nền lime) trong 1.8s
+function cmMarkShareCopied(btn) {
+  if (!btn || !btn.classList.contains('cm-act')) return;
+  const ico = btn.querySelector('.cm-act-ico');
+  const label = btn.querySelector('.cm-act-ico + span');
+  if (!btn._cmShareOrig) btn._cmShareOrig = { ico: ico?.textContent, label: label?.textContent };
+  clearTimeout(btn._cmShareTimer);
+  btn.classList.add('is-copied');
+  if (ico) ico.textContent = '✓';
+  if (label) label.textContent = 'Đã chép';
+  btn._cmShareTimer = setTimeout(() => {
+    btn.classList.remove('is-copied');
+    if (ico) ico.textContent = btn._cmShareOrig.ico;
+    if (label) label.textContent = btn._cmShareOrig.label;
+  }, 1800);
+}
+
+async function shareCommunityPost(postId, btn = null) {
   const url = `${window.location.origin}/cong-dong?post=${postId}`;
   let copied = false;
   try {
@@ -5214,7 +5258,10 @@ async function shareCommunityPost(postId) {
     try { copied = document.execCommand('copy'); } catch {}
     ta.remove();
   }
-  if (copied) toast('🔗 Đã sao chép liên kết bài viết! Dán để chia sẻ với bạn bè.');
+  if (copied) {
+    cmMarkShareCopied(btn);
+    toast('🔗 Đã sao chép liên kết bài viết! Dán để chia sẻ với bạn bè.');
+  }
   else toast(`Không sao chép tự động được. Liên kết: ${url}`, true);
 }
 
@@ -6027,7 +6074,7 @@ function handleCommunityAction(btn, e) {
       break;
     case 'share':
       closeCommunityMenus();
-      if (postId) shareCommunityPost(postId);
+      if (postId) shareCommunityPost(postId, btn);
       break;
     case 'menu': {
       e.stopPropagation();
@@ -6621,7 +6668,7 @@ function cmaPostCardHtml(p) {
           <span class="cm-time" title="${esc(cmFullDate(p.createdAt))}">#${p.id} · gửi ${esc(cmTimeAgo(p.createdAt))}${p.updatedAt && p.updatedAt !== p.createdAt ? ` · sửa ${esc(cmTimeAgo(p.updatedAt))}` : ''}</span>
         </div>
         <div class="cm-card-tags">
-          ${p.categoryName ? `<span class="cm-cat-badge">${cmCatIcon(p.categoryName)} ${esc(p.categoryName)}</span>` : '<span class="cm-cat-badge cma-nocat">Chưa chọn danh mục</span>'}
+          ${p.categoryName ? `<span class="cm-cat-badge ${cmCatTone(p.categoryName)}">${cmCatIcon(p.categoryName)} ${esc(p.categoryName)}</span>` : '<span class="cm-cat-badge cma-nocat">Chưa chọn danh mục</span>'}
           ${cmStatusBadgeHtml(s)}
         </div>
       </header>
@@ -6942,7 +6989,7 @@ function renderCmAdminDetail() {
     <article class="cma-detail" data-cma-detail-id="${p.id}">
       <div class="cma-detail-tags">
         ${cmStatusBadgeHtml(s)}
-        ${p.categoryName ? `<span class="cm-cat-badge">${cmCatIcon(p.categoryName)} ${esc(p.categoryName)}</span>` : '<span class="cm-cat-badge cma-nocat">Chưa chọn danh mục</span>'}
+        ${p.categoryName ? `<span class="cm-cat-badge ${cmCatTone(p.categoryName)}">${cmCatIcon(p.categoryName)} ${esc(p.categoryName)}</span>` : '<span class="cm-cat-badge cma-nocat">Chưa chọn danh mục</span>'}
         <span class="cma-detail-id mono">Bài #${p.id}</span>
         ${d.loading ? '<span class="cma-detail-sync"><span class="cm-spinner" aria-hidden="true"></span> Đang cập nhật…</span>' : ''}
       </div>
