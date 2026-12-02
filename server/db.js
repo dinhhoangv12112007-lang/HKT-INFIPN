@@ -168,6 +168,130 @@ export function initSchema() {
   migrateFoodBoxCategoryCheck();
   migrateFoodBoxDetailColumns();
   migrateStoresColumns();
+  initCommunitySchema();
+}
+
+export const COMMUNITY_DEFAULT_CATEGORIES = [
+  ['Chia sẻ thực phẩm', 'Cho tặng, chia sẻ thực phẩm còn dùng tốt với hàng xóm và cộng đồng.'],
+  ['Câu chuyện cộng đồng', 'Những câu chuyện truyền cảm hứng về giải cứu thực phẩm ở Đà Nẵng.'],
+  ['Mẹo bảo quản thực phẩm', 'Cách bảo quản để thực phẩm tươi lâu, an toàn hơn.'],
+  ['Công thức nấu ăn', 'Công thức tận dụng nguyên liệu thừa, món ngon từ đồ ăn dư.'],
+  ['Chống lãng phí thực phẩm', 'Thói quen, sáng kiến giúp giảm lãng phí thực phẩm hằng ngày.'],
+  ['Hoạt động thiện nguyện', 'Kêu gọi, kết nối các hoạt động thiện nguyện về thực phẩm.'],
+  ['Kiến thức và kinh nghiệm', 'Kiến thức dinh dưỡng, an toàn thực phẩm và kinh nghiệm thực tế.']
+];
+
+// Phiên 1 Cộng đồng: bảng bài viết, ảnh, bình luận, thích, lưu, báo cáo. Idempotent.
+function initCommunitySchema() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS community_categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT UNIQUE NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      createdAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS community_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      content TEXT NOT NULL DEFAULT '',
+      categoryId INTEGER REFERENCES community_categories(id) ON DELETE SET NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('draft', 'pending', 'approved', 'rejected', 'hidden')),
+      rejectionReason TEXT,
+      approvedBy INTEGER REFERENCES users(id) ON DELETE SET NULL,
+      approvedAt TEXT,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS community_post_images (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      postId INTEGER NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+      imageUrl TEXT NOT NULL,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS community_comments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      postId INTEGER NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+      userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      parentId INTEGER REFERENCES community_comments(id) ON DELETE CASCADE,
+      content TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'visible' CHECK(status IN ('visible', 'hidden', 'deleted')),
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      updatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS community_likes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      postId INTEGER NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+      userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(postId, userId)
+    );
+
+    CREATE TABLE IF NOT EXISTS community_bookmarks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      postId INTEGER NOT NULL REFERENCES community_posts(id) ON DELETE CASCADE,
+      userId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(postId, userId)
+    );
+
+    CREATE TABLE IF NOT EXISTS community_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reporterId INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      postId INTEGER REFERENCES community_posts(id) ON DELETE CASCADE,
+      commentId INTEGER REFERENCES community_comments(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending', 'resolved', 'dismissed')),
+      adminNote TEXT,
+      createdAt TEXT NOT NULL DEFAULT (datetime('now')),
+      updatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+      CHECK(postId IS NOT NULL OR commentId IS NOT NULL)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_cposts_status_created ON community_posts(status, createdAt);
+    CREATE INDEX IF NOT EXISTS idx_cposts_user ON community_posts(userId);
+    CREATE INDEX IF NOT EXISTS idx_cposts_category ON community_posts(categoryId);
+    CREATE INDEX IF NOT EXISTS idx_cimages_post ON community_post_images(postId);
+    CREATE INDEX IF NOT EXISTS idx_ccomments_post ON community_comments(postId, status);
+    CREATE INDEX IF NOT EXISTS idx_clikes_post ON community_likes(postId);
+    CREATE INDEX IF NOT EXISTS idx_cbookmarks_user ON community_bookmarks(userId);
+    CREATE INDEX IF NOT EXISTS idx_creports_status ON community_reports(status);
+    -- Phiên 2: bình luận lồng nhau, chống spam, báo cáo
+    CREATE INDEX IF NOT EXISTS idx_ccomments_parent ON community_comments(parentId);
+    CREATE INDEX IF NOT EXISTS idx_ccomments_user ON community_comments(userId, createdAt);
+    CREATE INDEX IF NOT EXISTS idx_creports_post ON community_reports(postId);
+    CREATE INDEX IF NOT EXISTS idx_creports_comment ON community_reports(commentId);
+    -- 1 user chỉ có 1 báo cáo đang chờ cho mỗi đối tượng (bài viết hoặc bình luận)
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_creports_pending_post
+      ON community_reports(reporterId, postId) WHERE status = 'pending' AND commentId IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_creports_pending_comment
+      ON community_reports(reporterId, commentId) WHERE status = 'pending' AND commentId IS NOT NULL;
+  `);
+
+  // Thông báo cộng đồng trỏ tới bài viết (cột tùy chọn, không FK để xóa bài không vướng thông báo cũ).
+  const notifCols = db.prepare('PRAGMA table_info(notifications)').all().map((c) => c.name);
+  if (!notifCols.includes('postId')) {
+    db.exec('ALTER TABLE notifications ADD COLUMN postId INTEGER');
+  }
+
+  // Phiên 2: ai xử lý báo cáo, lúc nào.
+  const reportCols = db.prepare('PRAGMA table_info(community_reports)').all().map((c) => c.name);
+  if (!reportCols.includes('handledBy')) {
+    db.exec('ALTER TABLE community_reports ADD COLUMN handledBy INTEGER REFERENCES users(id) ON DELETE SET NULL');
+  }
+  if (!reportCols.includes('handledAt')) {
+    db.exec('ALTER TABLE community_reports ADD COLUMN handledAt TEXT');
+  }
+
+  const insertCategory = db.prepare('INSERT OR IGNORE INTO community_categories (name, description) VALUES (?, ?)');
+  for (const [name, description] of COMMUNITY_DEFAULT_CATEGORIES) {
+    insertCategory.run(name, description);
+  }
 }
 
 function migrateStoresColumns() {

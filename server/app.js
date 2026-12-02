@@ -7,6 +7,7 @@ import { authRouter } from './routes/auth.js';
 import { rescuerRouter } from './routes/rescuer.js';
 import { storeRouter } from './routes/store.js';
 import { cartRouter } from './routes/cart.js';
+import { communityAdminRouter, communityRouter } from './routes/community.js';
 import { getSynapseHealth } from './services/synapseone.js';
 
 export function createApp() {
@@ -66,6 +67,8 @@ export function createApp() {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/community', communityRouter);
+  app.use('/api/admin/community', communityAdminRouter);
   app.use('/api', rescuerRouter);
   app.use('/api/store', storeRouter);
   app.use('/api/cart', cartRouter);

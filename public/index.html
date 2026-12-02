@@ -78,6 +78,7 @@
       <nav class="role-tabs main-nav space-nav" id="mainNav" data-spaces="buyer" aria-label="Điều hướng Người mua">
         <button class="tab-btn active" id="navHomeBtn" data-nav="home" type="button"><span class="tab-ico" aria-hidden="true">🏠</span> Trang chủ</button>
         <button class="tab-btn" id="navShopBtn" data-nav="shop" type="button"><span class="tab-ico" aria-hidden="true">🛍️</span> Cửa hàng</button>
+        <button class="tab-btn" id="navCommunityBtn" data-nav="community" type="button"><span class="tab-ico" aria-hidden="true">🤝</span> Cộng đồng</button>
         <button class="tab-btn" id="navHowBtn" data-nav="how-it-works" type="button"><span class="tab-ico" aria-hidden="true">⚙️</span> Cách hoạt động</button>
         <button class="tab-btn" id="navAboutBtn" data-nav="about" type="button"><span class="tab-ico" aria-hidden="true">🌱</span> Về chúng tôi</button>
       </nav>
@@ -98,6 +99,7 @@
         <span class="space-badge space-badge-admin">🛡️ Quản trị hệ thống</span>
         <nav class="role-tabs space-nav" aria-label="Điều hướng Quản trị viên">
           <button class="tab-btn active" data-admin-home type="button"><span class="tab-ico" aria-hidden="true">🧭</span> Trung tâm điều phối</button>
+          <button class="tab-btn" data-admin-tab="community" type="button"><span class="tab-ico" aria-hidden="true">🛡️</span> <span class="cma-nav-long">Kiểm duyệt </span>Cộng đồng <span class="cma-nav-badge hidden" id="cmaNavBadge">0</span></button>
         </nav>
       </div>
 
@@ -941,6 +943,7 @@
 
     <!-- ==================== VIEW 3: ADMIN ==================== -->
     <section id="view-admin" class="view-section hidden" data-spaces="admin">
+      <div id="admin-panel-overview" data-admin-panel="overview">
       <div class="card">
         <span class="pill-green">Quản trị hệ sinh thái LOOP TP. Đà Nẵng</span>
         <h2>Trung tâm Điều phối &amp; Tích hợp SynapseOne Platform</h2>
@@ -990,6 +993,30 @@
           <h3>🧾 Giám sát gói &amp; Giao dịch gần đây</h3>
           <div id="adminOrdersTable" class="table-wrap"></div>
         </div>
+      </div>
+      </div>
+
+      <!-- ==================== ADMIN: KIỂM DUYỆT CỘNG ĐỒNG ==================== -->
+      <div id="admin-panel-community" data-admin-panel="community" class="hidden">
+        <div class="cma-hero">
+          <div>
+            <span class="cma-eyebrow">🛡️ Trung tâm Quản trị · Cộng đồng LOOP</span>
+            <h2>Kiểm duyệt Cộng đồng</h2>
+            <p class="muted">Duyệt bài viết mới, xử lý báo cáo vi phạm và quản lý bình luận để Cộng đồng LOOP luôn an toàn, tử tế.</p>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="cmaRefreshBtn">↻ Làm mới</button>
+        </div>
+        <div class="cma-stats" id="cmaStats"></div>
+
+        <div class="cma-tabs" role="tablist" aria-label="Kiểm duyệt Cộng đồng">
+          <button type="button" class="cma-tab active" role="tab" aria-selected="true" data-cma-tab="posts">📝 Bài viết <span class="cma-tab-count mono" id="cmaTabCountPosts">0</span></button>
+          <button type="button" class="cma-tab" role="tab" aria-selected="false" data-cma-tab="reports">🚩 Báo cáo <span class="cma-tab-count mono" id="cmaTabCountReports">0</span></button>
+          <button type="button" class="cma-tab" role="tab" aria-selected="false" data-cma-tab="comments">💬 Bình luận <span class="cma-tab-count mono" id="cmaTabCountComments">0</span></button>
+        </div>
+
+        <div class="cma-filters" id="cmaFilters"></div>
+        <div class="cma-list" id="cmaList" aria-live="polite"></div>
+        <div class="cma-pager hidden" id="cmaPager"></div>
       </div>
     </section>
 
@@ -1074,6 +1101,75 @@
     <section id="view-product-detail" class="view-section hidden" data-spaces="buyer" aria-label="Chi tiết sản phẩm">
       <div id="productDetailRoot" class="pd-shell"></div>
     </section>
+
+    <!-- ==================== VIEW 6: CỘNG ĐỒNG LOOP (Community Feed) ==================== -->
+    <section id="view-community" class="view-section hidden" data-spaces="buyer" aria-label="Cộng đồng LOOP">
+      <div class="cm-hero">
+        <div class="cm-hero-text">
+          <span class="cm-eyebrow">🤝 Cộng đồng LOOP Đà Nẵng</span>
+          <h1 class="cm-hero-title">Chia sẻ nhiều hơn, <span>lãng phí ít đi</span></h1>
+          <p class="cm-hero-sub">Nơi những “người giải cứu” kể chuyện cứu thực phẩm, chia sẻ mẹo bảo quản, công thức tận dụng đồ ăn thừa và lan tỏa lối sống xanh khắp Đà Nẵng.</p>
+          <div class="cm-hero-actions">
+            <button type="button" class="btn btn-primary cm-create-btn" id="cmCreateBtn">＋ Tạo bài viết</button>
+            <button type="button" class="btn btn-outline" id="cmRulesBtn">📜 Quy tắc cộng đồng</button>
+          </div>
+        </div>
+        <div class="cm-hero-art" aria-hidden="true">
+          <div class="cm-hero-bubble b1">🥐 Giải cứu 3 hộp bánh!</div>
+          <div class="cm-hero-bubble b2">🌱 Mẹo giữ rau tươi 5 ngày</div>
+          <div class="cm-hero-bubble b3">♻️ Không lãng phí</div>
+          <div class="cm-hero-stats">
+            <div><strong class="mono" id="cmStatPosts">0</strong><span>bài chia sẻ</span></div>
+            <div><strong class="mono" id="cmStatCats">0</strong><span>chủ đề</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="cm-layout">
+        <div class="cm-main">
+          <div class="cm-toolbar">
+            <div class="cm-scope" role="tablist" aria-label="Chế độ xem Cộng đồng">
+              <button type="button" class="cm-scope-btn active" role="tab" aria-selected="true" data-cm-scope="feed">📰 Bảng tin</button>
+              <button type="button" class="cm-scope-btn" role="tab" aria-selected="false" data-cm-scope="mine">✍️ Bài viết của tôi</button>
+              <button type="button" class="cm-scope-btn" role="tab" aria-selected="false" data-cm-scope="saved">🔖 Bài đã lưu</button>
+            </div>
+            <label class="cm-search" id="cmSearchWrap">
+              <span aria-hidden="true">🔍</span>
+              <input type="search" id="cmSearchInput" placeholder="Tìm theo tiêu đề hoặc nội dung…" autocomplete="off" maxlength="100" aria-label="Tìm kiếm bài viết cộng đồng" />
+            </label>
+          </div>
+          <div class="cm-pills" id="cmCategoryPills" role="group" aria-label="Lọc theo danh mục"></div>
+          <div class="cm-status-tabs hidden" id="cmStatusTabs" role="group" aria-label="Lọc bài viết của tôi theo trạng thái"></div>
+          <p class="cm-result-note muted small-note hidden" id="cmResultNote"></p>
+          <div class="cm-feed" id="cmFeed" aria-live="polite"></div>
+          <div class="cm-more hidden" id="cmMoreWrap">
+            <button type="button" class="btn btn-outline" id="cmLoadMoreBtn">⬇ Tải thêm bài viết</button>
+          </div>
+        </div>
+
+        <aside class="cm-side" aria-label="Thông tin cộng đồng">
+          <div class="cm-side-card cm-side-cta">
+            <h3>Bạn vừa giải cứu được gì?</h3>
+            <p>Kể lại trải nghiệm, mẹo hay hoặc công thức tận dụng để truyền cảm hứng cho mọi người.</p>
+            <button type="button" class="btn btn-primary" data-cm-action="create">＋ Viết bài ngay</button>
+          </div>
+          <div class="cm-side-card">
+            <h3>📚 Chủ đề</h3>
+            <ul class="cm-side-cats" id="cmSideCats"></ul>
+          </div>
+          <div class="cm-side-card" id="cmRulesCard">
+            <h3>📜 Quy tắc cộng đồng</h3>
+            <ol class="cm-rules">
+              <li>Tôn trọng, tử tế với mọi thành viên.</li>
+              <li>Chia sẻ thông tin đúng sự thật về thực phẩm &amp; cửa hàng.</li>
+              <li>Không spam, quảng cáo, lừa đảo hay link lạ.</li>
+              <li>Ảnh rõ ràng, phù hợp, đúng chủ đề.</li>
+              <li>Bài viết được Admin duyệt trước khi hiển thị.</li>
+            </ol>
+          </div>
+        </aside>
+      </div>
+    </section>
   </main>
 
   <!-- ==================== PHẦN 9: FOOTER ==================== -->
@@ -1123,6 +1219,117 @@
       <span>© 2026 LOOP Đà Nẵng · Nền tảng kết nối giảm lãng phí thực phẩm vì cộng đồng.</span>
     </div>
   </footer>
+
+  <!-- ==================== CỘNG ĐỒNG: MODAL CHI TIẾT BÀI VIẾT & BÌNH LUẬN ==================== -->
+  <div class="modal-backdrop cm-modal hidden" id="cmPostModal" data-spaces="buyer">
+    <div class="modal-card cm-modal-card cm-post-modal-card" role="dialog" aria-modal="true" aria-labelledby="cmPostModalTitle">
+      <button type="button" class="icon-btn modal-close" data-cm-close="cmPostModal" aria-label="Đóng">✕</button>
+      <div id="cmPostModalBody"></div>
+    </div>
+  </div>
+
+  <!-- ==================== CỘNG ĐỒNG: MODAL TẠO / CHỈNH SỬA BÀI VIẾT ==================== -->
+  <div class="modal-backdrop cm-modal hidden" id="cmEditorModal" data-spaces="buyer">
+    <div class="modal-card cm-modal-card cm-editor-card" role="dialog" aria-modal="true" aria-labelledby="cmEditorTitle">
+      <button type="button" class="icon-btn modal-close" data-cm-close="cmEditorModal" aria-label="Đóng">✕</button>
+      <div id="cmEditorFormWrap">
+        <div class="cm-editor-head">
+          <h3 id="cmEditorTitle">✍️ Tạo bài viết mới</h3>
+          <div class="cm-editor-mode" role="tablist" aria-label="Chế độ soạn thảo">
+            <button type="button" class="cm-mode-btn active" data-cm-mode="edit" role="tab" aria-selected="true">Soạn bài</button>
+            <button type="button" class="cm-mode-btn" data-cm-mode="preview" role="tab" aria-selected="false">👁 Xem trước bài viết</button>
+          </div>
+        </div>
+        <div class="cm-editor-rejected hidden" id="cmEditorRejected"></div>
+        <form id="cmEditorForm" class="cm-editor-form" novalidate>
+          <label class="cm-field">
+            <span>Tiêu đề <b>*</b></span>
+            <input type="text" id="cmEditorTitleInput" maxlength="200" placeholder="VD: Mình vừa giải cứu 3 hộp bánh mì ở Hải Châu 🥖" required />
+            <small class="muted"><span id="cmTitleCount">0</span>/200 · tối thiểu 5 ký tự khi gửi duyệt</small>
+          </label>
+          <label class="cm-field">
+            <span>Danh mục <b>*</b></span>
+            <select id="cmEditorCategory" required>
+              <option value="">— Chọn danh mục —</option>
+            </select>
+          </label>
+          <label class="cm-field">
+            <span>Nội dung <b>*</b></span>
+            <textarea id="cmEditorContent" rows="7" maxlength="10000" placeholder="Chia sẻ câu chuyện, mẹo bảo quản, công thức tận dụng… (tối thiểu 20 ký tự)"></textarea>
+            <small class="muted"><span id="cmContentCount">0</span>/10000</small>
+          </label>
+          <div class="cm-field">
+            <span>Hình ảnh <em class="muted">(tối đa 6 ảnh · JPG/PNG/WebP · ≤ 5MB/ảnh)</em></span>
+            <div class="cm-upload-grid" id="cmEditorThumbs"></div>
+            <input type="file" id="cmEditorImages" accept="image/jpeg,image/png,image/webp" multiple class="cm-file-input" />
+          </div>
+          <p class="cm-editor-error hidden" id="cmEditorError" role="alert"></p>
+        </form>
+        <div class="cm-editor-preview hidden" id="cmEditorPreview" aria-live="polite"></div>
+        <div class="cm-editor-actions">
+          <button type="button" class="btn btn-outline" id="cmPreviewToggleBtn">👁 Xem trước bài viết</button>
+          <span class="cm-editor-spacer"></span>
+          <button type="button" class="btn btn-outline" id="cmSaveDraftBtn">💾 Lưu bản nháp</button>
+          <button type="button" class="btn btn-primary" id="cmSubmitBtn">🚀 Gửi duyệt</button>
+        </div>
+      </div>
+      <div class="cm-editor-success hidden" id="cmEditorSuccess">
+        <div class="cm-success-ico" aria-hidden="true">⏳</div>
+        <h3>Đã gửi bài viết!</h3>
+        <p>Bài viết của bạn đang ở trạng thái <span class="cm-status cm-status-pending">Chờ Admin phê duyệt</span>. Chúng tôi sẽ gửi thông báo ngay khi bài được duyệt hoặc cần chỉnh sửa.</p>
+        <div class="cm-editor-actions cm-success-actions">
+          <button type="button" class="btn btn-outline" data-cm-close="cmEditorModal">Đóng</button>
+          <button type="button" class="btn btn-primary" id="cmGoMinePostsBtn">✍️ Xem Bài viết của tôi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CỘNG ĐỒNG: MODAL BÁO CÁO VI PHẠM ==================== -->
+  <div class="modal-backdrop cm-modal cm-modal-top hidden" id="cmReportModal" data-spaces="buyer">
+    <div class="modal-card modal-sm cm-modal-card" role="dialog" aria-modal="true" aria-labelledby="cmReportTitle">
+      <button type="button" class="icon-btn modal-close" data-cm-close="cmReportModal" aria-label="Đóng">✕</button>
+      <h3 id="cmReportTitle">🚩 Báo cáo vi phạm</h3>
+      <p class="muted small-note" id="cmReportTarget">Cho chúng tôi biết vấn đề với nội dung này.</p>
+      <form id="cmReportForm" class="cm-report-form" novalidate>
+        <fieldset class="cm-reason-list" id="cmReasonList">
+          <legend class="sr-only">Lý do báo cáo</legend>
+        </fieldset>
+        <label class="cm-field">
+          <span>Mô tả chi tiết <em class="muted" id="cmReportDescHint">(không bắt buộc)</em></span>
+          <textarea id="cmReportDesc" rows="3" maxlength="1000" placeholder="Mô tả thêm để Admin xử lý nhanh hơn…"></textarea>
+        </label>
+        <p class="cm-editor-error hidden" id="cmReportError" role="alert"></p>
+        <div class="cm-editor-actions">
+          <button type="button" class="btn btn-outline" data-cm-close="cmReportModal">Hủy</button>
+          <button type="submit" class="btn btn-danger" id="cmReportSubmitBtn">Gửi báo cáo</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== ADMIN CỘNG ĐỒNG: MODAL XỬ LÝ (từ chối / ẩn / bình luận / báo cáo) ==================== -->
+  <div class="modal-backdrop cm-modal cma-modal hidden" id="cmAdminActionModal" data-spaces="admin">
+    <div class="modal-card modal-sm cm-modal-card" role="dialog" aria-modal="true" aria-labelledby="cmaActionTitle">
+      <button type="button" class="icon-btn modal-close" data-cm-close="cmAdminActionModal" aria-label="Đóng">✕</button>
+      <h3 id="cmaActionTitle">Xử lý</h3>
+      <div class="cma-context" id="cmaActionContext"></div>
+      <form id="cmaActionForm" class="cm-report-form" novalidate>
+        <fieldset class="cm-reason-list hidden" id="cmaActionOptions"></fieldset>
+        <label class="cm-field">
+          <span id="cmaNoteLabel">Ghi chú</span>
+          <textarea id="cmaNote" rows="3" maxlength="1000"></textarea>
+          <small class="muted" id="cmaNoteHint"></small>
+        </label>
+        <div class="cma-quick hidden" id="cmaQuickNotes"></div>
+        <p class="cm-editor-error hidden" id="cmaActionError" role="alert"></p>
+        <div class="cm-editor-actions">
+          <button type="button" class="btn btn-outline" data-cm-close="cmAdminActionModal">Hủy</button>
+          <button type="submit" class="btn btn-primary" id="cmaActionSubmit">Xác nhận</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- Legal / Policy Modal -->
   <div class="modal-backdrop hidden" id="legalModal">
