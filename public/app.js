@@ -51,7 +51,9 @@ async function api(url, opts = {}) {
   const res = await fetch(url, { ...opts, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Lỗi ${res.status}`);
+    const err = new Error(data.error || `Lỗi ${res.status}`);
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
@@ -78,13 +80,19 @@ async function ensureSession() {
       const data = await api('/api/auth/me');
       state.user = data.user;
       updateUserHeader();
-      return;
-    } catch {
-      state.token = '';
-      localStorage.removeItem('loop_token');
+    } catch (err) {
+      if (err.status === 401) {
+        // Token hết hạn/không hợp lệ: về trạng thái khách
+        state.token = '';
+        state.user = null;
+        localStorage.removeItem('loop_token');
+        updateUserHeader();
+      }
+      // Lỗi mạng/máy chủ tạm thời: giữ nguyên token, không đăng xuất
     }
+    return;
   }
-  // Default into demo student rescuer session only when demo auth is enabled
+  // Chưa có token: vào chế độ demo người mua nếu demo bật
   if (state.demoAuthEnabled) {
     await demoLogin('rescuer', false);
   } else {
@@ -93,8 +101,19 @@ async function ensureSession() {
   }
 }
 
+function requireAdminLogin() {
+  toast('Chỉ tài khoản Quản trị viên mới có quyền truy cập khu vực này. Vui lòng đăng nhập bằng tài khoản Admin.', true);
+  showAuthError('');
+  setAuthTab('login');
+  $('#authModal')?.classList.remove('hidden');
+}
+
 async function demoLogin(role, switchTab = true) {
   if (!state.demoAuthEnabled) return;
+  if (role === 'admin') {
+    requireAdminLogin();
+    return;
+  }
   const data = await api('/api/auth/demo-login', {
     method: 'POST',
     body: { role }
@@ -173,6 +192,9 @@ function renderAvatarEl(el, user, fallbackChar = '?') {
 }
 
 function updateUserHeader() {
+  $$('[data-view="admin"], [data-user-view="admin"]').forEach((el) => {
+    el.classList.toggle('hidden', state.user?.role !== 'admin');
+  });
   const avatarEl = $('#userAvatar');
   const caretEl = $('#userPillCaret');
   const authBtn = $('#authModalBtn');
@@ -390,6 +412,10 @@ function validateRegisterPhoneInstant(strict = false) {
 }
 
 async function switchView(view) {
+  if (view === 'admin' && state.user?.role !== 'admin') {
+    requireAdminLogin();
+    return;
+  }
   state.activeView = view;
   $$('.tab-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
   $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${view}`));
@@ -398,8 +424,6 @@ async function switchView(view) {
   if (state.demoAuthEnabled) {
     if (view === 'store' && state.user?.role === 'rescuer') {
       await demoLogin('store', false);
-    } else if (view === 'admin' && state.user?.role !== 'admin') {
-      await demoLogin('admin', false);
     }
   }
 

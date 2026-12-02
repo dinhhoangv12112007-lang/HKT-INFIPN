@@ -1,11 +1,11 @@
 import { Router } from 'express';
 import { db } from '../db.js';
-import { requireRole } from '../middleware/auth.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
 import { getSynapseHealth, syncStoreGeo } from '../services/synapseone.js';
 
 export const adminRouter = Router();
 
-adminRouter.use(requireRole('admin'));
+adminRouter.use(requireAuth, requireRole('admin'));
 
 adminRouter.get('/overview', async (_req, res) => {
   const totals = db.prepare(`
