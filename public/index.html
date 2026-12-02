@@ -102,6 +102,9 @@
       </div>
 
       <div class="topbar-actions">
+        <button class="icon-btn" id="chatToggleBtn" title="Tin nhắn trực tiếp giữa người cho &amp; người nhận" aria-label="Tin nhắn trực tiếp">
+          💬 <span class="notif-badge hidden" id="chatBadge">0</span>
+        </button>
         <button class="icon-btn" id="notifToggleBtn" title="Thông báo LOOP Match">
           🔔 <span class="notif-badge hidden" id="notifBadge">0</span>
         </button>
@@ -123,10 +126,18 @@
             </div>
             <div class="user-dropdown-divider"></div>
             <button type="button" class="user-dropdown-item" id="headerProfileBtn" role="menuitem">👤 Hồ sơ cá nhân</button>
+<<<<<<< HEAD
             <button type="button" class="user-dropdown-item" data-user-view="home" data-spaces="buyer" role="menuitem">🏠 Trang chủ (Giới thiệu)</button>
             <button type="button" class="user-dropdown-item" data-user-view="rescuer" data-spaces="buyer" role="menuitem">🛍️ Cửa hàng thực phẩm</button>
             <button type="button" class="user-dropdown-item" data-user-view="store" data-spaces="provider" role="menuitem">🏪 Kênh Đối tác Cửa hàng</button>
             <button type="button" class="user-dropdown-item" data-user-view="admin" data-spaces="admin" role="menuitem">🛡️ Trung tâm Quản trị</button>
+=======
+            <button type="button" class="user-dropdown-item" data-user-view="chat" role="menuitem">💬 Tin nhắn trực tiếp</button>
+            <button type="button" class="user-dropdown-item" data-user-view="home" role="menuitem">🏠 Trang chủ (Giới thiệu)</button>
+            <button type="button" class="user-dropdown-item" data-user-view="rescuer" role="menuitem">🛍️ Cửa hàng thực phẩm</button>
+            <button type="button" class="user-dropdown-item" data-user-view="store" role="menuitem">🏪 Kênh đối tác (Đăng món)</button>
+            <button type="button" class="user-dropdown-item" data-user-view="admin" role="menuitem">🛡️ Quản trị viên</button>
+>>>>>>> 1133d14e04bd4e97d8cad9cea4175d16a96a90b6
             <div class="user-dropdown-divider"></div>
             <button type="button" class="user-dropdown-item" id="headerAccountBtn" role="menuitem">🔑 Chuyển tài khoản</button>
             <button type="button" class="user-dropdown-item danger" id="headerLogoutBtn" role="menuitem">🚪 Đăng xuất</button>
@@ -766,6 +777,7 @@
         </div>
         <div class="store-controls">
           <select id="storeSelector"></select>
+          <button class="btn btn-outline btn-sm" id="storeChatInboxBtn" type="button">💬 Tin nhắn khách (<span id="storeChatUnread">0</span>)</button>
           <button class="btn btn-outline btn-sm" id="registerStoreToggleBtn">+ Đăng ký cửa hàng mới</button>
         </div>
       </div>
@@ -1072,6 +1084,101 @@
     <section id="view-product-detail" class="view-section hidden" data-spaces="buyer" aria-label="Chi tiết sản phẩm">
       <div id="productDetailRoot" class="pd-shell"></div>
     </section>
+
+    <!-- ==================== VIEW 6: DIRECT CHAT ==================== -->
+    <section id="view-chat" class="view-section hidden" aria-label="Tin nhắn trực tiếp">
+      <div class="chat-shell card" id="chatShell">
+        <!-- Left column: Conversations list -->
+        <aside class="chat-sidebar" aria-label="Danh sách cuộc trò chuyện">
+          <div class="chat-sidebar-head">
+            <div>
+              <h2>💬 Tin nhắn LOOP</h2>
+              <p class="small-note muted" id="chatSidebarSub">Trao đổi trực tiếp giữa người cho &amp; người nhận</p>
+            </div>
+            <button type="button" class="icon-btn btn-sm" id="chatRefreshBtn" title="Làm mới hội thoại">🔄</button>
+          </div>
+          <div class="chat-search-wrap">
+            <input type="search" id="chatSearchInput" placeholder="Tìm theo tên người dùng hoặc cửa hàng..." autocomplete="off" />
+          </div>
+          <div class="chat-conv-list" id="chatConvList" role="listbox" aria-label="Cuộc trò chuyện">
+            <div class="chat-empty-state">Đang tải cuộc trò chuyện...</div>
+          </div>
+        </aside>
+
+        <!-- Right column: Active conversation -->
+        <div class="chat-main" aria-label="Nội dung cuộc trò chuyện">
+          <div class="chat-net-banner hidden" id="chatNetBanner" role="status">
+            <span>⚠️ Mất kết nối hoặc chưa đồng bộ được tin nhắn mới.</span>
+            <button type="button" class="btn btn-outline btn-xs" id="chatRetrySyncBtn">Thử lại</button>
+          </div>
+
+          <!-- Placeholder when no conversation is selected -->
+          <div class="chat-no-thread" id="chatNoThread">
+            <div class="chat-empty-ico">💬</div>
+            <h3>Chọn một cuộc trò chuyện để bắt đầu</h3>
+            <p class="muted">Trao đổi tình trạng thực phẩm, địa chỉ, thời gian và xác nhận số lượng nhận ngay tại đây.</p>
+            <button type="button" class="btn btn-primary btn-sm" id="chatBrowseShopBtn">🛍️ Khám phá thực phẩm</button>
+          </div>
+
+          <!-- Active conversation view -->
+          <div class="chat-thread hidden" id="chatActiveThread">
+            <header class="chat-thread-header">
+              <button type="button" class="icon-btn chat-mobile-back" id="chatMobileBackBtn" aria-label="Quay lại danh sách">←</button>
+              <div class="chat-peer-avatar-wrap">
+                <div class="chat-peer-avatar" id="chatPeerAvatar"></div>
+                <span class="chat-online-dot" id="chatPeerOnlineDot" aria-hidden="true"></span>
+              </div>
+              <div class="chat-peer-meta">
+                <div class="chat-peer-title-row">
+                  <strong id="chatPeerName">--</strong>
+                  <span class="badge" id="chatPeerRoleBadge">Thành viên</span>
+                </div>
+                <div class="chat-peer-status" id="chatPeerPresence">Ngoại tuyến</div>
+              </div>
+              <div class="chat-header-actions">
+                <button type="button" class="btn btn-outline btn-xs hidden" id="chatCallPeerBtn">📞 Gọi</button>
+              </div>
+            </header>
+
+            <div class="chat-peer-alert hidden" id="chatPeerAlert" role="alert"></div>
+
+            <!-- Related Product Card -->
+            <div class="chat-product-card" id="chatProductCard"></div>
+
+            <!-- Messages Timeline -->
+            <div class="chat-messages" id="chatMessagesList" aria-live="polite"></div>
+
+            <!-- Quick replies & Exchange Tools -->
+            <div class="chat-tools-bar" id="chatToolsBar">
+              <div class="chat-exchange-btns">
+                <button type="button" class="chip-btn chat-tool-btn" id="chatScheduleToolBtn">📅 Hẹn lịch &amp; SL</button>
+                <button type="button" class="chip-btn chat-tool-btn" id="chatSendAddressBtn">📍 Gửi địa chỉ nhận</button>
+                <button type="button" class="chip-btn chat-tool-btn" id="chatQuickToggleBtn">⚡ Tin nhắn nhanh</button>
+              </div>
+              <div class="chat-quick-replies" id="chatQuickReplies" aria-label="Tin nhắn nhanh có sẵn"></div>
+            </div>
+
+            <!-- Image attachment preview before send -->
+            <div class="chat-image-preview hidden" id="chatImagePreviewBar">
+              <img id="chatPreviewThumb" src="" alt="Xem trước ảnh sắp gửi" />
+              <div class="chat-preview-meta">
+                <strong id="chatPreviewName">image.jpg</strong>
+                <span class="small-note muted" id="chatPreviewSize">0 KB</span>
+              </div>
+              <button type="button" class="btn btn-outline btn-xs danger" id="chatImageRemoveBtn" aria-label="Xóa ảnh">✕ Xóa ảnh</button>
+            </div>
+
+            <!-- Composer -->
+            <form class="chat-composer" id="chatComposerForm">
+              <input type="file" id="chatImageInput" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" />
+              <button type="button" class="icon-btn chat-attach-btn" id="chatAttachImgBtn" title="Gửi hình ảnh thực phẩm (JPEG, PNG, WebP, GIF tối đa 5MB)" aria-label="Đính kèm hình ảnh">📷</button>
+              <textarea id="chatMsgInput" rows="1" maxlength="2000" placeholder="Nhập tin nhắn trao đổi về thực phẩm, thời gian hoặc địa chỉ nhận..."></textarea>
+              <button type="submit" class="btn btn-primary chat-send-btn" id="chatSendBtn">Gửi ➤</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- ==================== PHẦN 9: FOOTER ==================== -->
@@ -1143,6 +1250,64 @@
     <div class="modal-card modal-sm">
       <button class="icon-btn modal-close" id="closeContactModalBtn" aria-label="Đóng">✕</button>
       <div id="contactSellerBody"></div>
+    </div>
+  </div>
+
+  <!-- Chat Structured Pickup / Schedule Exchange Modal -->
+  <div class="modal-backdrop hidden" id="chatExchangeModal">
+    <div class="modal-card modal-sm">
+      <button class="icon-btn modal-close" id="closeChatExchangeBtn" aria-label="Đóng">✕</button>
+      <h3>📅 Trao đổi thông tin nhận thực phẩm</h3>
+      <p class="small-note muted">Gửi thẻ thông tin rõ ràng để hai bên thống nhất lịch, số lượng và địa điểm nhận.</p>
+      <form id="chatExchangeForm" class="form-stack">
+        <label>
+          Loại thông tin
+          <select id="chatExType">
+            <option value="schedule_confirm">📅 Xác nhận ngày giờ &amp; số lượng nhận</option>
+            <option value="pickup_info">📦 Thông tin chi tiết &amp; tình trạng thực phẩm</option>
+          </select>
+        </label>
+        <div class="inline-two">
+          <label>
+            Ngày nhận
+            <input type="date" id="chatExDate" />
+          </label>
+          <label>
+            Giờ nhận
+            <input type="text" id="chatExTime" placeholder="vd: 18:30 - 19:30" maxlength="60" />
+          </label>
+        </div>
+        <div class="inline-two">
+          <label>
+            Số lượng (gói/suất)
+            <input type="number" id="chatExQty" min="1" max="50" value="1" />
+          </label>
+          <label>
+            Tình trạng thực phẩm
+            <input type="text" id="chatExCondition" placeholder="vd: Mới làm trong ngày, còn ấm" maxlength="180" />
+          </label>
+        </div>
+        <label>
+          Địa chỉ / điểm nhận
+          <input type="text" id="chatExAddress" placeholder="Nhập địa chỉ nhận thực phẩm..." maxlength="280" />
+        </label>
+        <label>
+          Ghi chú thêm
+          <textarea id="chatExNote" rows="2" placeholder="vd: Gặp tại quầy thu ngân hoặc gọi trước 10 phút..." maxlength="400"></textarea>
+        </label>
+        <div class="modal-action-btns">
+          <button type="button" class="btn btn-outline btn-action" id="cancelChatExchangeBtn">Hủy</button>
+          <button type="submit" class="btn btn-primary btn-action">Gửi vào cuộc trò chuyện</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Chat Lightbox Image Modal -->
+  <div class="modal-backdrop hidden" id="chatImageModal">
+    <div class="chat-lightbox-card">
+      <button class="icon-btn modal-close" id="closeChatImageBtn" aria-label="Đóng ảnh">✕</button>
+      <img id="chatLightboxImg" src="" alt="Hình ảnh thực phẩm trong cuộc trò chuyện" />
     </div>
   </div>
 

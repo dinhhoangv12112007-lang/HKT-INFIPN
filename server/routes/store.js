@@ -256,7 +256,19 @@ storeRouter.patch('/boxes/:boxId', requireRole('store', 'admin'), (req, res) => 
   if (!store) return res.status(403).json({ error: 'Không có quyền cập nhật gói này.' });
 
   const { rescuePrice, quantityLeft, pickupStart, pickupEnd, status } = req.body || {};
-  const nextQty = quantityLeft !== undefined ? Math.max(0, Number(quantityLeft)) : box.quantityLeft;
+  if (quantityLeft !== undefined && !Number.isFinite(Number(quantityLeft))) {
+    return res.status(400).json({ error: 'Số lượng còn lại không hợp lệ.' });
+  }
+  if (status !== undefined && !['active', 'paused', 'sold_out', 'removed'].includes(status)) {
+    return res.status(400).json({ error: 'Trạng thái gói không hợp lệ.' });
+  }
+  if (rescuePrice !== undefined && !(Number(rescuePrice) > 0)) {
+    return res.status(400).json({ error: 'Giá cứu phải lớn hơn 0.' });
+  }
+  // Số còn lại luôn nằm trong [0, quantityTotal] để không bao giờ có đã bán > tổng.
+  const nextQty = quantityLeft !== undefined
+    ? Math.min(box.quantityTotal, Math.max(0, Math.floor(Number(quantityLeft))))
+    : Math.min(box.quantityTotal, box.quantityLeft);
   const nextStatus = status || (nextQty === 0 ? 'sold_out' : box.status === 'sold_out' && nextQty > 0 ? 'active' : box.status);
 
   db.prepare(`

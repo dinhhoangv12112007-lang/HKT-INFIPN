@@ -5,7 +5,7 @@ export function getStoreMetrics(storeId) {
     SELECT
       COUNT(*) AS totalListings,
       COALESCE(SUM(quantityTotal), 0) AS totalPostedUnits,
-      COALESCE(SUM(quantityLeft), 0) AS totalUnsoldUnits
+      COALESCE(SUM(MIN(MAX(quantityLeft, 0), quantityTotal)), 0) AS totalUnsoldUnits
     FROM food_boxes
     WHERE storeId = ? AND status != 'removed'
   `).get(storeId);
@@ -13,7 +13,6 @@ export function getStoreMetrics(storeId) {
   const orderAgg = db.prepare(`
     SELECT
       COUNT(*) AS totalOrders,
-      COALESCE(SUM(CASE WHEN status IN ('reserved','picked_up') THEN quantity ELSE 0 END), 0) AS soldUnits,
       COALESCE(SUM(CASE WHEN status = 'picked_up' THEN totalVnd ELSE 0 END), 0) AS recoveredVnd,
       COALESCE(SUM(CASE WHEN status = 'picked_up' THEN weightKg ELSE 0 END), 0) AS divertedKg,
       COALESCE(AVG(CASE WHEN status IN ('reserved','picked_up') THEN totalVnd * 1.0 / quantity END), 0) AS avgAcceptedPrice
@@ -21,14 +20,14 @@ export function getStoreMetrics(storeId) {
     WHERE storeId = ? AND status != 'cancelled'
   `).get(storeId);
 
+  // Đã bán = tổng - còn lại (đơn hủy đã hoàn kho), kẹp trong [0, tổng]; không JOIN orders để tránh nhân đôi số lượng.
   const byCategory = db.prepare(`
     SELECT
       fb.category,
       COALESCE(SUM(fb.quantityTotal), 0) AS posted,
-      COALESCE(SUM(fb.quantityTotal - fb.quantityLeft), 0) AS booked,
-      COALESCE(SUM(CASE WHEN o.status = 'picked_up' THEN o.totalVnd ELSE 0 END), 0) AS revenueVnd
+      COALESCE(SUM(fb.quantityTotal - MIN(MAX(fb.quantityLeft, 0), fb.quantityTotal)), 0) AS booked,
+      COALESCE(SUM((SELECT SUM(o.totalVnd) FROM orders o WHERE o.boxId = fb.id AND o.status = 'picked_up')), 0) AS revenueVnd
     FROM food_boxes fb
-    LEFT JOIN orders o ON o.boxId = fb.id AND o.status != 'cancelled'
     WHERE fb.storeId = ? AND fb.status != 'removed'
     GROUP BY fb.category
     ORDER BY booked DESC
@@ -46,9 +45,9 @@ export function getStoreMetrics(storeId) {
   `).all(storeId);
 
   const totalPostedUnits = Number(boxAgg.totalPostedUnits || 0);
-  const soldUnits = Number(orderAgg.soldUnits || 0);
   const unsoldCount = Number(boxAgg.totalUnsoldUnits || 0);
-  const sellThroughRate = totalPostedUnits > 0 ? Math.min(100, Math.round((soldUnits / totalPostedUnits) * 100)) : 0;
+  const soldUnits = Math.min(totalPostedUnits, Math.max(0, totalPostedUnits - unsoldCount));
+  const sellThroughRate = totalPostedUnits > 0 ? Math.round((soldUnits / totalPostedUnits) * 100) : 0;
 
   return {
     totalListings: Number(boxAgg.totalListings || 0),
