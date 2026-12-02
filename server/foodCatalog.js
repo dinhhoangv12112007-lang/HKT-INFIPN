@@ -69,6 +69,21 @@ export const FOOD_STORES = [
     key: 'sung-cafe', owner: 'store@loop.dn', name: 'Sung Cafe — Trần Hưng Đạo', category: 'cafe', district: 'Sơn Trà',
     address: '429 Trần Hưng Đạo, P. An Hải Tây, Q. Sơn Trà, Đà Nẵng', lat: 16.0628, lng: 108.2296, phone: '0905334466',
     description: 'Quán cafe sân vườn ven sông Hàn, nổi tiếng combo bánh mì kem trứng + cafe sữa.', rating: 4.7
+  },
+  {
+    key: 'pasta-corner', owner: 'store2@loop.dn', name: 'Pasta Corner — Hải Châu', category: 'restaurant', district: 'Hải Châu',
+    address: '45 Nguyễn Chí Thanh, P. Thuận Phước, Q. Hải Châu, Đà Nẵng', lat: 16.0757, lng: 108.2189, phone: '0905112255',
+    description: 'Quán mỳ Ý nhỏ: spaghetti bò bằm, carbonara và mỳ Ý sốt kem nấu theo mẻ.', rating: 4.6
+  },
+  {
+    key: 'my-lan-chau', owner: 'store2@loop.dn', name: 'Mỳ Lan Châu — Đỗ Bá', category: 'restaurant', district: 'Ngũ Hành Sơn',
+    address: '18 Đỗ Bá, P. Mỹ An, Q. Ngũ Hành Sơn, Đà Nẵng', lat: 16.0508, lng: 108.2432, phone: '0905223366',
+    description: 'Mỳ kéo tay Lan Châu: sợi mì mềm dai, nước dùng ngọt từ xương ống, bò tái và dầu ớt thơm.', rating: 4.7
+  },
+  {
+    key: 'mr-pokki', owner: 'store@loop.dn', name: 'Mr. Pokki — Korean Topokki Buffet', category: 'restaurant', district: 'Thanh Khê',
+    address: '27 Lê Đình Lý, P. Vĩnh Trung, Q. Thanh Khê, Đà Nẵng', lat: 16.0629, lng: 108.2079, phone: '0905334477',
+    description: 'Buffet topokki và mỳ cay Hàn Quốc: mỳ cay bò mềm, kim chi, nấm kim châm và xúc xích.', rating: 4.6
   }
 ];
 
@@ -358,5 +373,47 @@ export const FOOD_PRODUCTS = [
     originalPrice: 450000, rescuePrice: 220000, quantityTotal: 3, quantityLeft: 2, weightKg: 0.9, pickup: ['17:00', '21:00'],
     expiryNote: 'Cà phê dùng trong 2 tháng, hạt trong 1 tháng', storageCondition: 'Nơi khô ráo, tránh nắng',
     allergens: 'Các loại hạt, Mật ong, Caffeine', dietaryTags: ['cafe']
+  },
+
+  // ── Mỳ (Noodle Box) ───────────────────────────────────────────────────────
+  {
+    store: 'pasta-corner', img: food('noodle', 'noodle-box-spaghetti-bolognese-01.webp'),
+    title: 'Spaghetti Bò Bằm Sốt Cà Chua & Phô Mai', category: 'Noodle Box',
+    description: 'Mỳ Ý spaghetti sốt bò bằm cà chua đậm vị, rắc phô mai bào và lá húng quế, nấu theo mẻ cuối ngày.',
+    originalPrice: 85000, rescuePrice: 39000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.45, pickup: EVENING,
+    expiryNote: 'Dùng trong tối nay', storageCondition: 'Ngăn mát 2–6°C, hâm lò vi sóng 2 phút',
+    allergens: 'Bột mì (Gluten), Sữa/Phô mai, Thịt bò', dietaryTags: ['quick-meal']
+  },
+  {
+    store: 'my-lan-chau', img: food('noodle', 'noodle-box-my-lan-chau-poster-01.png'),
+    title: 'Mỳ Lan Châu Bò Tái — Mỳ Kéo Tay Nước Dùng Xương Ống', category: 'Noodle Box',
+    description: 'Mỳ kéo tay sợi mềm dai trong nước dùng ngọt từ xương ống, kèm bò tái, củ cải trắng, hành ngò và dầu ớt thơm.',
+    originalPrice: 75000, rescuePrice: 35000, quantityTotal: 8, quantityLeft: 5, weightKg: 0.6, pickup: ['17:30', '20:30'],
+    expiryNote: 'Dùng trong tối nay', storageCondition: 'Nước dùng và mỳ đóng riêng, hâm sôi trước khi chan',
+    allergens: 'Bột mì (Gluten), Thịt bò, Hành', dietaryTags: ['quick-meal']
+  },
+  {
+    store: 'mr-pokki', img: food('noodle', 'noodle-box-my-cay-bo-mem-01.webp'),
+    title: 'Mỳ Cay Bò Mềm Kim Chi & Nấm Kim Châm', category: 'Noodle Box',
+    description: 'Nồi mỳ cay kiểu Hàn: bò mềm, kim chi, nấm kim châm, cá viên, xúc xích và rau cải trong nước dùng cay đậm.',
+    originalPrice: 99000, rescuePrice: 49000, quantityTotal: 5, quantityLeft: 3, weightKg: 0.7, pickup: ['17:30', '21:00'],
+    expiryNote: 'Dùng trong tối nay', storageCondition: 'Hâm sôi lại trước khi ăn, không để qua đêm',
+    allergens: 'Bột mì (Gluten), Thịt bò, Cá (cá viên), Đậu nành', dietaryTags: ['quick-meal']
+  },
+  {
+    store: 'seoul-bento', img: food('noodle', 'noodle-box-my-cay-tom-01.webp'),
+    title: 'Mỳ Cay Hải Sản Tôm Tươi Nồi Đất', category: 'Noodle Box',
+    description: 'Mỳ cay nồi đất với tôm tươi, bông cải xanh, bắp cải tím, ớt tươi và tỏi phi, nước dùng cay vừa.',
+    originalPrice: 89000, rescuePrice: 42000, quantityTotal: 6, quantityLeft: 4, weightKg: 0.65, pickup: ['17:30', '20:30'],
+    expiryNote: 'Dùng trong tối nay', storageCondition: 'Hâm sôi lại trước khi ăn',
+    allergens: 'Bột mì (Gluten), Tôm (giáp xác), Đậu nành', dietaryTags: ['quick-meal']
+  },
+  {
+    store: 'seoul-bento', img: food('noodle', 'noodle-box-my-cay-xuc-xich-01.webp'),
+    title: 'Mỳ Cay Trộn Xúc Xích & Cải Thìa', category: 'Noodle Box',
+    description: 'Mỳ cay trộn sốt ớt Hàn Quốc kèm xúc xích cắt lát và cải thìa xanh giòn, dùng nóng hoặc nguội đều ngon.',
+    originalPrice: 59000, rescuePrice: 28000, quantityTotal: 8, quantityLeft: 6, weightKg: 0.45, pickup: ['17:00', '20:00'],
+    expiryNote: 'Dùng trong tối nay', storageCondition: 'Nhiệt độ phòng hoặc ngăn mát, hâm lò vi sóng 1–2 phút',
+    allergens: 'Bột mì (Gluten), Thịt heo (xúc xích), Đậu nành', dietaryTags: ['quick-meal']
   }
 ];

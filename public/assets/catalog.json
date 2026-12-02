@@ -213,6 +213,38 @@
         "description": "Ảnh quảng cáo có croissant trên đĩa trắng và hai ly đồ uống. Có chữ khuyến mãi giảm 40% và logo thương hiệu.",
         "tags": ["croissant", "cà phê", "khuyến mãi"]
       }
+    ],
+    "Noodle Box": [
+      {
+        "file": "food/noodle/noodle-box-spaghetti-bolognese-01.webp",
+        "name": "Spaghetti bò bằm sốt cà chua",
+        "description": "Đĩa spaghetti sốt bò bằm cà chua, rắc phô mai bào và lá húng quế.",
+        "tags": ["spaghetti", "mỳ Ý", "phô mai"]
+      },
+      {
+        "file": "food/noodle/noodle-box-my-lan-chau-poster-01.png",
+        "name": "Mỳ Lan Châu bò tái",
+        "description": "Ảnh quảng cáo ba tô mỳ kéo tay Lan Châu. Có logo thương hiệu, chữ Hán và địa chỉ cửa hàng trong ảnh.",
+        "tags": ["mỳ kéo tay", "bò tái", "quảng cáo"]
+      },
+      {
+        "file": "food/noodle/noodle-box-my-cay-bo-mem-01.webp",
+        "name": "Mỳ cay bò mềm",
+        "description": "Nồi mỳ cay kiểu Hàn với bò mềm, kim chi, nấm kim châm, cá viên và xúc xích. Có chữ tiêu đề và watermark Mr. Pokki.",
+        "tags": ["mỳ cay", "bò mềm", "kim chi"]
+      },
+      {
+        "file": "food/noodle/noodle-box-my-cay-tom-01.webp",
+        "name": "Mỳ cay hải sản tôm nồi đất",
+        "description": "Nồi đất mỳ cay với tôm tươi, bông cải xanh, bắp cải tím và ớt, đang được gắp lên bằng đũa.",
+        "tags": ["mỳ cay", "tôm", "nồi đất"]
+      },
+      {
+        "file": "food/noodle/noodle-box-my-cay-xuc-xich-01.webp",
+        "name": "Mỳ cay trộn xúc xích và cải thìa",
+        "description": "Mỳ cay trộn sốt ớt Hàn Quốc kèm xúc xích cắt lát và cải thìa xanh.",
+        "tags": ["mỳ cay", "xúc xích", "cải thìa"]
+      }
     ]
   }
 }
