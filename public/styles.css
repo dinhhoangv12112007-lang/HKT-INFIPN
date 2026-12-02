@@ -8713,3 +8713,281 @@ body[data-space="buyer"]:has(#view-home:not(.hidden)) {
   .lp-botanical { width: 72px; height: 99px; right: 0; opacity: 0.75; }
   .lp-contours { width: 90%; opacity: 0.8; }
 }
+
+/* ==================== NHÓM GIAO DỊCH & CÁ NHÂN HÓA (Phiên 7B – Cửa hàng Đối tác / Hồ sơ & Đơn hàng / Tin nhắn) ====================
+   Phạm vi: #view-store, #view-profile, #rescuer-tab-orders + #orderSuccessBody, #chatDock.
+   Họa tiết nền (.ps-hero-deco, .pf-head-deco): aria-hidden, pointer-events none, z-index 0, ẩn < 1200px; nội dung z-index 1.
+   Chuyển động (keyframes, transform khi hover/active) chỉ gán trong prefers-reduced-motion: no-preference. */
+:root {
+  --ps-teal: #0F766E;
+  --ps-amber: #F59E0B;
+  --pf-mint: #10B981;
+  --pf-lavender: #DDD6FE;
+  --ch-mint-bg: #ECFDF5;
+  --tx-perf: rgba(15, 41, 30, 0.55);
+}
+.ps-stk, .pf-stk, .pf-spark { display: block; pointer-events: none; overflow: visible; }
+
+/* ---- 1. Cửa hàng Đối tác: banner quản lý ---- */
+#view-store .provider-hero {
+  position: relative;
+  border: 1.5px solid var(--cm-ink);
+  box-shadow: 4px 4px 0 var(--ps-teal);
+  background:
+    radial-gradient(rgba(15, 118, 110, 0.12) 1px, transparent 1.4px) 0 0 / 18px 18px,
+    linear-gradient(120deg, #F0FDFA 0%, #FFFBEB 58%, #F7FEE7 100%);
+}
+#view-store .provider-hero > :not(.ps-hero-deco) { position: relative; z-index: 1; }
+#view-store .provider-hero h2 { color: var(--cm-ink); }
+.ps-hero-deco { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.ps-hero-deco .ps-stk { position: absolute; }
+.ps-awning { width: 72px; height: 52px; top: 22px; right: 96px; --rot: -4deg; transform: rotate(var(--rot)); }
+.ps-cakebox { width: 46px; height: 46px; bottom: -16px; right: 44px; --rot: 6deg; transform: rotate(var(--rot)); }
+.ps-tick { width: 38px; height: 38px; top: -16px; right: -14px; --rot: 10deg; transform: rotate(var(--rot)); }
+
+/* KPI doanh thu / hộp đã bán: dải nhấn 3px trên, viền mực, nâng khối khi hover */
+#storeBiMetrics .stat-tile {
+  position: relative;
+  background: #fff;
+  border: 1.5px solid var(--cm-ink);
+  border-top: 3px solid var(--ps-teal);
+  border-radius: 14px;
+  box-shadow: 2px 2px 0 var(--cm-ink);
+}
+#storeBiMetrics .stat-tile:nth-child(2) { border-top-color: var(--ps-amber); }
+#storeBiMetrics .stat-tile:nth-child(3) { border-top-color: var(--cm-lime); }
+#storeBiMetrics .stat-val { color: var(--cm-ink); }
+#storeBiMetrics .stat-lbl { color: #334155; }
+#storeBiMetrics .stat-tile:hover { box-shadow: 4px 4px 0 var(--cm-ink); }
+
+/* Nút "+ Đăng Box mới": viền mực + vệt quét sáng nhiều sắc (prismatic sheen) */
+#view-store [data-provider-goto="post"] {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1.5px solid var(--cm-ink);
+  box-shadow: 2px 2px 0 var(--cm-ink);
+}
+#view-store [data-provider-goto="post"]::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: -60%;
+  width: 45%;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 8%, rgba(190, 242, 100, 0.38) 34%, rgba(255, 255, 255, 0.42) 50%, rgba(245, 158, 11, 0.3) 66%, transparent 92%);
+  transform: skewX(-18deg);
+  opacity: 0;
+}
+
+/* ---- 2. Hồ sơ cá nhân ---- */
+#view-profile .profile-header-card {
+  position: relative;
+  border: 1.5px solid var(--cm-ink);
+  box-shadow: 4px 4px 0 var(--pf-mint);
+  background:
+    radial-gradient(rgba(16, 185, 129, 0.12) 1px, transparent 1.4px) 0 0 / 18px 18px,
+    linear-gradient(120deg, #ECFDF5 0%, #FFFFFF 55%, #FFF1EC 100%);
+}
+#view-profile .profile-header-card > :not(.pf-head-deco) { position: relative; z-index: 1; }
+.pf-head-deco { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.pf-head-deco .pf-stk { position: absolute; }
+.pf-leaf { width: 74px; height: 59px; top: -20px; right: 38%; --rot: -6deg; transform: rotate(var(--rot)); }
+.pf-star { width: 22px; height: 22px; bottom: -11px; right: 30%; --rot: 8deg; transform: rotate(var(--rot)); }
+
+/* Avatar: viền kép mực + vàng chanh, 2 sao 4 cánh lấp lánh */
+.pf-avatar-ring { position: relative; flex-shrink: 0; display: grid; margin: 6px; }
+#view-profile .profile-avatar-lg {
+  background: linear-gradient(135deg, #065F46, var(--cm-primary));
+  border: 2.5px solid var(--cm-ink);
+  box-shadow: 0 0 0 4px var(--cm-lime), 0 0 0 5.5px var(--cm-ink);
+}
+.pf-spark { position: absolute; }
+.pf-spark-1 { width: 18px; height: 18px; top: -10px; right: -12px; }
+.pf-spark-2 { width: 12px; height: 12px; bottom: -6px; left: -11px; }
+
+/* Huy hiệu danh hiệu: tím oải hương, chữ mực, vệt sáng lướt */
+#view-profile #profileRoleBadge {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--pf-lavender);
+  color: var(--cm-ink);
+  border: 1.5px solid var(--cm-ink);
+  padding: 3px 11px;
+  font-weight: 800;
+  box-shadow: 2px 2px 0 var(--cm-ink);
+}
+#view-profile #profileRoleBadge::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -70%;
+  width: 50%;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  transform: skewX(-20deg);
+  opacity: 0;
+}
+#view-profile .profile-info-item { border: 1.5px solid rgba(15, 41, 30, 0.16); }
+
+/* ---- 3. Đơn hàng của tôi: thẻ vé sticker xé rãnh ---- */
+#rescuer-tab-orders .oc-card {
+  --oc-tone: var(--pf-mint);
+  position: relative;
+  background: #fff;
+  border: 1.5px solid var(--cm-ink);
+  border-radius: 18px;
+  box-shadow: 4px 4px 0 var(--oc-tone);
+}
+#rescuer-tab-orders .oc-card.oc-reserved { --oc-tone: var(--cm-coral); }
+#rescuer-tab-orders .oc-card.oc-cancelled { --oc-tone: #94A3B8; }
+#rescuer-tab-orders .oc-card:hover { box-shadow: 6px 6px 0 var(--oc-tone); }
+#rescuer-tab-orders .oc-head code { color: var(--cm-ink); font-weight: 800; }
+#rescuer-tab-orders .oc-badge { border: 1.5px solid var(--cm-ink); }
+/* Đường xé rãnh: kẻ đứt ngang + 2 khuyết bán nguyệt ở 2 mép (nửa ngoài tô màu nền trang) */
+#rescuer-tab-orders .oc-actions {
+  position: relative;
+  margin-top: 2px;
+  padding-top: 14px;
+  border-top: 2px dashed var(--tx-perf);
+}
+#rescuer-tab-orders .oc-actions::before,
+#rescuer-tab-orders .oc-actions::after {
+  content: '';
+  position: absolute;
+  top: -10px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1.5px solid transparent;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+#rescuer-tab-orders .oc-actions::before { left: -25.75px; border-top-color: var(--cm-ink); border-right-color: var(--cm-ink); }
+#rescuer-tab-orders .oc-actions::after { right: -25.75px; border-bottom-color: var(--cm-ink); border-left-color: var(--cm-ink); }
+#rescuer-tab-orders .oc-qr-wrap { border: 1.5px dashed var(--cm-ink); background: #F0FDF4; }
+#rescuer-tab-orders .oc-qr { border: 1.5px solid var(--cm-ink); border-radius: 8px; background: #fff; }
+/* Nút trong vé: viền mực, bóng pop, nảy nhẹ khi bấm */
+#rescuer-tab-orders .oc-btn { border: 1.5px solid var(--cm-ink); box-shadow: 2px 2px 0 var(--cm-ink); }
+#rescuer-tab-orders .oc-btn-primary { background: var(--cm-primary); color: #fff; }
+#rescuer-tab-orders .oc-btn-ghost { background: #fff; color: var(--cm-ink); }
+#rescuer-tab-orders .oc-btn:disabled { box-shadow: none; }
+
+/* Thẻ QR trong modal "Đặt hàng thành công": vé xé rãnh dọc giữa QR và thông tin */
+#orderSuccessBody .order-card {
+  position: relative;
+  border: 1.5px solid var(--cm-ink);
+  border-radius: 16px;
+  box-shadow: 4px 4px 0 var(--pf-mint);
+  margin-bottom: 14px;
+}
+#orderSuccessBody .order-card > div { align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding-left: 14px; border-left: 2px dashed var(--tx-perf); }
+#orderSuccessBody .order-qr { border: 1.5px solid var(--cm-ink); }
+#orderSuccessBody .order-card::before,
+#orderSuccessBody .order-card::after {
+  content: '';
+  position: absolute;
+  left: 140px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1.5px solid transparent;
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+#orderSuccessBody .order-card::before { top: -10px; border-right-color: var(--cm-ink); border-bottom-color: var(--cm-ink); }
+#orderSuccessBody .order-card::after { bottom: -10px; border-top-color: var(--cm-ink); border-left-color: var(--cm-ink); }
+
+/* ---- 4. Tin nhắn (#chatDock): nền ngọc dịu, bong bóng bo sắc viền mảnh ---- */
+#chatDock .chat-messages {
+  background:
+    radial-gradient(rgba(15, 41, 30, 0.06) 1px, transparent 1.4px) 0 0 / 18px 18px,
+    var(--ch-mint-bg);
+}
+#chatDock .chat-bubble { border-radius: 14px; border: 1px solid var(--cm-ink); box-shadow: 2px 2px 0 rgba(15, 41, 30, 0.14); }
+#chatDock .chat-msg.is-mine .chat-bubble { background: var(--cm-primary); color: #fff; border-bottom-right-radius: 3px; }
+#chatDock .chat-msg.is-theirs .chat-bubble { background: #fff; color: var(--cm-ink); border-color: var(--cm-ink); border-bottom-left-radius: 3px; }
+#chatDock .chat-msg.is-new-incoming .chat-bubble { border-color: var(--cm-ink); box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.4); }
+#chatDock .chat-msg-meta { color: #475569; }
+#chatDock .chat-date-divider { color: #334155; background: #fff; border: 1px solid rgba(15, 41, 30, 0.2); }
+
+/* ---- 5. Chuyển động Phiên 7B ---- */
+@keyframes psSheen {
+  0% { transform: translateX(0) skewX(-18deg); opacity: 0; }
+  8% { opacity: 1; }
+  45% { transform: translateX(420%) skewX(-18deg); opacity: 1; }
+  52%, 100% { transform: translateX(420%) skewX(-18deg); opacity: 0; }
+}
+@keyframes pfBadgeSheen {
+  0%, 55% { transform: translateX(0) skewX(-20deg); opacity: 0; }
+  60% { opacity: 1; }
+  85% { transform: translateX(380%) skewX(-20deg); opacity: 1; }
+  90%, 100% { transform: translateX(380%) skewX(-20deg); opacity: 0; }
+}
+@keyframes pfTwinkle {
+  0%, 100% { transform: scale(0.82) rotate(0deg); opacity: 0.75; }
+  50% { transform: scale(1.12) rotate(18deg); opacity: 1; }
+}
+@keyframes txBounce {
+  0% { transform: scale(1); }
+  35% { transform: scale(0.94); }
+  70% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+@keyframes chRise {
+  from { transform: translateY(6px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ps-hero-deco .ps-stk { animation: loopZeroGFloat 5.2s ease-in-out infinite alternate; }
+  .ps-hero-deco .ps-cakebox { animation-duration: 6.4s; animation-delay: -1.8s; }
+  .ps-hero-deco .ps-tick { animation-duration: 4.6s; animation-delay: -3s; }
+  #storeBiMetrics .stat-tile { transition: transform 0.22s var(--lx-ease), box-shadow 0.22s var(--lx-ease); }
+  #storeBiMetrics .stat-tile:hover { transform: translate(-2px, -2px); }
+  #view-store [data-provider-goto="post"]::after { animation: psSheen 3.6s ease-in-out infinite; }
+  #view-store [data-provider-goto="post"] { transition: transform 0.2s var(--lx-ease), box-shadow 0.2s var(--lx-ease); }
+  #view-store [data-provider-goto="post"]:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--cm-ink); }
+
+  .pf-head-deco .pf-stk { animation: loopZeroGFloat 6s ease-in-out infinite alternate; }
+  .pf-head-deco .pf-star { animation-duration: 4.4s; animation-delay: -2s; }
+  .pf-spark { animation: pfTwinkle 2.4s ease-in-out infinite; }
+  .pf-spark-2 { animation-delay: -1.2s; }
+  #view-profile #profileRoleBadge::after { animation: pfBadgeSheen 4.2s ease-in-out infinite; }
+
+  #rescuer-tab-orders .oc-card { transition: transform 0.24s var(--lx-ease), box-shadow 0.24s var(--lx-ease); }
+  #rescuer-tab-orders .oc-card:hover { transform: translate(-2px, -2px); }
+  #rescuer-tab-orders .oc-btn { transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, background 0.2s ease; }
+  #rescuer-tab-orders .oc-btn:hover:not(:disabled) { transform: translate(-1px, -2px); box-shadow: 3px 4px 0 var(--cm-ink); }
+  #rescuer-tab-orders .oc-btn:active:not(:disabled) { animation: txBounce 0.32s cubic-bezier(0.34, 1.56, 0.64, 1); box-shadow: 1px 1px 0 var(--cm-ink); }
+
+  #chatMessagesList.chat-rise .chat-msg { animation: chRise 0.36s var(--lx-ease) both; }
+  #chatMessagesList.chat-rise .chat-msg:nth-last-child(2) { animation-delay: 0.03s; }
+  #chatMessagesList.chat-rise .chat-msg:nth-last-child(1) { animation-delay: 0.06s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ps-hero-deco .ps-stk, .pf-head-deco .pf-stk, .pf-spark,
+  #view-store [data-provider-goto="post"]::after, #view-profile #profileRoleBadge::after,
+  #chatMessagesList .chat-msg, #rescuer-tab-orders .oc-btn { animation: none; }
+  #storeBiMetrics .stat-tile, #rescuer-tab-orders .oc-card, #rescuer-tab-orders .oc-btn,
+  #view-store [data-provider-goto="post"] { transition: none; transform: none; }
+}
+
+/* ---- 6. Responsive Phiên 7B ---- */
+@media (max-width: 1199.98px) {
+  .ps-hero-deco, .pf-head-deco { display: none; }
+}
+@media (max-width: 640px) {
+  #view-store .provider-hero, #view-profile .profile-header-card, #orderSuccessBody .order-card { box-shadow: 3px 3px 0 var(--cm-ink); }
+  #rescuer-tab-orders .oc-card { box-shadow: 3px 3px 0 var(--oc-tone); }
+  /* Sửa tràn ngang có sẵn ở 375px: select + 2 nút của banner Cửa hàng xuống dòng */
+  #view-store .store-controls { flex-wrap: wrap; min-width: 0; width: 100%; }
+  #view-store .store-controls > * { min-width: 0; max-width: 100%; }
+  #view-store #storeSelector { flex: 1 1 100%; }
+  #view-store .form-grid { grid-template-columns: minmax(0, 1fr); }
+  #view-store .form-grid :is(input, select, textarea) { min-width: 0; max-width: 100%; }
+}

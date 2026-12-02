@@ -89,6 +89,17 @@ function replayAnimation(el, cls) {
   el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
 }
 
+// Phiên 7B: bong bóng chat trồi 6px → 0 một lần khi mở cuộc trò chuyện (CSS `#chatMessagesList.chat-rise`).
+// Gỡ class bằng hẹn giờ vì animationend của từng bong bóng nổi bọt lên list; polling vẽ lại sau đó không chạy lại hiệu ứng.
+function riseChatMessages(listEl) {
+  if (!listEl || prefersReducedMotion()) return;
+  clearTimeout(listEl._riseTimer);
+  listEl.classList.remove('chat-rise');
+  void listEl.offsetWidth;
+  listEl.classList.add('chat-rise');
+  listEl._riseTimer = setTimeout(() => listEl.classList.remove('chat-rise'), 800);
+}
+
 // Chuyển cảnh tab/view: Phiên 7A dùng loopViewPopIn (trượt 12px + scale .992, 280ms, CSS cuối styles.css)
 function animatePanel(el) {
   replayAnimation(el, 'panel-enter');
@@ -8030,6 +8041,7 @@ async function openChatConversation(convId) {
     const msgs = data.messages || [];
     state.chatMessagesByConv.set(id, msgs);
     renderChatMessages(id, { scrollToBottom: true });
+    riseChatMessages(msgContainer);
     renderChatConversations();
   } catch (err) {
     state.chatLoadingMsgs = false;
