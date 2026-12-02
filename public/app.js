@@ -17,6 +17,13 @@ const state = {
   map: null,
   mapLayerGroup: null,
   pdMap: null,
+  userLocation: null,
+  vnGeoPromise: null,
+  vnMapLayers: null,
+  storeMarkersById: new Map(),
+  mapLabels: [],
+  mapStreetLayer: null,
+  mapInitialFitDone: false,
   homeBoxes: null,
   favorites: new Set(), // Set boxId được đồng bộ từ database
   favOnly: false,
@@ -929,9 +936,15 @@ async function loadStoresAndBoxes() {
   if (maxPrice) params.set('maxPrice', maxPrice);
   params.set('sort', sort);
 
+  const userLat = state.userLocation?.lat || state.smartProfile?.lat || 16.0738;
+  const userLng = state.userLocation?.lng || state.smartProfile?.lng || 108.1499;
+  if (userLat && userLng) {
+    params.set('lat', userLat);
+    params.set('lng', userLng);
+  }
   const [boxesRes, storesRes] = await Promise.all([
     api(`/api/boxes?${params.toString()}`),
-    api(`/api/stores?lat=${state.smartProfile?.lat || 16.0738}&lng=${state.smartProfile?.lng || 108.1499}`)
+    api(`/api/stores?lat=${userLat}&lng=${userLng}`)
   ]);
   state.allBoxes = boxesRes.boxes;
   applyClientBoxFilters(cat);
@@ -1336,54 +1349,645 @@ async function mysterySpin() {
   await openProductDetail(selectedBox.id);
 }
 
-function renderDanangMap() {
+/* ==================== BẢN ĐỒ VIỆT NAM & CỬA HÀNG LOOP ==================== */
+const VIETNAM_BOUNDS = [[6.8, 101.8], [23.6, 117.4]];
+
+const MAP_PRESETS = {
+  vietnam: { bounds: VIETNAM_BOUNDS },
+  danang: { center: [16.062, 108.205], zoom: 12 },
+  hoang_sa: { center: [16.45, 111.95], zoom: 8 },
+  truong_sa: { center: [9.95, 113.85], zoom: 7 },
+  phu_quoc: { center: [10.25, 103.98], zoom: 10 },
+  con_dao: { center: [8.69, 106.60], zoom: 11 },
+  cat_ba: { center: [20.78, 107.03], zoom: 11 },
+  ly_son: { center: [15.38, 109.12], zoom: 12 }
+};
+
+const VIETNAM_GEO_LABELS = [
+  // Quần đảo & Đảo trọng điểm (ưu tiên cao)
+  { id: 'hoang_sa', name: 'Quần đảo Hoàng Sa', sub: 'TP. Đà Nẵng', lat: 16.50, lng: 111.95, kind: 'archipelago', priority: 1, minZoom: 4, maxZoom: 8 },
+  { id: 'truong_sa', name: 'Quần đảo Trường Sa', sub: 'Tỉnh Khánh Hòa', lat: 10.05, lng: 114.15, kind: 'archipelago', priority: 1, minZoom: 4, maxZoom: 7 },
+  { id: 'phu_quoc', name: 'Đảo Phú Quốc', sub: 'Kiên Giang', lat: 10.29, lng: 103.98, kind: 'island', priority: 2, minZoom: 5, maxZoom: 13 },
+  { id: 'con_dao', name: 'Côn Đảo', sub: 'Bà Rịa - Vũng Tàu', lat: 8.68, lng: 106.60, kind: 'island', priority: 2, minZoom: 5, maxZoom: 13 },
+  { id: 'cat_ba', name: 'Đảo Cát Bà', sub: 'TP. Hải Phòng', lat: 20.80, lng: 107.02, kind: 'island', priority: 2, minZoom: 5, maxZoom: 13 },
+  { id: 'ly_son', name: 'Đảo Lý Sơn', sub: 'Quảng Ngãi', lat: 15.38, lng: 109.12, kind: 'island', priority: 2, minZoom: 5, maxZoom: 13 },
+  // Các đảo ven bờ quan trọng khác (hiện rõ khi phóng to)
+  { id: 'bach_long_vi', name: 'Đảo Bạch Long Vĩ', sub: 'TP. Hải Phòng', lat: 20.133, lng: 107.733, kind: 'island', priority: 3, minZoom: 6, maxZoom: 13 },
+  { id: 'co_to', name: 'Đảo Cô Tô', sub: 'Quảng Ninh', lat: 20.975, lng: 107.767, kind: 'island', priority: 3, minZoom: 7, maxZoom: 13 },
+  { id: 'cu_lao_cham', name: 'Cù Lao Chàm', sub: 'Quảng Nam', lat: 15.957, lng: 108.513, kind: 'island', priority: 3, minZoom: 8, maxZoom: 13 },
+  { id: 'phu_quy', name: 'Đảo Phú Quý', sub: 'Bình Thuận', lat: 10.525, lng: 108.944, kind: 'island', priority: 3, minZoom: 6, maxZoom: 13 },
+  { id: 'tho_chu', name: 'Đảo Thổ Chu', sub: 'Kiên Giang', lat: 9.297, lng: 103.470, kind: 'island', priority: 3, minZoom: 6, maxZoom: 13 },
+  { id: 'hon_khoai', name: 'Đảo Hòn Khoai', sub: 'Cà Mau', lat: 8.434, lng: 104.835, kind: 'island', priority: 3, minZoom: 7, maxZoom: 13 },
+  // Các đảo chi tiết thuộc QĐ Hoàng Sa (hiện khi zoom >= 8)
+  { id: 'hs_hoang_sa', name: 'Đảo Hoàng Sa', sub: 'QĐ. Hoàng Sa (Đà Nẵng)', lat: 16.535, lng: 111.610, kind: 'island_detail', priority: 2, minZoom: 8, maxZoom: 15 },
+  { id: 'hs_phu_lam', name: 'Đảo Phú Lâm', sub: 'QĐ. Hoàng Sa (Đà Nẵng)', lat: 16.835, lng: 112.339, kind: 'island_detail', priority: 2, minZoom: 8, maxZoom: 15 },
+  { id: 'hs_tri_ton', name: 'Đảo Tri Tôn', sub: 'QĐ. Hoàng Sa (Đà Nẵng)', lat: 15.784, lng: 111.203, kind: 'island_detail', priority: 3, minZoom: 8, maxZoom: 15 },
+  { id: 'hs_lin_con', name: 'Đảo Lin Côn', sub: 'QĐ. Hoàng Sa (Đà Nẵng)', lat: 16.666, lng: 112.732, kind: 'island_detail', priority: 3, minZoom: 8, maxZoom: 15 },
+  { id: 'hs_quang_anh', name: 'Đảo Quang Ảnh', sub: 'QĐ. Hoàng Sa (Đà Nẵng)', lat: 16.453, lng: 111.711, kind: 'island_detail', priority: 4, minZoom: 9, maxZoom: 15 },
+  { id: 'hs_huu_nhat', name: 'Đảo Hữu Nhật', sub: 'QĐ. Hoàng Sa (Đà Nẵng)', lat: 16.508, lng: 111.584, kind: 'island_detail', priority: 4, minZoom: 9, maxZoom: 15 },
+  // Các đảo chi tiết thuộc QĐ Trường Sa (hiện khi zoom >= 7)
+  { id: 'ts_lon', name: 'Đảo Trường Sa Lớn', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 8.644, lng: 111.919, kind: 'island_detail', priority: 2, minZoom: 7, maxZoom: 15 },
+  { id: 'ts_song_tu_tay', name: 'Đảo Song Tử Tây', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 11.429, lng: 114.331, kind: 'island_detail', priority: 2, minZoom: 7, maxZoom: 15 },
+  { id: 'ts_nam_yet', name: 'Đảo Nam Yết', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 10.180, lng: 114.366, kind: 'island_detail', priority: 2, minZoom: 8, maxZoom: 15 },
+  { id: 'ts_sinh_ton', name: 'Đảo Sinh Tồn', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 9.886, lng: 114.329, kind: 'island_detail', priority: 3, minZoom: 8, maxZoom: 15 },
+  { id: 'ts_son_ca', name: 'Đảo Sơn Ca', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 10.376, lng: 114.477, kind: 'island_detail', priority: 3, minZoom: 8, maxZoom: 15 },
+  { id: 'ts_phan_vinh', name: 'Đảo Phan Vinh', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 8.973, lng: 113.686, kind: 'island_detail', priority: 3, minZoom: 8, maxZoom: 15 },
+  { id: 'ts_an_bang', name: 'Đảo An Bang', sub: 'QĐ. Trường Sa (Khánh Hòa)', lat: 7.891, lng: 112.921, kind: 'island_detail', priority: 3, minZoom: 8, maxZoom: 15 },
+  // Thành phố / Địa danh đất liền (ẩn khi zoom vào đường phố)
+  { id: 'city_hn', name: 'Hà Nội', sub: 'Thủ đô', lat: 21.0285, lng: 105.8542, kind: 'city', priority: 2, minZoom: 5, maxZoom: 9 },
+  { id: 'city_dn', name: 'Đà Nẵng', sub: 'Trung tâm LOOP', lat: 16.0544, lng: 108.2022, kind: 'city', priority: 2, minZoom: 5, maxZoom: 9 },
+  { id: 'city_hcm', name: 'TP. Hồ Chí Minh', sub: '', lat: 10.7769, lng: 106.7009, kind: 'city', priority: 2, minZoom: 5, maxZoom: 9 },
+  { id: 'city_ct', name: 'Cần Thơ', sub: '', lat: 10.0452, lng: 105.7469, kind: 'city', priority: 3, minZoom: 6, maxZoom: 9 },
+  // Biển & Quốc gia láng giềng
+  { id: 'sea_east', name: 'BIỂN ĐÔNG', sub: '', lat: 13.8, lng: 112.6, kind: 'sea', priority: 1, minZoom: 4, maxZoom: 8 },
+  { id: 'sea_tonkin', name: 'Vịnh Bắc Bộ', sub: '', lat: 19.7, lng: 107.6, kind: 'sea', priority: 3, minZoom: 5, maxZoom: 8 },
+  { id: 'sea_thailand', name: 'Vịnh Thái Lan', sub: '', lat: 9.2, lng: 102.2, kind: 'sea', priority: 3, minZoom: 5, maxZoom: 8 },
+  { id: 'nb_chn', name: 'TRUNG QUỐC', sub: '', lat: 23.6, lng: 107.4, kind: 'country', priority: 3, minZoom: 4, maxZoom: 7 },
+  { id: 'nb_lao', name: 'LÀO', sub: '', lat: 18.8, lng: 102.6, kind: 'country', priority: 3, minZoom: 4, maxZoom: 7 },
+  { id: 'nb_khm', name: 'CAMPUCHIA', sub: '', lat: 12.6, lng: 104.9, kind: 'country', priority: 3, minZoom: 4, maxZoom: 7 }
+];
+
+function loadVietnamGeoData() {
+  if (!state.vnGeoPromise) {
+    state.vnGeoPromise = Promise.all([
+      fetch('/data/region-neighbors.geojson').then((r) => (r.ok ? r.json() : null)),
+      fetch('/data/vietnam-provinces.geojson').then((r) => (r.ok ? r.json() : null)),
+      fetch('/data/vietnam-outline.geojson').then((r) => (r.ok ? r.json() : null)),
+      fetch('/data/vietnam-borders.geojson').then((r) => (r.ok ? r.json() : null))
+    ])
+      .then(([neighbors, provinces, outline, borders]) => ({ neighbors, provinces, outline, borders }))
+      .catch(() => null);
+  }
+  return state.vnGeoPromise;
+}
+
+function syncStreetUnderlayVisibility() {
+  if (!state.map || !state.mapStreetLayer) return;
+  const toggle = $('#mapStreetLayerToggle');
+  const wantStreet = toggle ? toggle.checked : true;
+  const z = state.map.getZoom();
+  const shouldShow = wantStreet && z >= 10;
+  if (shouldShow && !state.map.hasLayer(state.mapStreetLayer)) {
+    state.mapStreetLayer.addTo(state.map);
+  } else if (!shouldShow && state.map.hasLayer(state.mapStreetLayer)) {
+    state.map.removeLayer(state.mapStreetLayer);
+  }
+}
+
+function updateMapLabelsVisibility() {
+  if (!state.map || !state.mapLabels?.length) return;
+  const z = state.map.getZoom();
+  const placedBoxes = [];
+  const sorted = [...state.mapLabels].sort((a, b) => a.cfg.priority - b.cfg.priority);
+
+  for (const item of sorted) {
+    const { cfg, marker } = item;
+    const el = marker.getElement();
+    if (!el) continue;
+    if (z < cfg.minZoom || z > cfg.maxZoom) {
+      el.classList.add('is-label-hidden');
+      continue;
+    }
+    const pt = state.map.latLngToContainerPoint([cfg.lat, cfg.lng]);
+    const w = Math.max(76, cfg.name.length * 7.2 + 20);
+    const h = cfg.sub ? 34 : 22;
+    const box = { x1: pt.x - w / 2, y1: pt.y - h / 2, x2: pt.x + w / 2, y2: pt.y + h / 2 };
+    const overlaps = placedBoxes.some(
+      (b) => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)
+    );
+    if (overlaps) {
+      el.classList.add('is-label-hidden');
+    } else {
+      el.classList.remove('is-label-hidden');
+      placedBoxes.push(box);
+    }
+  }
+}
+
+function populateMapFilters(allStores) {
+  const distSel = $('#mapDistrictFilter');
+  if (!distSel) return;
+
+  const curDist = distSel.value || 'all';
+  const danangStores = (allStores || []).filter((s) => (s.province || 'TP. Đà Nẵng') === 'TP. Đà Nẵng');
+  const districts = [...new Set(danangStores.map((s) => s.district).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+  distSel.innerHTML = '<option value="all">Tất cả quận Đà Nẵng</option>' +
+    districts.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+  distSel.value = districts.includes(curDist) ? curDist : 'all';
+}
+
+function getFilteredMapStores() {
+  const q = normalizeViText($('#mapStoreSearch')?.value || '');
+  const dist = $('#mapDistrictFilter')?.value || 'all';
+  return (state.stores || []).filter((s) => {
+    const sProv = s.province || 'TP. Đà Nẵng';
+    if (sProv !== 'TP. Đà Nẵng') return false;
+    if (dist !== 'all' && s.district !== dist) return false;
+    if (q) {
+      const hay = normalizeViText(`${s.name} ${s.address} ${s.district} ${sProv} ${s.ownerName || ''} ${s.category || ''}`);
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function storeCategoryEmoji(cat) {
+  return { bakery: '🥐', cafe: '☕', restaurant: '🍱', healthy: '🥗', grocery: '🧺', convenience: '🏪' }[cat] || '🏪';
+}
+
+function buildStoreAvatarMarkup(s, extraCls = '') {
+  const avatarSrc = s.ownerAvatar || s.previewImage || '';
+  const initial = (s.name || 'L').trim().charAt(0).toUpperCase() || 'L';
+  if (avatarSrc) {
+    return `<div class="vn-store-avatar ${extraCls}"><img src="${esc(avatarSrc)}" alt="${esc(s.name)}" onerror="this.remove();this.parentNode.textContent='${esc(initial)}'" /></div>`;
+  }
+  return `<div class="vn-store-avatar ${extraCls}">${esc(initial)}</div>`;
+}
+
+function buildStorePopupHtml(s) {
+  const distTxt = s.distanceKm != null ? `Cách bạn <b>${s.distanceKm} km</b>` : '';
+  const ratingVal = Number(s.rating || 0).toFixed(1);
+  return `
+    <div class="vn-popup-card">
+      <div class="vn-popup-head">
+        ${buildStoreAvatarMarkup(s)}
+        <div class="vn-popup-title-wrap">
+          <strong>${esc(s.name)}</strong>
+          <div class="vn-popup-meta">★ ${ratingVal} · ${s.verified ? '✅ Đã xác minh' : 'Cửa hàng'}</div>
+        </div>
+      </div>
+      <div class="vn-popup-info">
+        <div>📍 ${esc(s.address)}</div>
+        <div>🏙️ ${esc(s.district)}${s.province ? `, ${esc(s.province)}` : ''}</div>
+        <div>📦 Đang mở: <b>${Number(s.activeBoxCount || 0)}</b> gói${distTxt ? ` · ${distTxt}` : ''}</div>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm vn-popup-btn" data-open-store="${Number(s.id)}">Xem chi tiết cửa hàng →</button>
+    </div>`;
+}
+
+function renderMapStoreSidebar(filteredStores) {
+  const listEl = $('#mapStoreList');
+  const missingBanner = $('#mapMissingCoordBanner');
+  const countBadge = $('#mapStoreCountBadge');
+  const visibleNote = $('#mapVisibleStoresNote');
+  if (!listEl) return;
+
+  const validStores = filteredStores.filter((s) => s.hasCoordinates);
+  const missingStores = filteredStores.filter((s) => !s.hasCoordinates);
+
+  if (countBadge) countBadge.textContent = `${filteredStores.length} quán`;
+  if (visibleNote) visibleNote.textContent = `${validStores.length}/${filteredStores.length} quán tại Đà Nẵng trên bản đồ`;
+
+  if (missingBanner) {
+    if (missingStores.length > 0) {
+      missingBanner.classList.remove('hidden');
+      missingBanner.innerHTML = `
+        <strong>⚠️ ${missingStores.length} cửa hàng chưa có tọa độ bản đồ</strong>
+        <p class="small-note" style="margin:4px 0 6px">Hệ thống không tự gắn tọa độ giả. Bạn vẫn có thể xem thông tin chi tiết bên dưới:</p>
+        <div class="vn-missing-items">
+          ${missingStores.map((s) => `<button type="button" class="vn-missing-link" data-open-store="${Number(s.id)}">• ${esc(s.name)} (${esc(s.district)})</button>`).join('')}
+        </div>`;
+    } else {
+      missingBanner.classList.add('hidden');
+      missingBanner.innerHTML = '';
+    }
+  }
+
+  if (filteredStores.length === 0) {
+    listEl.innerHTML = '<div class="vn-store-empty">Không tìm thấy cửa hàng nào khớp từ khóa hoặc khu vực đã chọn.</div>';
+    return;
+  }
+
+  listEl.innerHTML = filteredStores
+    .map((s) => {
+      const distLabel = s.hasCoordinates && s.distanceKm != null ? `${s.distanceKm} km` : 'Chưa có tọa độ';
+      return `
+      <div class="vn-store-item ${s.hasCoordinates ? '' : 'is-no-coord'}" data-focus-store="${Number(s.id)}">
+        ${buildStoreAvatarMarkup(s, 'vn-store-avatar--sm')}
+        <div class="vn-store-item-body">
+          <div class="vn-store-item-title">${esc(s.name)}</div>
+          <div class="vn-store-item-sub">📍 ${esc(s.address)}</div>
+          <div class="vn-store-item-tags">
+            <span class="vn-tag ${Number(s.activeBoxCount || 0) > 0 ? 'is-open' : 'is-empty'}">${Number(s.activeBoxCount || 0)} gói</span>
+            <span class="vn-tag">${esc(distLabel)}</span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm vn-store-detail-btn" data-open-store="${Number(s.id)}">Chi tiết</button>
+      </div>`;
+    })
+    .join('');
+
+  listEl.querySelectorAll('[data-focus-store]').forEach((item) => {
+    item.addEventListener('click', (e) => {
+      if (e.target.closest('[data-open-store]')) return;
+      const sid = Number(item.dataset.focusStore);
+      const marker = state.storeMarkersById.get(sid);
+      if (marker && state.map) {
+        state.map.setView(marker.getLatLng(), Math.max(state.map.getZoom(), 14), { animate: !prefersReducedMotion() });
+        marker.openPopup();
+      } else {
+        openStoreDetailModal(sid);
+      }
+    });
+  });
+
+  listEl.querySelectorAll('[data-open-store]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openStoreDetailModal(Number(btn.dataset.openStore));
+    });
+  });
+  missingBanner?.querySelectorAll('[data-open-store]').forEach((btn) => {
+    btn.addEventListener('click', () => openStoreDetailModal(Number(btn.dataset.openStore)));
+  });
+}
+
+function renderStoreMarkersOnMap(filteredStores) {
+  if (!state.map || !state.mapLayerGroup) return;
+  state.mapLayerGroup.clearLayers();
+  state.storeMarkersById.clear();
+
+  const userLat = state.userLocation?.lat || state.smartProfile?.lat;
+  const userLng = state.userLocation?.lng || state.smartProfile?.lng;
+  const userLabel = state.userLocation?.label || state.smartProfile?.areaName || 'Vị trí của bạn';
+  const radiusM = Number(state.smartProfile?.maxDistanceKm || 3.5) * 1000;
+
+  if (Number.isFinite(Number(userLat)) && Number.isFinite(Number(userLng))) {
+    L.circleMarker([Number(userLat), Number(userLng)], {
+      pane: 'pane-stores',
+      radius: 8,
+      color: '#1d4ed8',
+      weight: 2.5,
+      fillColor: '#3b82f6',
+      fillOpacity: 0.95
+    })
+      .bindPopup(`<strong>📍 ${esc(userLabel)}</strong><br>Bán kính tìm kiếm: ${(radiusM / 1000).toFixed(1)} km`)
+      .addTo(state.mapLayerGroup);
+
+    L.circle([Number(userLat), Number(userLng)], {
+      pane: 'pane-stores',
+      radius: radiusM,
+      color: '#2563eb',
+      fillColor: '#3b82f6',
+      fillOpacity: 0.08,
+      weight: 1.5,
+      dashArray: '4 4'
+    }).addTo(state.mapLayerGroup);
+  }
+
+  for (const s of filteredStores) {
+    if (!s.hasCoordinates) continue;
+    const isOpen = Number(s.activeBoxCount || 0) > 0;
+    const markerIcon = L.divIcon({
+      className: 'vn-store-pin-wrap',
+      iconSize: [38, 42],
+      iconAnchor: [19, 40],
+      popupAnchor: [0, -34],
+      html: `
+        <div class="vn-store-pin ${isOpen ? 'is-open' : 'is-empty'}">
+          <span class="vn-pin-ico">${storeCategoryEmoji(s.category)}</span>
+          <span class="vn-pin-count">${Number(s.activeBoxCount || 0)}</span>
+        </div>`
+    });
+    const marker = L.marker([s.lat, s.lng], { icon: markerIcon, pane: 'pane-stores' })
+      .bindPopup(buildStorePopupHtml(s), { maxWidth: 290, className: 'vn-store-popup' })
+      .addTo(state.mapLayerGroup);
+    state.storeMarkersById.set(Number(s.id), marker);
+  }
+}
+
+function applyMapPreset(presetKey, autoFitStores = false) {
+  if (!state.map) return;
+  $$('[data-map-preset]').forEach((b) => b.classList.toggle('is-active', b.dataset.mapPreset === presetKey));
+  if (presetKey === 'danang' && autoFitStores) {
+    const valid = getFilteredMapStores().filter((s) => s.hasCoordinates);
+    if (valid.length > 0) {
+      const bounds = L.latLngBounds(valid.map((s) => [s.lat, s.lng]));
+      state.map.fitBounds(bounds.pad(0.25), { maxZoom: 13 });
+      return;
+    }
+  }
+  const p = MAP_PRESETS[presetKey] || MAP_PRESETS.vietnam;
+  if (p.bounds) {
+    state.map.fitBounds(p.bounds, { padding: [16, 16] });
+  } else if (p.center) {
+    state.map.setView(p.center, p.zoom, { animate: !prefersReducedMotion() });
+  }
+}
+
+function refreshStoreMapFilterView(panToFiltered = false) {
+  const filtered = getFilteredMapStores();
+  renderMapStoreSidebar(filtered);
+  renderStoreMarkersOnMap(filtered);
+  if (panToFiltered && state.map) {
+    const valid = filtered.filter((s) => s.hasCoordinates);
+    if (valid.length === 1) {
+      state.map.setView([valid[0].lat, valid[0].lng], 14, { animate: !prefersReducedMotion() });
+    } else if (valid.length > 1) {
+      const bounds = L.latLngBounds(valid.map((s) => [s.lat, s.lng]));
+      state.map.fitBounds(bounds.pad(0.22), { maxZoom: 13 });
+    }
+  }
+}
+
+async function openStoreDetailModal(storeId) {
+  const body = $('#storeDetailBody');
+  const modal = $('#storeDetailModal');
+  if (!body || !modal) return;
+  body.innerHTML = '<div class="home-state" role="status">Đang tải thông tin cửa hàng...</div>';
+  modal.classList.remove('hidden');
+  try {
+    const lat = state.userLocation?.lat || state.smartProfile?.lat || 16.0738;
+    const lng = state.userLocation?.lng || state.smartProfile?.lng || 108.1499;
+    const { store, boxes = [] } = await api(`/api/stores/${storeId}?lat=${lat}&lng=${lng}`);
+    const ratingVal = Number(store.rating || 0).toFixed(1);
+    const mapsLink = store.hasCoordinates
+      ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${store.lat},${store.lng}`)}`
+      : null;
+
+    body.innerHTML = `
+      <div class="vn-sd-header">
+        ${buildStoreAvatarMarkup(store, 'vn-store-avatar--lg')}
+        <div class="vn-sd-head-info">
+          <div class="pd-seller-title-row">
+            <h2 style="margin:0">${esc(store.name)}</h2>
+            ${store.verified ? '<span class="pill-green">✅ Đã xác minh</span>' : ''}
+          </div>
+          ${store.ownerName ? `<div class="small-note muted">Chủ gian hàng: <strong>${esc(store.ownerName)}</strong></div>` : ''}
+          <div class="pd-seller-stats">
+            <span class="pd-rating-badge">★ ${ratingVal} / 5.0</span>
+            <span>· ${Number(store.completedOrders || 0)} đơn đã giao</span>
+            <span>· ${esc(store.province || 'TP. Đà Nẵng')}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="vn-sd-info">
+        <div><strong>📍 Địa chỉ:</strong> ${esc(store.address)} (${esc(store.district)}, ${esc(store.province || 'TP. Đà Nẵng')})</div>
+        <div><strong>🧭 Tọa độ GPS:</strong> ${store.hasCoordinates ? `${store.lat.toFixed(5)}, ${store.lng.toFixed(5)}${store.distanceKm != null ? ` · Cách bạn ${store.distanceKm} km` : ''}` : '<span class="error-text">Cửa hàng chưa cập nhật tọa độ trên bản đồ</span>'}</div>
+        ${store.phone ? `<div><strong>📞 Điện thoại:</strong> <a href="tel:${esc(store.phone)}" class="pd-phone-link">${esc(store.phone)}</a></div>` : ''}
+        ${store.description ? `<p class="muted small-note" style="margin-top:6px">${esc(store.description)}</p>` : ''}
+      </div>
+
+      <div class="vn-sd-actions">
+        ${mapsLink ? `<a href="${mapsLink}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Chỉ đường Google Maps ↗</a>` : ''}
+        ${store.hasCoordinates ? `<button type="button" class="btn btn-secondary btn-sm" id="sdFocusOnMapBtn">📍 Xem vị trí trên bản đồ</button>` : ''}
+      </div>
+
+      <div class="vn-sd-boxes">
+        <h4>🛍️ Gói thực phẩm đang mở bán (${boxes.length})</h4>
+        ${boxes.length === 0
+          ? '<p class="muted small-note">Hiện cửa hàng chưa có gói thực phẩm nào đang mở bán.</p>'
+          : `<div class="vn-sd-box-list">
+              ${boxes.map((b) => `
+                <button type="button" class="vn-sd-box-item" data-sd-open-box="${Number(b.id)}">
+                  ${foodImg(b.imageUrl, b.category, b.title, 'compact-thumb')}
+                  <div style="flex:1;min-width:0;text-align:left">
+                    <strong>${esc(b.title)}</strong>
+                    <div class="small-note muted" style="margin:2px 0 0">Còn ${b.quantityLeft}/${b.quantityTotal} · Nhận ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</div>
+                  </div>
+                  <div class="price-now">${b.rescuePrice === 0 ? 'Miễn phí' : fmtVnd(b.rescuePrice)}</div>
+                </button>`).join('')}
+            </div>`}
+      </div>`;
+
+    $('#sdFocusOnMapBtn')?.addEventListener('click', () => {
+      modal.classList.add('hidden');
+      const marker = state.storeMarkersById.get(Number(store.id));
+      if (marker && state.map) {
+        state.map.setView(marker.getLatLng(), 15, { animate: !prefersReducedMotion() });
+        marker.openPopup();
+        $('#storeMapSection')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+      }
+    });
+
+    body.querySelectorAll('[data-sd-open-box]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        modal.classList.add('hidden');
+        openProductDetail(Number(btn.dataset.sdOpenBox));
+      });
+    });
+  } catch (err) {
+    body.innerHTML = `<div class="home-state is-error" role="alert">${esc(err.message || 'Không tải được thông tin cửa hàng.')}</div>`;
+  }
+}
+
+function locateCurrentUser() {
+  if (!navigator.geolocation) {
+    toast('Trình duyệt của bạn không hỗ trợ định vị GPS.', true);
+    return;
+  }
+  const btn = $('#mapLocateMeBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Đang định vị...';
+  }
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      state.userLocation = {
+        lat: Number(pos.coords.latitude.toFixed(6)),
+        lng: Number(pos.coords.longitude.toFixed(6)),
+        label: 'Vị trí hiện tại của bạn (GPS)'
+      };
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '📍 Vị trí tôi';
+      }
+      toast('Đã xác định vị trí hiện tại của bạn!');
+      await loadStoresAndBoxes();
+      if (state.map) {
+        state.map.setView([state.userLocation.lat, state.userLocation.lng], 13, { animate: !prefersReducedMotion() });
+      }
+    },
+    (err) => {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '📍 Vị trí tôi';
+      }
+      const msg = err.code === 1
+        ? 'Bạn chưa cấp quyền truy cập vị trí. Hãy cho phép định vị để xem cửa hàng gần bạn.'
+        : 'Không thể lấy vị trí hiện tại. Vui lòng thử lại sau.';
+      toast(msg, true);
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+  );
+}
+
+async function renderDanangMap() {
   const el = $('#danangMap');
+  if (!el) return;
+  populateMapFilters(state.stores || []);
+  const filtered = getFilteredMapStores();
+  renderMapStoreSidebar(filtered);
+
   if (!window.L) {
-    el.innerHTML = '<div style="padding:16px"><strong>Bản đồ Đà Nẵng:</strong><br>' +
-      state.stores.map((s) => `• ${esc(s.name)} (${esc(s.district)}) — ${s.distanceKm} km`).join('<br>') +
+    el.innerHTML = '<div style="padding:16px"><strong>Bản đồ Việt Nam &amp; Cửa hàng LOOP:</strong><br>' +
+      filtered.map((s) => `• ${esc(s.name)} (${esc(s.district)}, ${esc(s.province || 'Đà Nẵng')})`).join('<br>') +
       '</div>';
     return;
   }
 
-  const userLat = state.smartProfile?.lat || 16.0738;
-  const userLng = state.smartProfile?.lng || 108.1499;
-  const radiusM = Number(state.smartProfile?.maxDistanceKm || 3.5) * 1000;
-
   if (!state.map) {
-    state.map = L.map('danangMap').setView([16.062, 108.205], 12);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap'
-    }).addTo(state.map);
+    state.map = L.map('danangMap', {
+      minZoom: 4,
+      maxZoom: 18,
+      zoomControl: true,
+      worldCopyJump: false,
+      maxBounds: [[5.5, 101.0], [24.5, 118.5]],
+      maxBoundsViscosity: 0.85
+    });
+
+    state.map.createPane('pane-tiles').style.zIndex = 150;
+    state.map.createPane('pane-neighbors').style.zIndex = 210;
+    state.map.createPane('pane-vietnam').style.zIndex = 230;
+    state.map.createPane('pane-coastline').style.zIndex = 250;
+    state.map.createPane('pane-borders').style.zIndex = 270;
+    state.map.createPane('pane-labels').style.zIndex = 450;
+    state.map.createPane('pane-stores').style.zIndex = 620;
+
+    state.mapStreetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', {
+      pane: 'pane-tiles',
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      opacity: 0.78,
+      maxZoom: 18
+    });
+
     state.mapLayerGroup = L.layerGroup().addTo(state.map);
+
+    state.map.on('popupopen', (e) => {
+      const popupEl = e.popup.getElement();
+      popupEl?.querySelectorAll('[data-open-store]').forEach((btn) => {
+        btn.addEventListener('click', () => openStoreDetailModal(Number(btn.dataset.openStore)));
+      });
+    });
+
+    state.map.on('zoomend moveend', () => {
+      syncStreetUnderlayVisibility();
+      updateMapLabelsVisibility();
+    });
+
+    // Mặc định cố định góc nhìn tại TP. Đà Nẵng, đồng thời vẫn tải đầy đủ lớp bản đồ Việt Nam & quần đảo Hoàng Sa, Trường Sa
+    state.map.setView([16.062, 108.205], 12);
+    state.mapInitialFitDone = true;
+
+    const geo = await loadVietnamGeoData();
+    if (geo && state.map) {
+      if (geo.neighbors) {
+        L.geoJSON(geo.neighbors, {
+          pane: 'pane-neighbors',
+          style: {
+            color: '#cfc9bc',
+            weight: 0.9,
+            fillColor: '#ebe7de',
+            fillOpacity: 0.82
+          },
+          onEachFeature: (feature, layer) => {
+            if (feature.properties?.nameVi) {
+              layer.bindTooltip(feature.properties.nameVi, { sticky: true, direction: 'center', className: 'vn-map-tooltip' });
+            }
+          }
+        }).addTo(state.map);
+      }
+
+      if (geo.provinces) {
+        L.geoJSON(geo.provinces, {
+          pane: 'pane-vietnam',
+          style: (feature) => {
+            const isIslandGroup = Boolean(feature.properties?.isArchipelago);
+            return isIslandGroup
+              ? {
+                  color: '#0f766e',
+                  weight: 1.6,
+                  fillColor: '#fde68a',
+                  fillOpacity: 0.95
+                }
+              : {
+                  color: '#88b89b',
+                  weight: 0.85,
+                  dashArray: '2 3',
+                  fillColor: '#f1faf3',
+                  fillOpacity: 0.95
+                };
+          },
+          onEachFeature: (feature, layer) => {
+            const label = feature.properties?.nameVi || feature.properties?.name;
+            if (label) {
+              layer.bindTooltip(label, { sticky: true, direction: 'top', className: 'vn-map-tooltip' });
+            }
+            if (!feature.properties?.isArchipelago) {
+              layer.on({
+                mouseover: (ev) => ev.target.setStyle({ fillColor: '#dcf4e4', weight: 1.3 }),
+                mouseout: (ev) => ev.target.setStyle({ fillColor: '#f1faf3', weight: 0.85 })
+              });
+            }
+          }
+        }).addTo(state.map);
+      }
+
+      if (geo.outline) {
+        L.geoJSON(geo.outline, {
+          pane: 'pane-coastline',
+          interactive: false,
+          style: {
+            color: '#0f766e',
+            weight: 1.7,
+            fill: false
+          }
+        }).addTo(state.map);
+      }
+
+      if (geo.borders) {
+        // Viền nền sáng + nét đứt biên giới quốc gia trên đất liền
+        L.geoJSON(geo.borders, {
+          pane: 'pane-borders',
+          interactive: false,
+          style: { color: '#fff1f2', weight: 4.2, opacity: 0.9 }
+        }).addTo(state.map);
+        L.geoJSON(geo.borders, {
+          pane: 'pane-borders',
+          style: { color: '#9f1239', weight: 2.2, dashArray: '7 4', opacity: 0.95 },
+          onEachFeature: (feature, layer) => {
+            if (feature.properties?.labelVi) {
+              layer.bindTooltip(feature.properties.labelVi, { sticky: true, className: 'vn-map-tooltip' });
+            }
+          }
+        }).addTo(state.map);
+      }
+
+      // Nhãn địa danh, biển và đảo/quần đảo Việt Nam
+      state.mapLabels = VIETNAM_GEO_LABELS.map((cfg) => {
+        const isIsland = cfg.kind === 'archipelago' || cfg.kind === 'island' || cfg.kind === 'island_detail';
+        const cls = `vn-geo-label is-${cfg.kind}`;
+        const icon = L.divIcon({
+          className: 'vn-geo-label-wrap',
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+          html: `<div class="${cls}">${isIsland ? '<span class="vn-island-dot"></span>' : ''}<span class="vn-lbl-name">${esc(cfg.name)}</span>${cfg.sub ? `<span class="vn-lbl-sub">${esc(cfg.sub)}</span>` : ''}</div>`
+        });
+        const marker = L.marker([cfg.lat, cfg.lng], {
+          icon,
+          pane: 'pane-labels',
+          interactive: isIsland || cfg.kind === 'city'
+        }).addTo(state.map);
+
+        if (isIsland) {
+          marker.bindPopup(
+            `<strong>🏝️ ${esc(cfg.name)}</strong>${cfg.sub ? `<br>Thuộc: ${esc(cfg.sub)}` : ''}<br><span class="small-note muted">Tọa độ: ${cfg.lat.toFixed(3)}°N, ${cfg.lng.toFixed(3)}°E</span>`
+          );
+        }
+        return { cfg, marker };
+      });
+
+      syncStreetUnderlayVisibility();
+      updateMapLabelsVisibility();
+    }
   }
-  state.mapLayerGroup.clearLayers();
 
-  // User position & Smart Match radius
-  L.circleMarker([userLat, userLng], {
-    radius: 8,
-    color: '#0f766e',
-    fillColor: '#10b981',
-    fillOpacity: 0.9
-  })
-    .bindPopup(`<strong>Vị trí của bạn</strong><br>${esc(state.smartProfile?.areaName || 'TP. Đà Nẵng')}`)
-    .addTo(state.mapLayerGroup);
-
-  L.circle([userLat, userLng], {
-    radius: radiusM,
-    color: '#10b981',
-    fillColor: '#10b981',
-    fillOpacity: 0.08,
-    weight: 1.5
-  }).addTo(state.mapLayerGroup);
-
-  for (const s of state.stores) {
-    L.marker([s.lat, s.lng])
-      .bindPopup(
-        `<strong>${esc(s.name)}</strong><br>${esc(s.address)}<br>Đang mở: <b>${s.activeBoxCount}</b> Surprise Box · Cách ${s.distanceKm} km`
-      )
-      .addTo(state.mapLayerGroup);
-  }
-  setTimeout(() => state.map.invalidateSize(), 150);
+  renderStoreMarkersOnMap(filtered);
+  setTimeout(() => {
+    state.map?.invalidateSize();
+    updateMapLabelsVisibility();
+  }, 160);
 }
 
 /* ==================== PRODUCT DETAIL VIEW ==================== */
@@ -1547,10 +2151,11 @@ function openContactSellerModal(box) {
 function renderProductDetailLocationMap(box) {
   const mapEl = $('#pdLocationMap');
   if (!mapEl) return;
+  const hasCoords = box.lat !== null && box.lng !== null && Number.isFinite(Number(box.lat)) && Number.isFinite(Number(box.lng)) && !(Number(box.lat) === 0 && Number(box.lng) === 0);
   const lat = Number(box.lat);
   const lng = Number(box.lng);
-  if (!window.L || !Number.isFinite(lat) || !Number.isFinite(lng)) {
-    mapEl.innerHTML = `<div class="pd-map-fallback">📍 ${esc(box.storeAddress || 'TP. Đà Nẵng')}</div>`;
+  if (!window.L || !hasCoords) {
+    mapEl.innerHTML = `<div class="pd-map-fallback">📍 ${esc(box.storeAddress || 'Đang cập nhật địa điểm')}${!hasCoords ? '<br><small class="muted">Cửa hàng chưa cập nhật tọa độ GPS.</small>' : ''}</div>`;
     return;
   }
   try {
@@ -1559,8 +2164,8 @@ function renderProductDetailLocationMap(box) {
       state.pdMap = null;
     }
     const m = L.map('pdLocationMap', { scrollWheelZoom: false }).setView([lat, lng], 15);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap'
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO'
     }).addTo(m);
     L.marker([lat, lng])
       .bindPopup(`<strong>${esc(box.storeName)}</strong><br>${esc(box.storeAddress)}`)
@@ -2002,7 +2607,10 @@ function restoreFromProductDetail() {
   $$('.view-section').forEach((s) => s.classList.toggle('hidden', s.id !== `view-${targetView}`));
   animatePanel($(`#view-${targetView}`));
   if (targetView === 'rescuer' && state.map) {
-    setTimeout(() => state.map.invalidateSize(), 120);
+    setTimeout(() => {
+      state.map.invalidateSize();
+      updateMapLabelsVisibility();
+    }, 120);
   }
   const restoreY = state.detailReturnScrollY || 0;
   requestAnimationFrame(() => {
@@ -2421,7 +3029,7 @@ async function loadAdminWorkspace() {
 }
 
 async function goHome() {
-  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#contactSellerModal', '#authModal'].forEach((sel) => {
+  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#storeDetailModal', '#contactSellerModal', '#authModal'].forEach((sel) => {
     const el = $(sel);
     if (el) el.classList.add('hidden');
   });
@@ -2562,6 +3170,29 @@ function bindEvents() {
   });
   updateFavChip();
 
+  // Vietnam Store Map controls
+  $('#mapStoreSearch')?.addEventListener('input', () => refreshStoreMapFilterView(false));
+  $('#mapProvinceFilter')?.addEventListener('change', () => {
+    populateMapFilters(state.stores || []);
+    refreshStoreMapFilterView(true);
+  });
+  $('#mapDistrictFilter')?.addEventListener('change', () => refreshStoreMapFilterView(true));
+  $$('[data-map-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => applyMapPreset(btn.dataset.mapPreset, true));
+  });
+  $('#mapLocateMeBtn')?.addEventListener('click', locateCurrentUser);
+  $('#mapStreetLayerToggle')?.addEventListener('change', syncStreetUnderlayVisibility);
+  $('#mapFullscreenBtn')?.addEventListener('click', () => {
+    const wrap = $('#vnMapCanvasWrap');
+    if (!wrap) return;
+    const isExpanded = wrap.classList.toggle('is-expanded');
+    $('#mapFullscreenBtn').textContent = isExpanded ? '✕ Thu gọn' : '⛶';
+    setTimeout(() => {
+      state.map?.invalidateSize();
+      updateMapLabelsVisibility();
+    }, 150);
+  });
+
   // Notifications drawer
   $('#notifToggleBtn').addEventListener('click', () => {
     $('#cartDrawer').classList.add('hidden');
@@ -2581,6 +3212,10 @@ function bindEvents() {
 
   // Modals
   $('#closeBoxModalBtn').addEventListener('click', () => $('#boxModal').classList.add('hidden'));
+  $('#closeStoreModalBtn')?.addEventListener('click', () => $('#storeDetailModal').classList.add('hidden'));
+  $('#storeDetailModal')?.addEventListener('click', (e) => {
+    if (e.target === $('#storeDetailModal')) $('#storeDetailModal').classList.add('hidden');
+  });
   $('#closeContactModalBtn')?.addEventListener('click', () => $('#contactSellerModal').classList.add('hidden'));
   $('#contactSellerModal')?.addEventListener('click', (e) => {
     if (e.target === $('#contactSellerModal')) $('#contactSellerModal').classList.add('hidden');
@@ -2597,6 +3232,7 @@ function bindEvents() {
     if (e.key === 'Escape') {
       $('#authModal').classList.add('hidden');
       $('#boxModal').classList.add('hidden');
+      $('#storeDetailModal')?.classList.add('hidden');
       $('#contactSellerModal')?.classList.add('hidden');
       $('#cartDrawer').classList.add('hidden');
       $('#notifDrawer').classList.add('hidden');
