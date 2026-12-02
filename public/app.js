@@ -264,20 +264,24 @@ async function ensureSession() {
     }
     return;
   }
-  // Chưa có token: vào chế độ demo người mua nếu demo bật
-  if (state.demoAuthEnabled) {
-    await demoLogin('rescuer', false);
-  } else {
-    state.user = null;
-    updateUserHeader();
-  }
+  // Chưa có token: hiển thị trạng thái khách để người dùng thấy rõ nút Đăng nhập / Đăng ký trên góc phải
+  state.user = null;
+  updateUserHeader();
+}
+
+function openAuthModal(mode = 'login') {
+  setAuthTab(mode);
+  showAuthError('');
+  $('#authModal')?.classList.remove('hidden');
+  requestAnimationFrame(() => {
+    const focusEl = mode === 'register' ? $('#regName') : $('#loginEmail');
+    focusEl?.focus();
+  });
 }
 
 function requireAdminLogin() {
   toast('Chỉ tài khoản Quản trị viên mới có quyền truy cập khu vực này. Vui lòng đăng nhập bằng tài khoản Admin.', true);
-  showAuthError('');
-  setAuthTab('login');
-  $('#authModal')?.classList.remove('hidden');
+  openAuthModal('login');
 }
 
 async function demoLogin(role, switchTab = true) {
@@ -321,8 +325,7 @@ function requireLoginForAction(productId, quantity, action) {
   if (state.token && state.user) return true;
   state.pendingPurchaseAction = { productId, quantity, action };
   $('#boxModal')?.classList.add('hidden');
-  showAuthError('');
-  $('#authModal')?.classList.remove('hidden');
+  openAuthModal('login');
   const actionLabel = {
     toggle_favorite: 'lưu sản phẩm yêu thích',
     contact_seller: 'liên hệ người đăng',
@@ -401,24 +404,26 @@ function updateUserHeader() {
   });
   const avatarEl = $('#userAvatar');
   const caretEl = $('#userPillCaret');
-  const authBtn = $('#authModalBtn');
+  const userMenuWrap = $('#userMenuWrap');
+  const guestBtns = $('#authGuestBtns');
   const dropdownEl = $('#userDropdown');
   const currentBar = $('#authCurrentBar');
   const currentText = $('#authCurrentUserText');
   if (!state.user) {
-    $('#userNameLabel').textContent = 'Chưa đăng nhập';
-    renderAvatarEl(avatarEl, null, '?');
+    if (userMenuWrap) userMenuWrap.classList.add('hidden');
+    if (guestBtns) guestBtns.classList.remove('hidden');
     if (caretEl) caretEl.classList.add('hidden');
-    if (authBtn) authBtn.classList.remove('hidden');
     if (dropdownEl) dropdownEl.classList.add('hidden');
     if (currentBar) currentBar.classList.add('hidden');
     return;
   }
-  const roleLabel = { rescuer: 'Người mua', store: 'Cửa hàng', admin: 'Admin' }[state.user.role] || state.user.role;
-  $('#userNameLabel').textContent = `${state.user.name} (${roleLabel})`;
+  const roleLabel = { rescuer: 'Thành viên', store: 'Cửa hàng', admin: 'Admin' }[state.user.role] || state.user.role;
+  const shortName = String(state.user.name || '').split('(')[0].trim() || state.user.name;
+  $('#userNameLabel').textContent = shortName;
   renderAvatarEl(avatarEl, state.user, 'L');
+  if (userMenuWrap) userMenuWrap.classList.remove('hidden');
+  if (guestBtns) guestBtns.classList.add('hidden');
   if (caretEl) caretEl.classList.remove('hidden');
-  if (authBtn) authBtn.classList.add('hidden');
   if ($('#userDropdownName')) $('#userDropdownName').textContent = state.user.name;
   if ($('#userDropdownEmail')) $('#userDropdownEmail').textContent = state.user.email;
   if ($('#userDropdownRole')) $('#userDropdownRole').textContent = roleLabel;
@@ -3197,9 +3202,7 @@ function bindEvents() {
       navigateMainNav('shop');
       return;
     }
-    setAuthTab('register');
-    showAuthError('');
-    $('#authModal')?.classList.remove('hidden');
+    openAuthModal('register');
   });
 
   $$('[data-feature-action]').forEach((card) => {
@@ -3392,10 +3395,8 @@ function bindEvents() {
   $('#contactSellerModal')?.addEventListener('click', (e) => {
     if (e.target === $('#contactSellerModal')) $('#contactSellerModal').classList.add('hidden');
   });
-  $('#authModalBtn').addEventListener('click', () => {
-    showAuthError('');
-    $('#authModal').classList.remove('hidden');
-  });
+  $('#headerLoginBtn')?.addEventListener('click', () => openAuthModal('login'));
+  $('#headerRegisterBtn')?.addEventListener('click', () => openAuthModal('register'));
   $('#closeAuthModalBtn').addEventListener('click', () => $('#authModal').classList.add('hidden'));
   $('#authModal').addEventListener('click', (e) => {
     if (e.target === $('#authModal')) $('#authModal').classList.add('hidden');
@@ -3418,8 +3419,7 @@ function bindEvents() {
   $('#userPill')?.addEventListener('click', (e) => {
     e.stopPropagation();
     if (!state.user) {
-      showAuthError('');
-      $('#authModal').classList.remove('hidden');
+      openAuthModal('login');
       return;
     }
     const menu = $('#userDropdown');
@@ -3513,8 +3513,7 @@ function bindEvents() {
   $('#headerAccountBtn')?.addEventListener('click', () => {
     $('#userDropdown')?.classList.add('hidden');
     $('#userPill')?.setAttribute('aria-expanded', 'false');
-    showAuthError('');
-    $('#authModal').classList.remove('hidden');
+    openAuthModal('login');
   });
 
   $('#headerLogoutBtn')?.addEventListener('click', () => {
@@ -3569,7 +3568,29 @@ function bindEvents() {
     });
   });
 
-  $('#regPassword').addEventListener('input', (e) => evaluatePasswordStrength(e.target.value));
+  function updatePwConfirmHint() {
+    const hint = $('#pwConfirmHint');
+    if (!hint) return;
+    const pw = $('#regPassword')?.value || '';
+    const confirmPw = $('#regPasswordConfirm')?.value || '';
+    if (!confirmPw) {
+      hint.className = 'small-note muted';
+      hint.textContent = '';
+      return;
+    }
+    if (pw === confirmPw) {
+      hint.className = 'small-note ok-text';
+      hint.textContent = '✓ Mật khẩu khớp';
+    } else {
+      hint.className = 'small-note error-text';
+      hint.textContent = 'Mật khẩu chưa khớp';
+    }
+  }
+  $('#regPassword').addEventListener('input', (e) => {
+    evaluatePasswordStrength(e.target.value);
+    updatePwConfirmHint();
+  });
+  $('#regPasswordConfirm')?.addEventListener('input', updatePwConfirmHint);
   initPhoneCountrySelector();
   $('#regPhone')?.addEventListener('input', () => validateRegisterPhoneInstant(false));
   $('#regPhone')?.addEventListener('blur', () => validateRegisterPhoneInstant(true));
@@ -3581,6 +3602,12 @@ function bindEvents() {
   $('#loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     showAuthError('');
+    const submitBtn = $('#loginSubmitBtn');
+    const origHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span>Đang đăng nhập...</span>';
+    }
     try {
       const data = await api('/api/auth/login', {
         method: 'POST',
@@ -3608,6 +3635,11 @@ function bindEvents() {
       }
     } catch (err) {
       showAuthError(err.message);
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = origHtml;
+      }
     }
   });
 
@@ -3627,6 +3659,12 @@ function bindEvents() {
     if (!validateRegisterPhoneInstant(true)) {
       showAuthError('Số điện thoại chưa đúng định dạng quốc gia đã chọn.');
       return;
+    }
+    const submitBtn = $('#registerSubmitBtn');
+    const origHtml = submitBtn ? submitBtn.innerHTML : '';
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span>Đang tạo tài khoản...</span>';
     }
     try {
       const data = await api('/api/auth/register', {
@@ -3663,6 +3701,11 @@ function bindEvents() {
       }
     } catch (err) {
       showAuthError(err.message);
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = origHtml;
+      }
     }
   });
 
@@ -4048,8 +4091,7 @@ function bindCartEvents() {
   let cartCheckoutSig = '';
   $('#cartCheckoutBtn').addEventListener('click', async () => {
     if (!state.token || !state.user) {
-      showAuthError('');
-      $('#authModal').classList.remove('hidden');
+      openAuthModal('login');
       toast('Vui lòng đăng nhập để thanh toán.');
       return;
     }
