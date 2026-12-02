@@ -66,6 +66,14 @@ function applyDemoAuthVisibility() {
   });
 }
 
+function setDemoFabOpen(open) {
+  const menu = $('#demoFabMenu');
+  const toggle = $('#demoFabToggle');
+  if (!menu || !toggle) return;
+  menu.classList.toggle('hidden', !open);
+  toggle.setAttribute('aria-expanded', String(open));
+}
+
 async function ensureSession() {
   try {
     const health = await api('/api/health');
@@ -735,6 +743,50 @@ function renderListingHeader() {
   $('#listingFilters').innerHTML = chips.filter(Boolean).map((c) => `<span class="listing-chip">${esc(c)}</span>`).join('');
 }
 
+// So khớp tên quận không phân biệt hoa thường/dấu, bỏ tiền tố "Quận"/"Huyện"
+function normalizeViText(s) {
+  return String(s || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Tên cửa hàng đã chứa tên quận thì không nối thêm "· Quận" ở dòng phụ đề
+function storeDistrictSuffix(storeName, district) {
+  const d = normalizeViText(district).replace(/^(quan|huyen)\s+/, '');
+  if (!d || normalizeViText(storeName).includes(d)) return '';
+  return ` · ${esc(district)}`;
+}
+
+function parseHm(hm) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(hm || ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+function fmtDuration(mins) {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}g ${String(m).padStart(2, '0')}p` : `${m}p`;
+}
+
+// Badge trạng thái: 🔥 Sắp hết (≤ 2 gói) hoặc thời gian còn lại tới hết khung nhận hôm nay
+function boxStatusBadge(b, now = new Date()) {
+  if (b.quantityLeft <= 2) return '<span class="box-time-badge is-urgent">🔥 Sắp hết</span>';
+  const start = parseHm(b.pickupStart);
+  let end = parseHm(b.pickupEnd);
+  if (start == null || end == null) return '';
+  if (end <= start) end += 24 * 60; // khung nhận qua nửa đêm
+  let cur = now.getHours() * 60 + now.getMinutes();
+  if (end > 24 * 60 && cur < start && cur + 24 * 60 < end) cur += 24 * 60;
+  if (cur < start) return `<span class="box-time-badge is-soon">⏰ Mở nhận sau ${fmtDuration(start - cur)}</span>`;
+  if (cur >= end) return '<span class="box-time-badge is-over">⌛ Hết giờ nhận hôm nay</span>';
+  const left = end - cur;
+  return `<span class="box-time-badge${left <= 60 ? ' is-urgent' : ''}">⏱ Còn ${fmtDuration(left)}</span>`;
+}
+
 function renderBoxes() {
   const grid = $('#boxesGrid');
   renderListingHeader();
@@ -742,6 +794,7 @@ function renderBoxes() {
     grid.innerHTML = '<div class="card full-span listing-empty"><p class="muted">Không có Surprise Box nào khớp bộ lọc hiện tại. Hãy thử mở rộng khoảng cách hoặc mức giá.</p></div>';
     return;
   }
+  const now = new Date();
   grid.innerHTML = state.boxes
     .map((b) => {
       const pct = Math.round((1 - b.rescuePrice / b.originalPrice) * 100);
@@ -754,24 +807,24 @@ function renderBoxes() {
           ${foodImg(b.imageUrl, b.category, b.title)}
           <div class="box-badges">
             <span class="badge-cat">${esc(catLabel(b.category))}</span>
-            <span class="badge-match">⚡ ${b.matchScore ?? 85}% Match</span>
           </div>
           <span class="discount-tag">-${pct}%</span>
+          <span class="badge-match">⚡ ${b.matchScore ?? 85}% Match</span>
         </div>
         <div class="box-body">
           <div class="box-store">
             <span class="box-store-name">🏪 ${esc(b.storeName)}</span>
-            <span class="box-store-dist">📍 ${b.distanceKm ?? '--'} km · ${esc(b.storeDistrict)}</span>
+            <span class="box-store-dist">📍 <span class="mono">${b.distanceKm ?? '--'} km</span>${storeDistrictSuffix(b.storeName, b.storeDistrict)}</span>
           </div>
           <h4 class="box-title">${esc(b.title)}</h4>
           <div class="box-meta-row">
             <span class="box-pickup">🕒 Nhận ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</span>
+            ${boxStatusBadge(b, now)}
           </div>
           <div class="small-note muted box-allergen">Dị ứng: ${esc(b.allergens || 'Xem tại quầy')}</div>
           <div class="stock-meter" aria-label="Còn ${b.quantityLeft} trên ${total} gói">
             <div class="stock-head">
               <span>Còn <b>${b.quantityLeft}</b>/${total} gói</span>
-              ${low ? '<span class="stock-warn">🔥 Sắp hết</span>' : ''}
             </div>
             <div class="stock-track"><div class="stock-fill" style="width:${stockPct}%"></div></div>
           </div>
@@ -1418,7 +1471,26 @@ function bindEvents() {
       }
     })
   );
-  $$('[data-demo-role]').forEach((btn) => btn.addEventListener('click', () => demoLogin(btn.dataset.demoRole, true)));
+  $$('[data-demo-role]').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      setDemoFabOpen(false);
+      demoLogin(btn.dataset.demoRole, true);
+    })
+  );
+  // Nút Demo nổi góc dưới trái: bấm mới bung menu chọn vai trò
+  $('#demoFabToggle')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setDemoFabOpen($('#demoFabMenu').classList.contains('hidden'));
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#demoFab')) setDemoFabOpen(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#demoFabMenu')?.classList.contains('hidden')) {
+      setDemoFabOpen(false);
+      $('#demoFabToggle')?.focus();
+    }
+  });
   $$('[data-rescuer-tab]').forEach((btn) => btn.addEventListener('click', () => switchRescuerTab(btn.dataset.rescuerTab)));
 
   $('#openSmartMatchBtn').addEventListener('click', () => $('#smartMatchPanel').classList.remove('hidden'));

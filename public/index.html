@@ -6,7 +6,7 @@
   <title>LOOP Đà Nẵng · Food Rescue &amp; Circular Community Platform</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="/vendor/flag-icons/css/flag-icons.min.css" />
   <link rel="stylesheet" href="/styles.css" />
@@ -65,17 +65,35 @@
     </div>
   </header>
 
-  <!-- Demo Switcher Banner for Pitching -->
-  <div class="demo-strip">
-    <div class="container demo-strip-inner">
-      <div class="demo-strip-text">
-        <strong>Chế độ Demo Đà Nẵng:</strong> Chuyển nhanh vai trò để trải nghiệm đủ vòng tuần hoàn <em>Chụp ảnh AI → Smart Match → Đặt QR → Giao hàng → Impact &amp; BI</em>
+  <!-- Live Eco-Ticker -->
+  <div class="eco-ticker" role="marquee" aria-label="Tin nhanh cộng đồng LOOP Đà Nẵng">
+    <div class="eco-ticker-track">
+      <div class="eco-ticker-group">
+        <span>🥐 Khung giờ vàng giải cứu 17:00 – 21:00 tại Đà Nẵng</span>
+        <span>🌱 Tiết kiệm tới 65% mỗi Surprise Box</span>
+        <span>⚡ Đặt giữ QR trong 10 giây</span>
+        <span>🌊 Từ Sơn Trà tới Liên Chiểu, quán ngon đang chờ bạn</span>
+        <span>♻ Mỗi hộp cứu được là bớt một phần đồ ăn bị bỏ phí</span>
       </div>
-      <div class="demo-strip-btns">
-        <button class="chip-btn" data-demo-role="rescuer">🎓 SV Bách Khoa (Rescuer)</button>
-        <button class="chip-btn" data-demo-role="store">🥐 Tiệm Bánh Mây (Store)</button>
+      <div class="eco-ticker-group" aria-hidden="true">
+        <span>🥐 Khung giờ vàng giải cứu 17:00 – 21:00 tại Đà Nẵng</span>
+        <span>🌱 Tiết kiệm tới 65% mỗi Surprise Box</span>
+        <span>⚡ Đặt giữ QR trong 10 giây</span>
+        <span>🌊 Từ Sơn Trà tới Liên Chiểu, quán ngon đang chờ bạn</span>
+        <span>♻ Mỗi hộp cứu được là bớt một phần đồ ăn bị bỏ phí</span>
       </div>
     </div>
+  </div>
+
+  <!-- Demo Switcher: nút nổi góc dưới trái (class demo-strip để applyDemoAuthVisibility ẩn/hiện) -->
+  <div class="demo-strip demo-fab" id="demoFab">
+    <div class="demo-fab-menu hidden" id="demoFabMenu" role="menu" aria-label="Chọn vai trò Demo">
+      <div class="demo-fab-title">Chế độ Demo Đà Nẵng</div>
+      <p class="demo-fab-note">Đổi vai nhanh để thử trọn vòng: Chụp ảnh AI → Smart Match → Đặt QR → Giao hàng → Impact &amp; BI</p>
+      <button class="chip-btn" data-demo-role="rescuer" role="menuitem">🎓 SV Bách Khoa (Rescuer)</button>
+      <button class="chip-btn" data-demo-role="store" role="menuitem">🥐 Tiệm Bánh Mây (Store)</button>
+    </div>
+    <button type="button" class="demo-fab-toggle" id="demoFabToggle" aria-expanded="false" aria-controls="demoFabMenu">🎬 Demo</button>
   </div>
 
   <!-- Notification Drawer -->
@@ -144,7 +162,7 @@
       <!-- Hero + Community Impact Strip -->
       <div class="hero-card">
         <div class="hero-left">
-          <span class="pill-green">Cơ chế 2 &amp; 3 · Surprise Box &amp; Smart Match tại TP. Đà Nẵng</span>
+          <span class="pill-green">🌅 Surprise Box giá hời · Gợi ý đúng gu bạn tại Đà Nẵng</span>
           <h1>Cứu thực phẩm ngon cuối ngày, tiết kiệm đến 65% tại Đà Nẵng</h1>
           <p>
             Kết nối tiệm bánh, quán cà phê và nhà hàng địa phương quanh Hải Châu, Liên Chiểu, Thanh Khê, Sơn Trà, Ngũ Hành Sơn, Cẩm Lệ với sinh viên và cộng đồng.
@@ -331,7 +349,7 @@
     <section id="view-store" class="view-section hidden">
       <div class="card store-header-card">
         <div>
-          <span class="pill-amber">Cơ chế 1 &amp; 5 · LOOP AI &amp; Business Intelligence</span>
+          <span class="pill-amber">✨ Trợ lý AI &amp; số liệu kinh doanh cho quán của bạn</span>
           <h2 id="activeStoreTitle">Bảng điều khiển Cửa hàng</h2>
           <p class="muted" id="activeStoreMeta"></p>
         </div>
@@ -378,7 +396,7 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h3>🤖 Cơ chế 1 — LOOP AI: Chụp ảnh → Tạo Surprise Box</h3>
+              <h3>🤖 Chụp một tấm ảnh, LOOP AI lên Surprise Box giúp bạn</h3>
               <p class="muted">Giảm thao tác nhập liệu cho chủ quán cuối ngày</p>
             </div>
           </div>
@@ -477,7 +495,7 @@
           <div class="card">
             <div class="card-head compact">
               <div>
-                <h3>📊 Cơ chế 5 — LOOP Business Intelligence</h3>
+                <h3>📊 Nhịp kinh doanh của quán hôm nay</h3>
                 <p class="muted">Phân tích dữ liệu thực tế &amp; Trợ lý AI B2B cho cửa hàng</p>
               </div>
             </div>
