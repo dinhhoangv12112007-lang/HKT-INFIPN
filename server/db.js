@@ -261,12 +261,31 @@ function initCommunitySchema() {
     CREATE INDEX IF NOT EXISTS idx_clikes_post ON community_likes(postId);
     CREATE INDEX IF NOT EXISTS idx_cbookmarks_user ON community_bookmarks(userId);
     CREATE INDEX IF NOT EXISTS idx_creports_status ON community_reports(status);
+    -- Phiên 2: bình luận lồng nhau, chống spam, báo cáo
+    CREATE INDEX IF NOT EXISTS idx_ccomments_parent ON community_comments(parentId);
+    CREATE INDEX IF NOT EXISTS idx_ccomments_user ON community_comments(userId, createdAt);
+    CREATE INDEX IF NOT EXISTS idx_creports_post ON community_reports(postId);
+    CREATE INDEX IF NOT EXISTS idx_creports_comment ON community_reports(commentId);
+    -- 1 user chỉ có 1 báo cáo đang chờ cho mỗi đối tượng (bài viết hoặc bình luận)
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_creports_pending_post
+      ON community_reports(reporterId, postId) WHERE status = 'pending' AND commentId IS NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_creports_pending_comment
+      ON community_reports(reporterId, commentId) WHERE status = 'pending' AND commentId IS NOT NULL;
   `);
 
   // Thông báo cộng đồng trỏ tới bài viết (cột tùy chọn, không FK để xóa bài không vướng thông báo cũ).
   const notifCols = db.prepare('PRAGMA table_info(notifications)').all().map((c) => c.name);
   if (!notifCols.includes('postId')) {
     db.exec('ALTER TABLE notifications ADD COLUMN postId INTEGER');
+  }
+
+  // Phiên 2: ai xử lý báo cáo, lúc nào.
+  const reportCols = db.prepare('PRAGMA table_info(community_reports)').all().map((c) => c.name);
+  if (!reportCols.includes('handledBy')) {
+    db.exec('ALTER TABLE community_reports ADD COLUMN handledBy INTEGER REFERENCES users(id) ON DELETE SET NULL');
+  }
+  if (!reportCols.includes('handledAt')) {
+    db.exec('ALTER TABLE community_reports ADD COLUMN handledAt TEXT');
   }
 
   const insertCategory = db.prepare('INSERT OR IGNORE INTO community_categories (name, description) VALUES (?, ?)');
