@@ -3047,9 +3047,17 @@ async function showOrderSuccessModal(placedOrders) {
       <button class="btn btn-primary btn-action" id="orderSuccessViewBtn">Xem đơn hàng</button>
     </div>`;
   $('#orderSuccessCloseBtn').addEventListener('click', () => $('#orderSuccessModal').classList.add('hidden'));
-  $('#orderSuccessViewBtn').addEventListener('click', () => {
+  $('#orderSuccessViewBtn').addEventListener('click', async () => {
+    // Đóng hẳn modal + giỏ hàng, rồi chuyển sang view Người mua (nếu đang ở chi tiết/trang chủ...) trước khi mở tab Đơn hàng
     $('#orderSuccessModal').classList.add('hidden');
+    $('#cartDrawer')?.classList.add('hidden');
+    try {
+      if (state.activeView !== 'rescuer') await switchView('rescuer', { preserveList: true });
+    } catch (err) {
+      console.error(err);
+    }
     switchRescuerTab('orders');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   $('#orderSuccessModal').classList.remove('hidden');
   launchEcoConfetti();
@@ -8450,6 +8458,60 @@ function bindChatEvents() {
     }
   });
 }
+
+/* ==== SPLASH MỞ MÀN (#loopSplash) ==== */
+// Giữ nguyên khi chuột đứng yên; tắt khi chuột dịch >= 10px, chạm, cuộn, nhấn phím hoặc click.
+// 1100ms đầu khóa tự tắt (chờ 5 bàn tay chụm vào giỏ); thao tác chủ động trong lúc khóa được dồn lại.
+function initLoopSplash() {
+  const el = document.getElementById('loopSplash');
+  if (!el) return;
+  const reduced = prefersReducedMotion();
+  const MOVE_PX = 10;
+  let armed = false;
+  let queued = false;
+  let leaving = false;
+  let base = null;
+
+  const onMove = (e) => {
+    if (!armed) return;
+    if (!base) { base = { x: e.clientX, y: e.clientY }; return; }
+    if (Math.hypot(e.clientX - base.x, e.clientY - base.y) >= MOVE_PX) leave();
+  };
+  const onAction = () => { if (armed) leave(); else queued = true; };
+  const onTouch = (e) => { if (e.cancelable) e.preventDefault(); onAction(); };
+  const listeners = [
+    [window, 'mousemove', onMove, { passive: true }],
+    [window, 'wheel', onAction, { passive: true }],
+    [window, 'keydown', onAction, false],
+    [el, 'click', onAction, false],
+    // Không passive: chặn click giả lập sau khi chạm, tránh bấm nhầm phần tử bên dưới.
+    [el, 'touchstart', onTouch, { passive: false }]
+  ];
+  listeners.forEach(([t, type, fn, opt]) => t.addEventListener(type, fn, opt));
+
+  function leave() {
+    if (leaving) return;
+    leaving = true;
+    listeners.forEach(([t, type, fn, opt]) => t.removeEventListener(type, fn, opt));
+    try { sessionStorage.setItem('loop_splash_seen', '1'); } catch { /* chế độ riêng tư: bỏ qua */ }
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      el.remove();
+    };
+    el.addEventListener('transitionend', (e) => { if (e.target === el) finish(); });
+    setTimeout(finish, 800);
+    el.classList.add('is-leaving');
+  }
+
+  setTimeout(() => {
+    armed = true;
+    if (queued) leave();
+  }, reduced ? 0 : 1100);
+}
+
+initLoopSplash();
 
 (async function boot() {
   bindEvents();

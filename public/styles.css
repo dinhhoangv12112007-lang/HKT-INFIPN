@@ -8991,3 +8991,212 @@ body[data-space="buyer"]:has(#view-home:not(.hidden)) {
   #view-store .form-grid { grid-template-columns: minmax(0, 1fr); }
   #view-store .form-grid :is(input, select, textarea) { min-width: 0; max-width: 100%; }
 }
+
+/* =====================================================================
+   SPLASH MỞ MÀN LOOP ĐÀ NẴNG (#loopSplash, mọi class tiền tố splash-)
+   Logic hiển thị/tắt: initLoopSplash trong app.js. Ẩn khi F5: script inline
+   ngay sau #loopSplash trong index.html (sessionStorage loop_splash_seen).
+   ===================================================================== */
+#loopSplash {
+  --splash-ink: #4A2A12;
+  --splash-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --splash-hand-font: 'Patrick Hand', 'Comic Sans MS', var(--font-sans, sans-serif);
+  --splash-stage-h: min(47dvh, 480px, calc((100vw - 24px) * 460 / 600));
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 45%, #FFFDF5 0%, #FDEEC8 55%, #F6D898 100%);
+  color: var(--splash-ink);
+  text-align: center;
+  contain: layout paint;
+  transition: opacity 0.52s cubic-bezier(0.4, 0, 0.2, 1), transform 0.52s cubic-bezier(0.4, 0, 0.2, 1);
+}
+#loopSplash.is-leaving { opacity: 0; transform: scale(1.035); pointer-events: none; will-change: opacity, transform; }
+html:has(#loopSplash:not(.is-leaving)) { overflow: hidden; }
+
+.splash-wood { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.22; pointer-events: none; }
+.splash-wood path { fill: none; stroke: #9A6A35; stroke-width: 0.8; stroke-linecap: round; }
+
+.splash-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Logo nằm đè lên cánh tay giữa như ảnh gốc */
+.splash-logo { position: relative; z-index: 2; display: inline-flex; align-items: center; gap: 12px; }
+.splash-logo::before {
+  content: '';
+  position: absolute;
+  inset: -18px -40px;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 251, 236, 0.92), rgba(255, 251, 236, 0));
+}
+.splash-logo-mark { width: clamp(76px, 8.6vw, 116px); height: auto; flex: none; }
+.splash-logo-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; }
+.splash-logo-title { display: flex; align-items: center; gap: 12px; }
+.splash-logo-word {
+  display: inline-flex;
+  align-items: center;
+  font: 800 clamp(2.1rem, 4.2vw, 3.3rem) / 1 var(--font-sans, sans-serif);
+  letter-spacing: -0.03em;
+  color: #0F5132;
+}
+.splash-logo-oo { height: 0.79em; width: auto; margin: 0 0.02em; }
+.splash-logo-city {
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #FFE4D2;
+  color: #E2531E;
+  font: 800 clamp(0.9rem, 1.7vw, 1.3rem) / 1.2 var(--font-sans, sans-serif);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 107, 53, 0.4);
+}
+.splash-logo-sub { font: 600 clamp(0.8rem, 1.35vw, 1.05rem) / 1.2 var(--font-sans, sans-serif); color: #166534; }
+
+/* Sân khấu: cánh tay tràn ra tới mép màn hình */
+.splash-stage {
+  position: relative;
+  z-index: 1;
+  display: block;
+  height: var(--splash-stage-h);
+  aspect-ratio: 600 / 460;
+  margin-top: calc(var(--splash-stage-h) * -0.06);
+  overflow: visible;
+}
+.splash-glow, .splash-aura, .splash-star, .splash-leaf, #splashBasket, .splash-basket-float { transform-box: fill-box; transform-origin: center; }
+#splashBasket, .splash-basket-float { transform-origin: 50% 85%; }
+.splash-rays, .splash-mote, .splash-burst, .splash-butterfly, .splash-wing, .splash-sway { transform-box: fill-box; transform-origin: center; }
+.splash-sway { transform-origin: 50% 100%; }
+.splash-wing--l { transform-origin: 100% 50%; }
+.splash-wing--r { transform-origin: 0 50%; }
+.splash-mote, .splash-burst { opacity: 0; }
+.splash-drift { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.splash-drift-leaf {
+  position: absolute;
+  top: -6vh;
+  left: var(--x);
+  width: calc(24px * var(--s, 1));
+  fill: var(--c, #6CC04A);
+  stroke: #2F6B22;
+  stroke-width: 1.2;
+  opacity: 0.85;
+}
+
+/* Ruy-băng slogan */
+.splash-ribbon {
+  position: relative;
+  z-index: 2;
+  width: min(96vw, 900px, calc(var(--splash-stage-h) * 1.95));
+  margin-top: calc(var(--splash-stage-h) * -0.1);
+}
+.splash-ribbon-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.splash-ribbon-text { font: 400 50px var(--splash-hand-font); fill: #4A2306; letter-spacing: 1px; }
+.splash-ribbon-star { position: absolute; width: 26px; height: 26px; overflow: visible; }
+.splash-ribbon-star .splash-star { fill: #FFFFFF; stroke: #F5B83D; stroke-width: 1; }
+.splash-ribbon-star--l { left: 3%; top: 4%; }
+.splash-ribbon-star--r { right: 1%; bottom: 0; width: 34px; height: 34px; }
+
+.splash-founders {
+  position: relative;
+  z-index: 2;
+  margin: clamp(-14px, -1.2dvh, -4px) 0 0;
+  padding: 0 8px;
+  font: 400 clamp(17px, 1.75vw, 24px) / 1.35 var(--splash-hand-font);
+  color: #5B3414;
+  text-shadow: 0 0 6px #FFF8E4, 0 0 12px #FFF8E4;
+}
+.splash-founder { white-space: nowrap; }
+
+/* Chuyển động: chỉ khi không bật giảm chuyển động */
+@media (prefers-reduced-motion: no-preference) {
+  .splash-logo { animation: splashFadeDown 0.7s var(--splash-ease) both; }
+  #splashBasket { animation: splashBasketIn 0.55s var(--splash-ease) both, splashBasketNudge 0.55s ease-in-out 0.72s; }
+  .splash-basket-float { animation: splashBasketFloat 4s ease-in-out 1.4s infinite alternate; }
+  .splash-hand { animation: splashHandConverge 0.95s var(--splash-ease) var(--splash-hd, 0s) both; }
+  .splash-hand-breathe { animation: splashHandBreathe 4s ease-in-out var(--splash-hb, 1.5s) infinite alternate; }
+  .splash-glow { animation: splashGlowPulse 3.5s ease-in-out infinite alternate; }
+  .splash-aura--a { animation: splashAuraSpin 18s linear infinite; }
+  .splash-aura--b { animation: splashAuraSpin 18s linear infinite reverse; }
+  .splash-star { animation: splashStarTwinkle var(--d, 2.8s) ease-in-out var(--dl, 0s) infinite alternate; }
+  .splash-leaf { animation: splashLeafFloat var(--d, 4.5s) ease-in-out var(--dl, 0s) infinite alternate; }
+  .splash-ribbon { animation: splashRibbonOpen 0.7s var(--splash-ease) 0.6s both; }
+  .splash-ribbon-sheen { animation: splashRibbonSheen 3.6s ease-in-out 1s infinite both; }
+  .splash-founders { animation: splashFadeUp 0.6s var(--splash-ease) 0.95s both; }
+  .splash-logo::before { animation: splashGlowPulse 3.5s ease-in-out infinite alternate; }
+  .splash-rays { animation: splashAuraSpin 60s linear infinite; }
+  .splash-mote { animation: splashMoteRise var(--d, 7s) ease-in-out var(--dl, 0s) infinite; }
+  .splash-burst { animation: splashBurst 0.8s ease-out var(--dl, 0.8s) both; }
+  .splash-butterfly { animation: splashButterflyFly var(--d, 11s) ease-in-out var(--dl, 0s) infinite; }
+  .splash-wing { animation: splashWingFlap 0.22s ease-in-out infinite alternate; }
+  .splash-sway { animation: splashSway 5s ease-in-out infinite alternate; }
+  .splash-drift-leaf { animation: splashLeafDrift var(--d, 16s) linear var(--dl, 0s) infinite; }
+  .splash-ribbon-svg { animation: splashRibbonFloat 4.5s ease-in-out 1.4s infinite alternate; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #loopSplash { transition: opacity 0.3s linear; }
+  #loopSplash.is-leaving { transform: none; }
+  .splash-ribbon-sheen, .splash-drift { display: none; }
+}
+
+@keyframes splashHandConverge { from { opacity: 0; transform: translateY(-44px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes splashHandBreathe { to { transform: translateY(-3px); } }
+@keyframes splashBasketIn { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
+@keyframes splashBasketNudge { 45% { transform: scale(1.025); } }
+@keyframes splashBasketFloat { to { transform: translateY(-3px); } }
+@keyframes splashGlowPulse { from { opacity: 0.72; transform: scale(0.95); } to { opacity: 1; transform: scale(1.04); } }
+@keyframes splashAuraSpin { to { transform: rotate(360deg); } }
+@keyframes splashStarTwinkle { from { opacity: 0.3; transform: scale(0.5); } to { opacity: 1; transform: scale(1.25) rotate(25deg); } }
+@keyframes splashLeafFloat { to { transform: translateY(-7px) rotate(6deg); } }
+@keyframes splashRibbonOpen { from { opacity: 0; transform: scaleX(0.9) translateY(12px); } }
+@keyframes splashRibbonSheen {
+  from { transform: translateX(-200px) skewX(-20deg); }
+  55%, to { transform: translateX(1100px) skewX(-20deg); }
+}
+@keyframes splashFadeDown { from { opacity: 0; transform: translateY(-14px); } }
+@keyframes splashFadeUp { from { opacity: 0; transform: translateY(10px); } }
+@keyframes splashMoteRise { 0% { opacity: 0; transform: translate(0, 0); } 25% { opacity: 0.95; } 100% { opacity: 0; transform: translate(12px, -80px); } }
+@keyframes splashBurst { 0% { opacity: 0; transform: scale(0.2); } 20% { opacity: 1; } 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes splashButterflyFly {
+  0%, 100% { transform: translate(0, 0) rotate(-8deg); }
+  25% { transform: translate(46px, -34px) rotate(10deg); }
+  50% { transform: translate(92px, -6px) rotate(-4deg); }
+  75% { transform: translate(40px, 26px) rotate(12deg); }
+}
+@keyframes splashWingFlap { to { transform: scaleX(0.3); } }
+@keyframes splashSway { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+@keyframes splashLeafDrift {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  25% { transform: translate(6vw, 28vh) rotate(140deg); }
+  50% { transform: translate(-3vw, 56vh) rotate(290deg); }
+  75% { transform: translate(8vw, 84vh) rotate(420deg); }
+  100% { transform: translate(12vw, 115vh) rotate(560deg); }
+}
+@keyframes splashRibbonFloat { to { transform: translateY(-4px); } }
+
+@media (max-width: 640px) {
+  #loopSplash { --splash-stage-h: min(48dvh, calc((100vw - 8px) * 460 / 600)); padding: 10px 4px; }
+  .splash-logo { gap: 8px; }
+  .splash-logo-mark { width: 60px; }
+  .splash-logo-title { gap: 8px; }
+  .splash-logo-word { font-size: 1.75rem; }
+  .splash-logo-city { font-size: 0.82rem; padding: 3px 10px; }
+  .splash-logo-sub { font-size: 0.74rem; }
+  .splash-ribbon { width: calc(100vw - 4px); margin-top: calc(var(--splash-stage-h) * -0.14); }
+  .splash-ribbon-star { width: 18px; height: 18px; }
+  .splash-ribbon-star--r { width: 22px; height: 22px; }
+}
+@media (max-height: 560px) {
+  #loopSplash { --splash-stage-h: min(44dvh, 300px); padding-block: 6px; }
+  .splash-logo-mark { width: 54px; }
+  .splash-logo-word { font-size: 1.5rem; }
+  .splash-ribbon { width: min(70vw, 560px); }
+}
