@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="/vendor/flag-icons/css/flag-icons.min.css" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/community-admin.css" />
   <link rel="stylesheet" href="/cart.css" />
   <link rel="stylesheet" href="/category-panel.css" />
 </head>
@@ -1015,6 +1016,7 @@
         </div>
 
         <div class="cma-filters" id="cmaFilters"></div>
+        <div class="cma-bulkbar hidden" id="cmaBulkBar" role="region" aria-label="Duyệt hàng loạt"></div>
         <div class="cma-list" id="cmaList" aria-live="polite"></div>
         <div class="cma-pager hidden" id="cmaPager"></div>
       </div>
@@ -1306,6 +1308,16 @@
         </div>
       </form>
     </div>
+  </div>
+
+  <!-- ==================== ADMIN CỘNG ĐỒNG: MODAL XEM CHI TIẾT BÀI VIẾT ==================== -->
+  <div class="modal-backdrop cm-modal cma-detail-modal hidden" id="cmAdminDetailModal" data-spaces="admin">
+    <div class="modal-card cm-modal-card cma-detail-card" role="dialog" aria-modal="true" aria-labelledby="cmaDetailTitle">
+      <button type="button" class="icon-btn modal-close" data-cm-close="cmAdminDetailModal" aria-label="Đóng">✕</button>
+      <div class="cma-detail-body" id="cmaDetailBody"></div>
+      <div class="cma-detail-foot" id="cmaDetailFoot"></div>
+    </div>
+    <div class="cma-lightbox hidden" id="cmaLightbox" role="dialog" aria-modal="true" aria-label="Xem ảnh phóng to"></div>
   </div>
 
   <!-- ==================== ADMIN CỘNG ĐỒNG: MODAL XỬ LÝ (từ chối / ẩn / bình luận / báo cáo) ==================== -->

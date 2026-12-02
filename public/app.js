@@ -5275,11 +5275,15 @@ function closeCommunityModal(id, opts = {}) {
   }
   if (id === 'cmReportModal') cm.report = null;
   if (id === 'cmAdminActionModal') cma.action = null;
+  if (id === 'cmAdminDetailModal') {
+    closeCmaLightbox();
+    cma.detail = null;
+  }
   if (!$$('.cm-modal').some((m) => !m.classList.contains('hidden'))) document.body.classList.remove('cm-modal-open');
 }
 
 function closeAllCommunityModals(opts = {}) {
-  ['cmReportModal', 'cmEditorModal', 'cmPostModal'].forEach((id) => closeCommunityModal(id, opts));
+  ['cmAdminActionModal', 'cmAdminDetailModal', 'cmReportModal', 'cmEditorModal', 'cmPostModal'].forEach((id) => closeCommunityModal(id, opts));
 }
 
 async function openCommunityFromNotification(postId) {
@@ -6212,7 +6216,13 @@ function bindCommunityEvents() {
       openMenu.previousElementSibling?.focus();
       return;
     }
-    const top = ['cmAdminActionModal', 'cmReportModal', 'cmEditorModal', 'cmPostModal'].find((id) => !$(`#${id}`)?.classList.contains('hidden'));
+    // Thứ tự lớp trên cùng → dưới: modal xử lý admin → chi tiết bài (admin) → báo cáo → soạn bài → chi tiết bài
+    const top = ['cmAdminActionModal', 'cmAdminDetailModal', 'cmReportModal', 'cmEditorModal', 'cmPostModal'].find((id) => !$(`#${id}`)?.classList.contains('hidden'));
+    // Đang phóng to ảnh trong modal chi tiết admin (và không có modal xử lý đè lên) → Esc chỉ đóng ảnh
+    if (top === 'cmAdminDetailModal' && !$('#cmaLightbox')?.classList.contains('hidden')) {
+      closeCmaLightbox();
+      return;
+    }
     if (top) closeCommunityModal(top);
   });
   document.addEventListener('click', (e) => {
@@ -6342,6 +6352,10 @@ const cma = {
   reasons: [],
   seq: 0,
   action: null,
+  detail: null, // { id, post, loading, error, busy } của #cmAdminDetailModal
+  selected: new Set(), // id bài chờ duyệt đang được chọn để duyệt hàng loạt
+  bulkBusy: false,
+  bulkProgress: '',
   searchTimer: null,
   bound: false
 };
@@ -6515,6 +6529,8 @@ async function loadCmAdminList() {
   if (!list) return;
   const seq = ++cma.seq;
   const tab = cma.tab;
+  if (!cmaBulkEnabled()) cma.selected.clear();
+  renderCmaBulkBar();
   list.innerHTML = '<div class="cm-modal-loading"><span class="cm-spinner" aria-hidden="true"></span> Đang tải dữ liệu kiểm duyệt…</div>';
   $('#cmaPager')?.classList.add('hidden');
   try {
@@ -6551,6 +6567,8 @@ function renderCmAdminList() {
     const render = { posts: cmaPostCardHtml, reports: cmaReportCardHtml, comments: cmaCommentCardHtml }[cma.tab];
     list.innerHTML = rows.map(render).join('');
   }
+  cmaPruneSelection();
+  renderCmaBulkBar();
   const pager = $('#cmaPager');
   const pg = cma.pagination;
   if (pager && pg) {
@@ -6581,7 +6599,7 @@ function cmaPostCardHtml(p) {
   const author = p.author || {};
   const s = p.status;
   const btn = (action, label, cls = 'btn-outline') => `<button type="button" class="btn ${cls} btn-sm" data-cma-action="${action}">${label}</button>`;
-  const actions = [];
+  const actions = [btn('detail', '🔎 Xem chi tiết', 'cma-btn-detail')];
   if (s === 'pending') actions.push(btn('approve', '✅ Duyệt bài', 'btn-primary'), btn('reject', '⛔ Từ chối', 'cma-btn-reject'), btn('hide', '🙈 Ẩn'));
   if (s === 'approved') actions.push(btn('hide', '🙈 Ẩn bài'), btn('reject', '⛔ Từ chối', 'cma-btn-reject'));
   if (s === 'rejected') actions.push(btn('approve', '✅ Duyệt lại', 'btn-primary'), btn('hide', '🙈 Ẩn'));
@@ -6590,9 +6608,13 @@ function cmaPostCardHtml(p) {
   actions.push(btn('delete-post', '🗑️ Xóa vĩnh viễn', 'cm-btn-danger'));
   const reasonBox = (s === 'rejected' || s === 'hidden') && p.rejectionReason
     ? `<div class="cm-reject-box ${s === 'hidden' ? 'is-hidden' : ''}"><strong>${s === 'hidden' ? '🙈 Lý do ẩn' : '⛔ Lý do từ chối'}</strong><p>${esc(p.rejectionReason)}</p></div>` : '';
+  const selectable = cmaBulkEnabled() && s === 'pending';
+  const checked = selectable && cma.selected.has(p.id);
   return `
-    <article class="cma-card cma-post is-${s}" data-cma-id="${p.id}">
+    <article class="cma-card cma-post is-${s} ${selectable ? 'is-selectable' : ''} ${checked ? 'is-selected' : ''}" data-cma-id="${p.id}">
       <header class="cm-card-head">
+        ${selectable ? `<label class="cma-check" title="Chọn để duyệt hàng loạt">
+          <input type="checkbox" data-cma-check="${p.id}" ${checked ? 'checked' : ''} ${cma.bulkBusy ? 'disabled' : ''} aria-label="Chọn bài #${p.id} để duyệt hàng loạt" /></label>` : ''}
         ${cmAvatarHtml(author)}
         <div class="cm-card-meta">
           <strong class="cm-author">${esc(author.name || 'Thành viên LOOP')}</strong>
@@ -6753,6 +6775,7 @@ async function submitCmAdminAction() {
   try {
     const message = await a.run(note, option);
     closeCommunityModal('cmAdminActionModal');
+    if (a.fromDetail) closeCommunityModal('cmAdminDetailModal');
     toast(message || 'Đã xử lý.');
     await cmaAfterChange();
   } catch (err) {
@@ -6781,18 +6804,289 @@ function cmaCommentContext(c) {
   return `<div class="cma-context-card"><b>💬 ${esc(c.author?.name || '')}</b><span>“${esc(String(c.content || '').slice(0, 160))}”</span></div>`;
 }
 
-async function cmaApprovePost(p) {
+async function cmaApprovePost(p, opts = {}) {
   const card = $(`#cmaList [data-cma-id="${p.id}"]`);
-  card?.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  const scopes = [card, opts.fromDetail ? $('#cmaDetailFoot') : null].filter(Boolean);
+  const setBusy = (on) => scopes.forEach((el) => el.querySelectorAll('button').forEach((b) => { b.disabled = on; }));
+  setBusy(true);
   try {
     const r = await api(`${cmaApiBase()}/posts/${p.id}/approve`, { method: 'PATCH' });
     toast(`✅ ${r.message || 'Đã duyệt bài viết.'} Tác giả đã được thông báo.`);
     card?.classList.add('is-leaving');
+    if (opts.fromDetail) closeCommunityModal('cmAdminDetailModal');
+    cma.selected.delete(p.id);
     await cmaAfterChange();
   } catch (err) {
     toast(err.message || 'Không thể duyệt bài.', true);
-    card?.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    setBusy(false);
   }
+}
+
+// Thao tác trên 1 bài viết, dùng chung cho thẻ trong danh sách và modal chi tiết (opts.fromDetail).
+// Xử lý xong (thành công) thì đóng modal chi tiết, tải lại danh sách + 6 ô KPI.
+function cmaPostAction(action, item, opts = {}) {
+  const fromDetail = Boolean(opts.fromDetail);
+  switch (action) {
+    case 'approve':
+      cmaApprovePost(item, { fromDetail });
+      break;
+    case 'reject':
+      openCmAdminAction({
+        title: '⛔ Từ chối bài viết',
+        context: cmaPostContext(item),
+        noteLabel: 'Lý do từ chối',
+        noteMin: 5,
+        placeholder: 'Giải thích ngắn gọn để tác giả biết cần sửa gì…',
+        hint: 'Bắt buộc, tối thiểu 5 ký tự. Tác giả sẽ thấy lý do này trong “Bài viết của tôi” và thông báo.',
+        quickNotes: CMA_REJECT_NOTES,
+        submitLabel: 'Từ chối bài viết',
+        danger: true,
+        fromDetail,
+        run: async (note) => (await api(`${cmaApiBase()}/posts/${item.id}/reject`, { method: 'PATCH', body: { rejection_reason: note } })).message
+      });
+      break;
+    case 'hide':
+      openCmAdminAction({
+        title: '🙈 Ẩn bài viết',
+        context: cmaPostContext(item),
+        noteLabel: 'Lý do ẩn',
+        noteMin: 0,
+        placeholder: 'VD: Nội dung vi phạm quy định cộng đồng…',
+        quickNotes: CMA_REJECT_NOTES.slice(0, 2),
+        submitLabel: 'Ẩn bài viết',
+        danger: true,
+        fromDetail,
+        run: async (note) => (await api(`${cmaApiBase()}/posts/${item.id}/hide`, { method: 'PATCH', body: note ? { reason: note } : {} })).message
+      });
+      break;
+    case 'delete-post':
+      confirmDialog({
+        title: 'Xóa vĩnh viễn bài viết?',
+        message: `“${String(item.title || '').slice(0, 80)}” cùng ảnh, bình luận, lượt thích và các báo cáo liên quan sẽ bị xóa, không thể khôi phục. Nếu chỉ cần gỡ khỏi Bảng tin, hãy dùng “Ẩn”.`,
+        confirmText: 'Xóa vĩnh viễn',
+        cancelText: 'Giữ lại',
+        danger: true
+      }).then(async (ok) => {
+        if (!ok) return;
+        try {
+          await api(`/api/community/posts/${item.id}`, { method: 'DELETE' });
+          toast('🗑️ Đã xóa vĩnh viễn bài viết.');
+          if (fromDetail) closeCommunityModal('cmAdminDetailModal');
+          cma.selected.delete(item.id);
+          await cmaAfterChange();
+        } catch (err) {
+          toast(err.message || 'Không thể xóa bài viết.', true);
+        }
+      });
+      break;
+    default:
+      break;
+  }
+}
+
+/* ---- Modal xem chi tiết toàn bộ bài viết (#cmAdminDetailModal) ---- */
+async function openCmAdminDetail(item) {
+  const id = Number(item.id);
+  cma.detail = { id, post: item, loading: true, error: '' };
+  renderCmAdminDetail();
+  cmOpenModal('cmAdminDetailModal');
+  requestAnimationFrame(() => $('#cmAdminDetailModal .modal-close')?.focus());
+  try {
+    // Lấy bản mới nhất (admin xem được mọi trạng thái); dữ liệu trong danh sách có thể đã cũ
+    const data = await api(`/api/community/posts/${id}`);
+    if (cma.detail?.id !== id) return;
+    cma.detail.post = { ...item, ...(data.post || {}) };
+  } catch (err) {
+    if (cma.detail?.id !== id) return;
+    cma.detail.error = err.message || 'Không tải được bản mới nhất.';
+  }
+  cma.detail.loading = false;
+  renderCmAdminDetail();
+}
+
+function cmaDetailActionsHtml(p) {
+  const s = p.status;
+  const btn = (action, label, cls = 'btn-outline') => `<button type="button" class="btn ${cls}" data-cma-detail-action="${action}">${label}</button>`;
+  const main = [];
+  if (s === 'pending') main.push(btn('approve', '✅ Duyệt bài', 'btn-primary'), btn('reject', '⛔ Từ chối', 'cma-btn-reject'), btn('hide', '🙈 Ẩn bài'));
+  if (s === 'approved') main.push(btn('hide', '🙈 Ẩn bài'), btn('reject', '⛔ Từ chối', 'cma-btn-reject'));
+  if (s === 'rejected') main.push(btn('approve', '✅ Duyệt bài', 'btn-primary'), btn('hide', '🙈 Ẩn bài'));
+  if (s === 'hidden') main.push(btn('approve', '♻️ Khôi phục &amp; duyệt', 'btn-primary'));
+  return `
+    <div class="cma-detail-actions">${main.join('') || '<span class="muted small-note">📝 Bản nháp: tác giả chưa gửi duyệt, chưa thể duyệt/từ chối.</span>'}</div>
+    <div class="cma-detail-actions">
+      <button type="button" class="btn btn-outline" data-cm-close="cmAdminDetailModal">Đóng</button>
+      ${btn('delete-post', '🗑️ Xóa vĩnh viễn', 'cm-btn-danger')}
+    </div>`;
+}
+
+function renderCmAdminDetail() {
+  const body = $('#cmaDetailBody');
+  const foot = $('#cmaDetailFoot');
+  const d = cma.detail;
+  if (!body || !foot || !d) return;
+  const p = d.post || {};
+  const author = p.author || {};
+  const s = p.status;
+  const images = p.images || [];
+  const history = [];
+  if (p.rejectionReason) {
+    const label = s === 'hidden' ? '🙈 Lý do ẩn gần nhất' : (s === 'rejected' ? '⛔ Lý do từ chối gần nhất' : '📝 Ghi chú kiểm duyệt cũ');
+    history.push(`<div class="cm-reject-box ${s === 'hidden' ? 'is-hidden' : ''}"><strong>${label}</strong><p>${esc(p.rejectionReason)}</p></div>`);
+  }
+  if (s === 'approved' && p.approvedAt) history.push(`<div class="cma-history-item">✅ Đã duyệt lúc <b>${esc(cmFullDate(p.approvedAt))}</b></div>`);
+  if (s === 'pending' && p.updatedAt && p.updatedAt !== p.createdAt) {
+    history.push('<div class="cma-history-item">↻ Tác giả đã chỉnh sửa bài sau khi tạo (nếu từng bị từ chối, lý do cũ đã được xóa khi gửi duyệt lại).</div>');
+  }
+  body.innerHTML = `
+    <article class="cma-detail" data-cma-detail-id="${p.id}">
+      <div class="cma-detail-tags">
+        ${cmStatusBadgeHtml(s)}
+        ${p.categoryName ? `<span class="cm-cat-badge">${cmCatIcon(p.categoryName)} ${esc(p.categoryName)}</span>` : '<span class="cm-cat-badge cma-nocat">Chưa chọn danh mục</span>'}
+        <span class="cma-detail-id mono">Bài #${p.id}</span>
+        ${d.loading ? '<span class="cma-detail-sync"><span class="cm-spinner" aria-hidden="true"></span> Đang cập nhật…</span>' : ''}
+      </div>
+      <h3 class="cm-detail-title" id="cmaDetailTitle">${esc(p.title || '(Chưa có tiêu đề)')}</h3>
+      <section class="cma-detail-author" aria-label="Người đăng">
+        ${cmAvatarHtml(author)}
+        <dl>
+          <div><dt>Người đăng</dt><dd><b>${esc(author.name || 'Thành viên LOOP')}</b></dd></div>
+          <div><dt>Email</dt><dd>${author.email ? `<a href="mailto:${esc(author.email)}">${esc(author.email)}</a>` : '<span class="muted">—</span>'}</dd></div>
+          <div><dt>ID người dùng</dt><dd class="mono">#${esc(author.id ?? '—')}</dd></div>
+          <div><dt>Gửi lúc</dt><dd>${esc(cmFullDate(p.createdAt))} <span class="muted">(${esc(cmTimeAgo(p.createdAt))})</span></dd></div>
+          ${p.updatedAt && p.updatedAt !== p.createdAt ? `<div><dt>Cập nhật lần cuối</dt><dd>${esc(cmFullDate(p.updatedAt))}</dd></div>` : ''}
+        </dl>
+      </section>
+      ${d.error ? `<p class="cm-editor-error">⚠️ ${esc(d.error)} Đang hiển thị dữ liệu từ danh sách.</p>` : ''}
+      <div class="cm-detail-content cma-detail-content">${p.content ? esc(p.content) : '<span class="muted">(Chưa có nội dung)</span>'}</div>
+      ${images.length ? `
+        <section class="cma-detail-gallery" aria-label="Ảnh đính kèm">
+          <h4>🖼️ Ảnh đính kèm <span class="muted">(${images.length})</span></h4>
+          <div class="cma-detail-images n${Math.min(images.length, 3)}">
+            ${images.map((img, i) => `<button type="button" class="cma-detail-img" data-cma-zoom="${i}" aria-label="Phóng to ảnh ${i + 1}">
+              <img src="${esc(img.imageUrl)}" alt="Ảnh ${i + 1} của bài #${p.id}" loading="lazy" /><span class="cma-zoom-ico" aria-hidden="true">🔍</span></button>`).join('')}
+          </div>
+        </section>` : '<p class="muted small-note">Bài viết không có ảnh đính kèm.</p>'}
+      <section class="cma-detail-history" aria-label="Lịch sử kiểm duyệt">
+        <h4>🗂️ Lịch sử kiểm duyệt</h4>
+        ${history.length ? history.join('') : '<p class="muted small-note">Chưa có lý do từ chối hay ghi chú kiểm duyệt nào.</p>'}
+      </section>
+      <div class="cma-meta-row">
+        <span>❤️ <b class="mono">${Number(p.likeCount) || 0}</b> lượt thích</span>
+        <span>💬 <b class="mono">${Number(p.commentCount) || 0}</b> bình luận</span>
+      </div>
+    </article>`;
+  foot.innerHTML = cmaDetailActionsHtml(p);
+}
+
+function openCmaLightbox(index) {
+  const images = cma.detail?.post?.images || [];
+  const box = $('#cmaLightbox');
+  if (!box || !images.length) return;
+  const i = ((Number(index) || 0) + images.length) % images.length;
+  box.dataset.index = String(i);
+  box.innerHTML = `
+    <button type="button" class="cma-lb-close" data-cma-lb="close" aria-label="Đóng ảnh">✕</button>
+    ${images.length > 1 ? '<button type="button" class="cma-lb-nav prev" data-cma-lb="prev" aria-label="Ảnh trước">‹</button>' : ''}
+    <img src="${esc(images[i].imageUrl)}" alt="Ảnh ${i + 1}/${images.length}" />
+    ${images.length > 1 ? '<button type="button" class="cma-lb-nav next" data-cma-lb="next" aria-label="Ảnh sau">›</button>' : ''}
+    <span class="cma-lb-count mono">${i + 1}/${images.length}</span>
+    <a class="cma-lb-open" href="${esc(images[i].imageUrl)}" target="_blank" rel="noopener noreferrer">Mở ảnh gốc ↗</a>`;
+  box.classList.remove('hidden');
+  box.querySelector('.cma-lb-close')?.focus();
+}
+
+function closeCmaLightbox() {
+  const box = $('#cmaLightbox');
+  if (!box || box.classList.contains('hidden')) return;
+  box.classList.add('hidden');
+  box.innerHTML = '';
+}
+
+/* ---- Duyệt hàng loạt (chỉ khi lọc "Chờ duyệt") ---- */
+function cmaBulkEnabled() {
+  return cma.tab === 'posts' && cma.posts.status === 'pending';
+}
+
+function cmaPagePendingIds() {
+  return [...cma.items.values()].filter((p) => p.status === 'pending').map((p) => p.id);
+}
+
+function cmaPruneSelection() {
+  if (!cmaBulkEnabled()) {
+    cma.selected.clear();
+    return;
+  }
+  const pendingIds = new Set(cmaPagePendingIds());
+  [...cma.selected].forEach((id) => { if (!pendingIds.has(id)) cma.selected.delete(id); });
+}
+
+function renderCmaBulkBar() {
+  const bar = $('#cmaBulkBar');
+  if (!bar) return;
+  const n = cma.selected.size;
+  if (!cmaBulkEnabled() || (n === 0 && !cma.bulkBusy)) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+  const pageIds = cmaPagePendingIds();
+  const allSelected = pageIds.length > 0 && pageIds.every((id) => cma.selected.has(id));
+  const dis = cma.bulkBusy ? 'disabled' : '';
+  bar.innerHTML = `
+    <span class="cma-bulk-count">☑️ <b class="mono">${n}</b> bài đã chọn${cma.bulkProgress ? ` · <span class="cma-bulk-progress">${esc(cma.bulkProgress)}</span>` : ''}</span>
+    <div class="cma-bulk-actions">
+      ${allSelected ? '' : `<button type="button" class="btn btn-outline btn-sm" data-cma-bulk="select-page" ${dis}>Chọn tất cả trang này (${pageIds.length})</button>`}
+      <button type="button" class="btn btn-outline btn-sm" data-cma-bulk="clear" ${dis}>Bỏ chọn</button>
+      <button type="button" class="btn btn-primary btn-sm" data-cma-bulk="approve" ${cma.bulkBusy || !n ? 'disabled' : ''}>${cma.bulkBusy ? '<span class="cm-spinner" aria-hidden="true"></span> Đang duyệt…' : `✅ Duyệt hàng loạt (${n})`}</button>
+    </div>`;
+  bar.classList.remove('hidden');
+}
+
+function cmaSyncSelectionUI() {
+  $$('#cmaList [data-cma-check]').forEach((input) => {
+    input.checked = cma.selected.has(Number(input.dataset.cmaCheck));
+    input.disabled = cma.bulkBusy;
+    input.closest('.cma-card')?.classList.toggle('is-selected', input.checked);
+  });
+  renderCmaBulkBar();
+}
+
+async function cmaBulkApprove() {
+  if (cma.bulkBusy || !cmaBulkEnabled()) return;
+  const ids = [...cma.selected];
+  if (!ids.length) return;
+  const ok = await confirmDialog({
+    title: `Duyệt ${ids.length} bài viết?`,
+    message: `${ids.length} bài đã chọn sẽ hiển thị công khai trên Bảng tin và tác giả nhận thông báo. Hãy chắc chắn bạn đã xem nội dung từng bài.`,
+    confirmText: `Duyệt ${ids.length} bài`,
+    cancelText: 'Xem lại'
+  });
+  if (!ok) return;
+  cma.bulkBusy = true;
+  let success = 0;
+  const failed = [];
+  // Gọi tuần tự API duyệt sẵn có cho từng bài (tránh dồn request, giữ thứ tự thông báo)
+  for (let i = 0; i < ids.length; i += 1) {
+    cma.bulkProgress = `Đang duyệt ${i + 1}/${ids.length}…`;
+    cmaSyncSelectionUI();
+    try {
+      await api(`${cmaApiBase()}/posts/${ids[i]}/approve`, { method: 'PATCH' });
+      success += 1;
+      cma.selected.delete(ids[i]);
+      $(`#cmaList [data-cma-id="${ids[i]}"]`)?.classList.add('is-leaving');
+    } catch (err) {
+      failed.push({ id: ids[i], message: err.message });
+    }
+  }
+  cma.bulkBusy = false;
+  cma.bulkProgress = '';
+  const summary = `Duyệt hàng loạt: ✅ ${success} bài thành công${failed.length ? ` · ⚠️ ${failed.length} thất bại (#${failed.map((f) => f.id).join(', #')})` : ''}.`;
+  toast(summary, success === 0);
+  if (failed.length) console.warn('[Duyệt hàng loạt] Bài lỗi:', failed);
+  // Trang hiện tại có thể trống sau khi duyệt → lùi 1 trang
+  if (success >= cma.items.size && cma.posts.page > 1) cma.posts.page -= 1;
+  await Promise.all([refreshCmAdminStats(), loadCmAdminList()]);
 }
 
 function handleCmAdminAction(btn) {
@@ -6815,56 +7109,14 @@ function handleCmAdminAction(btn) {
       setCmAdminTab('comments', { postId: null, postTitle: '' });
       break;
     // ---- Bài viết ----
+    case 'detail':
+      if (item) openCmAdminDetail(item);
+      break;
     case 'approve':
-      if (item) cmaApprovePost(item);
-      break;
     case 'reject':
-      if (!item) break;
-      openCmAdminAction({
-        title: '⛔ Từ chối bài viết',
-        context: cmaPostContext(item),
-        noteLabel: 'Lý do từ chối',
-        noteMin: 5,
-        placeholder: 'Giải thích ngắn gọn để tác giả biết cần sửa gì…',
-        hint: 'Bắt buộc, tối thiểu 5 ký tự. Tác giả sẽ thấy lý do này trong “Bài viết của tôi” và thông báo.',
-        quickNotes: CMA_REJECT_NOTES,
-        submitLabel: 'Từ chối bài viết',
-        danger: true,
-        run: async (note) => (await api(`${cmaApiBase()}/posts/${item.id}/reject`, { method: 'PATCH', body: { rejection_reason: note } })).message
-      });
-      break;
     case 'hide':
-      if (!item) break;
-      openCmAdminAction({
-        title: '🙈 Ẩn bài viết',
-        context: cmaPostContext(item),
-        noteLabel: 'Lý do ẩn',
-        noteMin: 0,
-        placeholder: 'VD: Nội dung vi phạm quy định cộng đồng…',
-        quickNotes: CMA_REJECT_NOTES.slice(0, 2),
-        submitLabel: 'Ẩn bài viết',
-        danger: true,
-        run: async (note) => (await api(`${cmaApiBase()}/posts/${item.id}/hide`, { method: 'PATCH', body: note ? { reason: note } : {} })).message
-      });
-      break;
     case 'delete-post':
-      if (!item) break;
-      confirmDialog({
-        title: 'Xóa vĩnh viễn bài viết?',
-        message: `“${String(item.title || '').slice(0, 80)}” cùng ảnh, bình luận, lượt thích và các báo cáo liên quan sẽ bị xóa, không thể khôi phục. Nếu chỉ cần gỡ khỏi Bảng tin, hãy dùng “Ẩn”.`,
-        confirmText: 'Xóa vĩnh viễn',
-        cancelText: 'Giữ lại',
-        danger: true
-      }).then(async (ok) => {
-        if (!ok) return;
-        try {
-          await api(`/api/community/posts/${item.id}`, { method: 'DELETE' });
-          toast('🗑️ Đã xóa vĩnh viễn bài viết.');
-          await cmaAfterChange();
-        } catch (err) {
-          toast(err.message || 'Không thể xóa bài viết.', true);
-        }
-      });
+      if (item) cmaPostAction(action, item);
       break;
     case 'post-comments':
       if (item) setCmAdminTab('comments', { postId: item.id, postTitle: item.title, status: 'all', reported: false, q: '' });
@@ -6980,11 +7232,31 @@ function bindCmAdminEvents() {
       $('#admin-panel-community .cma-tabs')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
       return undefined;
     }
+    const bulk = e.target.closest('[data-cma-bulk]');
+    if (bulk) {
+      if (bulk.disabled || cma.bulkBusy) return undefined;
+      if (bulk.dataset.cmaBulk === 'select-page') cmaPagePendingIds().forEach((id) => cma.selected.add(id));
+      else if (bulk.dataset.cmaBulk === 'clear') cma.selected.clear();
+      else if (bulk.dataset.cmaBulk === 'approve') return cmaBulkApprove();
+      return cmaSyncSelectionUI();
+    }
     const btn = e.target.closest('[data-cma-action]');
     if (btn && !btn.disabled) handleCmAdminAction(btn);
     return undefined;
   });
   panel.addEventListener('change', (e) => {
+    const check = e.target.closest('[data-cma-check]');
+    if (check) {
+      const id = Number(check.dataset.cmaCheck);
+      if (cma.bulkBusy) {
+        check.checked = cma.selected.has(id);
+        return;
+      }
+      if (check.checked) cma.selected.add(id);
+      else cma.selected.delete(id);
+      cmaSyncSelectionUI();
+      return;
+    }
     const sel = e.target.closest('[data-cma-select]');
     if (!sel) return;
     const f = cma[cma.tab];
@@ -7005,6 +7277,29 @@ function bindCmAdminEvents() {
     }, 400);
   });
   $('#cmaRefreshBtn')?.addEventListener('click', () => loadCmAdmin());
+  // Modal chi tiết bài viết: nút thao tác ở chân modal, phóng to ảnh (nút đóng/bấm nền dùng [data-cm-close] chung)
+  $('#cmAdminDetailModal')?.addEventListener('click', (e) => {
+    const lb = e.target.closest('[data-cma-lb]');
+    if (lb || e.target.id === 'cmaLightbox') {
+      const box = $('#cmaLightbox');
+      const i = Number(box.dataset.index) || 0;
+      const kind = lb?.dataset.cmaLb || 'close';
+      if (kind === 'prev') openCmaLightbox(i - 1);
+      else if (kind === 'next') openCmaLightbox(i + 1);
+      else closeCmaLightbox();
+      return;
+    }
+    const zoom = e.target.closest('[data-cma-zoom]');
+    if (zoom) return openCmaLightbox(Number(zoom.dataset.cmaZoom));
+    const act = e.target.closest('[data-cma-detail-action]');
+    if (act && !act.disabled && cma.detail?.post) cmaPostAction(act.dataset.cmaDetailAction, cma.detail.post, { fromDetail: true });
+    return undefined;
+  });
+  $('#cmaLightbox')?.addEventListener('keydown', (e) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    e.preventDefault();
+    openCmaLightbox((Number($('#cmaLightbox').dataset.index) || 0) + (e.key === 'ArrowLeft' ? -1 : 1));
+  });
   $('#cmaActionForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
     submitCmAdminAction();
