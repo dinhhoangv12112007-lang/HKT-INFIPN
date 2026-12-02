@@ -89,7 +89,7 @@ function replayAnimation(el, cls) {
   el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
 }
 
-// Chuyển cảnh tab/view: fade + trượt 6px trong 240ms
+// Chuyển cảnh tab/view: Phiên 7A dùng loopViewPopIn (trượt 12px + scale .992, 280ms, CSS cuối styles.css)
 function animatePanel(el) {
   replayAnimation(el, 'panel-enter');
 }
@@ -859,6 +859,8 @@ function validateRegisterPhoneInstant(strict = false) {
 
 function setMainNavActive(navKey) {
   state.activeNav = navKey;
+  // Phiên 7A: CSS đổi tông họa tiết lề ngoài theo mục đang chọn (home | how-it-works | about ...)
+  document.body.dataset.loopNav = navKey || '';
   $$('#mainNav [data-nav]').forEach((b) => b.classList.toggle('active', b.dataset.nav === navKey));
   centerActiveNavTab($('#mainNav'));
 }
@@ -911,10 +913,13 @@ async function navigateMainNav(navKey, opts = {}) {
   await switchView('home', { keepUrl: true });
   setMainNavActive(navKey);
 
-  if (navKey === 'how-it-works') {
-    requestAnimationFrame(() => $('#homeHowItWorks')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' }));
-  } else if (navKey === 'about') {
-    requestAnimationFrame(() => $('#homeAbout')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' }));
+  if (navKey === 'how-it-works' || navKey === 'about') {
+    const target = $(navKey === 'about' ? '#homeAbout' : '#homeHowItWorks');
+    requestAnimationFrame(() => {
+      target?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      // Phiên 7A: phân khu đích "pop in" như một view riêng (CSS chỉ chạy khi không giảm chuyển động)
+      replayAnimation(target, 'loop-sec-enter');
+    });
   } else if (!opts.noScroll) {
     window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }

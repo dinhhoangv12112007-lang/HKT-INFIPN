@@ -239,8 +239,31 @@
   <main class="container main-content">
     <!-- ==================== VIEW 0: TRANG CHỦ — GIỚI THIỆU DỰ ÁN LOOP ==================== -->
     <section id="view-home" class="view-section" data-spaces="buyer" aria-label="Trang chủ giới thiệu dự án LOOP">
+      <!-- Phiên 7A: bộ sticker SVG dùng chung cho họa tiết nhóm Khám phá (chỉ trang trí) -->
+      <svg class="loop-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+        <symbol id="loopSymGift" viewBox="0 0 48 48">
+          <path d="M18 17v-3a6 6 0 0 1 12 0v3" fill="none" stroke="#0F291E" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M9 17h30l-2.5 25h-25z" fill="currentColor" stroke="#0F291E" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M24 27.5c-2.6-3.6-7.6-1.2-5.2 2.6L24 34.5l5.2-4.4c2.4-3.8-2.6-6.2-5.2-2.6z" style="fill: var(--stk-2, #BEF264)" stroke="#0F291E" stroke-width="1.8" stroke-linejoin="round"/>
+        </symbol>
+        <symbol id="loopSymLeaf" viewBox="0 0 48 48">
+          <path d="M8 40C8 20 20 8 41 7c1 21-11 33-33 33z" fill="currentColor" stroke="#0F291E" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M10 38C18 28 26 20 34 14M20 28l-1-7M26 22l6 1" fill="none" stroke="#0F291E" stroke-width="2" stroke-linecap="round"/>
+        </symbol>
+        <symbol id="loopSymStar" viewBox="0 0 48 48">
+          <path d="M24 4c2 11 9 18 20 20-11 2-18 9-20 20-2-11-9-18-20-20 11-2 18-9 20-20z" fill="currentColor" stroke="#0F291E" stroke-width="2.5" stroke-linejoin="round"/>
+        </symbol>
+      </svg>
+
       <!-- Phần 1: Hero Banner -->
       <section class="lp-hero" id="homeHero" aria-labelledby="lpHeroTitle">
+        <div class="lp-hero-deco" aria-hidden="true">
+          <span class="lp-aurora-clip"><span class="lp-aurora a1"></span><span class="lp-aurora a2"></span><span class="lp-aurora a3"></span></span>
+          <svg class="loop-stk s-leaf"><use href="#loopSymLeaf"/></svg>
+          <svg class="loop-stk s-gift"><use href="#loopSymGift"/></svg>
+          <svg class="loop-stk s-star"><use href="#loopSymStar"/></svg>
+          <svg class="loop-stk s-star2"><use href="#loopSymStar"/></svg>
+        </div>
         <div class="lp-hero-copy">
           <span class="pill-green">♻️ Nền tảng kết nối cộng đồng · Vì một lối sống không lãng phí</span>
           <h1 id="lpHeroTitle">Đừng để thực phẩm tốt trở thành lãng phí.</h1>
@@ -388,11 +411,35 @@
 
       <!-- Phần 4: LOOP hoạt động như thế nào? -->
       <section class="lp-section lp-how" id="homeHowItWorks" aria-labelledby="lpHowTitle">
+        <div class="lp-how-deco" aria-hidden="true">
+          <svg class="lp-how-sun" viewBox="0 0 120 120">
+            <g class="lp-sun-rays" fill="none" stroke="#0F291E" stroke-width="3" stroke-linecap="round">
+              <path d="M60 6v14M60 100v14M6 60h14M100 60h14M22 22l10 10M88 88l10 10M98 22 88 32M32 88 22 98"/>
+            </g>
+            <circle cx="60" cy="60" r="26" fill="#FDE68A" stroke="#0F291E" stroke-width="3"/>
+            <path d="M48 62c4 6 20 6 24 0" fill="none" stroke="#0F291E" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+          <svg class="loop-stk s-star"><use href="#loopSymStar"/></svg>
+          <svg class="loop-stk s-leaf"><use href="#loopSymLeaf"/></svg>
+        </div>
         <header class="lp-section-head">
           <span class="home-kicker">Quy trình đơn giản &amp; minh bạch</span>
           <h2 id="lpHowTitle">LOOP hoạt động như thế nào?</h2>
           <p>Chỉ 4 bước để thực phẩm còn ngon tìm đúng người cần trong cộng đồng.</p>
         </header>
+
+        <!-- Phiên 7A: tuyến hành trình nét đứt chạy dòng + chấm sáng (vòng tuần hoàn LOOP) -->
+        <div class="lp-how-route" aria-hidden="true">
+          <svg viewBox="0 0 1000 60" preserveAspectRatio="none" focusable="false">
+            <path class="lp-route-base" pathLength="100" d="M0 14C50 10 95 18 125 30C208 54 292 54 375 30C458 6 542 6 625 30C708 54 792 54 875 30C912 19 960 16 1000 22"/>
+            <path class="lp-route-dash" pathLength="100" d="M0 14C50 10 95 18 125 30C208 54 292 54 375 30C458 6 542 6 625 30C708 54 792 54 875 30C912 19 960 16 1000 22"/>
+            <path class="lp-route-dot" pathLength="100" d="M0 14C50 10 95 18 125 30C208 54 292 54 375 30C458 6 542 6 625 30C708 54 792 54 875 30C912 19 960 16 1000 22"/>
+          </svg>
+          <span class="lp-route-node" style="--x: 12.5%"></span>
+          <span class="lp-route-node" style="--x: 37.5%"></span>
+          <span class="lp-route-node" style="--x: 62.5%"></span>
+          <span class="lp-route-node" style="--x: 87.5%"></span>
+        </div>
 
         <div class="lp-steps-grid">
           <article class="card lp-step-card">
@@ -440,6 +487,32 @@
 
       <!-- Phần 7: Giá trị cộng đồng & tác động môi trường (Về chúng tôi) -->
       <section class="lp-section lp-about" id="homeAbout" aria-labelledby="lpAboutTitle">
+        <div class="lp-about-deco" aria-hidden="true">
+          <!-- Đường đồng mức cách điệu bờ biển Đà Nẵng / bán đảo Sơn Trà -->
+          <svg class="lp-contours" viewBox="0 0 420 260" preserveAspectRatio="xMaxYMin meet">
+            <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+              <path class="c1" d="M300 40c40-22 92-10 104 26 12 38-24 60-62 58-30-2-64 14-84-8-22-24 8-58 42-76z"/>
+              <path class="c2" d="M296 58c30-14 70-6 80 20 9 26-16 42-46 40-22-1-46 8-60-8-14-17 4-40 26-52z"/>
+              <path class="c3" d="M302 74c18-8 42-4 48 12 5 14-10 24-28 22-14-1-28 4-34-6-6-11 2-22 14-28z"/>
+              <path class="c4" d="M150 10c-20 40-6 74 26 96s44 66 22 104c-12 22-8 40 10 50"/>
+              <path class="c5" d="M120 10c-22 46-8 86 26 110s42 70 18 110"/>
+            </g>
+          </svg>
+          <!-- Nhánh lá botanical vẽ tay -->
+          <svg class="lp-botanical" viewBox="0 0 160 220">
+            <path d="M24 214C40 160 66 110 128 18" fill="none" stroke="#054E3A" stroke-width="3.2" stroke-linecap="round"/>
+            <g stroke="#0F291E" stroke-width="2" stroke-linejoin="round">
+              <path d="M44 166c-26-6-36-26-30-46 22 4 34 22 30 46z" fill="#34D399"/>
+              <path d="M58 136c22-14 44-8 54 10-20 12-42 8-54-10z" fill="#6EE7B7"/>
+              <path d="M74 106c-24-10-30-32-20-50 20 8 28 28 20 50z" fill="#34D399"/>
+              <path d="M92 80c20-16 42-14 54 2-18 14-40 14-54-2z" fill="#6EE7B7"/>
+              <path d="M110 48c-12-20-6-40 12-46 8 18 4 36-12 46z" fill="#34D399"/>
+            </g>
+            <circle cx="132" cy="120" r="7" fill="#FB923C" stroke="#0F291E" stroke-width="2"/>
+            <circle cx="30" cy="96" r="5" fill="#FB923C" stroke="#0F291E" stroke-width="2"/>
+          </svg>
+          <svg class="loop-stk s-star"><use href="#loopSymStar"/></svg>
+        </div>
         <header class="lp-section-head">
           <span class="home-kicker">Về chúng tôi · Sứ mệnh &amp; Giá trị</span>
           <h2 id="lpAboutTitle">Giá trị cộng đồng &amp; tác động môi trường</h2>

@@ -8411,3 +8411,305 @@ body:has(#view-admin:not(.hidden) #admin-panel-community:not(.hidden)) {
   #view-community .cm-hero-art { min-width: 0; }
   #view-community .cm-hero-bubble.b3 { display: none; }
 }
+
+/* ==================== NHÓM KHÁM PHÁ (Phiên 7A – Chuyển cảnh & Trang trí nghệ thuật) ====================
+   Phạm vi: #mainNav, #view-home (Trang chủ / Cách hoạt động / Về chúng tôi), .panel-enter.
+   Mọi họa tiết: pointer-events none, z-index 0, nội dung luôn z-index 1 nên không bao giờ bị che.
+   Chuyển động chỉ gán trong prefers-reduced-motion: no-preference. */
+:root {
+  --cm-primary: #047857;
+  --cm-lime: #BEF264;
+  --cm-coral: #FF5A36;
+  --cm-ink: #0F291E;
+  --lx-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --lx-pop-hover: 4px 4px 0 #0F291E;
+}
+
+.loop-sprite { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+.loop-stk { display: block; pointer-events: none; overflow: visible; }
+
+/* Nền sáng chấm lưới 20px khi Trang chủ đang mở */
+body[data-space="buyer"]:has(#view-home:not(.hidden)) {
+  background:
+    radial-gradient(rgba(15, 41, 30, 0.08) 1px, transparent 1.4px) 0 0 / 20px 20px,
+    var(--bg);
+}
+
+/* ---- 1. Nav pill active: nền lime, viền mực, bóng khối nổi ---- */
+#mainNav .tab-btn { position: relative; overflow: hidden; isolation: isolate; }
+#mainNav .tab-btn.active {
+  background: var(--cm-lime);
+  color: var(--cm-ink);
+  font-weight: 800;
+  box-shadow: inset 0 0 0 1.5px var(--cm-ink), 2px 2px 0 var(--cm-ink);
+}
+#mainNav .tab-btn.active:focus-visible { outline-color: var(--cm-primary); }
+
+/* ---- 2. Trang chủ: Hero aurora + sticker ---- */
+#homeHero {
+  position: relative;
+  isolation: isolate;
+  border: 1.5px solid var(--cm-ink);
+  box-shadow: 4px 4px 0 var(--cm-ink);
+}
+#homeHero > :not(.lp-hero-deco) { position: relative; z-index: 1; }
+.lp-hero-deco { position: absolute; inset: 0; z-index: 0; pointer-events: none; border-radius: inherit; }
+/* Quầng aurora được cắt trong khung hero; sticker nằm ngoài lớp cắt để "dán" đè lên viền */
+.lp-aurora-clip { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+.lp-aurora {
+  position: absolute; border-radius: 50%; filter: blur(34px); opacity: 0.6;
+  pointer-events: none;
+}
+.lp-aurora.a1 { width: 300px; height: 220px; top: -90px; right: 8%; background: radial-gradient(circle, rgba(190, 242, 100, 0.95), transparent 70%); }
+.lp-aurora.a2 { width: 260px; height: 200px; bottom: -100px; left: -40px; background: radial-gradient(circle, rgba(4, 120, 87, 0.45), transparent 70%); }
+.lp-aurora.a3 { width: 200px; height: 160px; bottom: -70px; right: -30px; background: radial-gradient(circle, rgba(255, 90, 54, 0.5), transparent 70%); }
+#homeHero .loop-stk { position: absolute; z-index: 0; }
+#homeHero .s-leaf  { width: 34px; height: 34px; top: -15px; right: 44px; color: #34D399; --rot: 14deg; transform: rotate(var(--rot)); }
+#homeHero .s-gift  { width: 40px; height: 40px; bottom: -18px; right: 30%; color: var(--cm-primary); --stk-2: var(--cm-lime); --rot: -8deg; transform: rotate(var(--rot)); }
+#homeHero .s-star  { width: 26px; height: 26px; top: -12px; left: 46%; color: var(--cm-lime); --rot: 0deg; }
+#homeHero .s-star2 { width: 20px; height: 20px; bottom: -10px; left: 30px; color: var(--cm-coral); --rot: 20deg; transform: rotate(var(--rot)); }
+
+/* Thẻ "Thực phẩm mới được chia sẻ" trên Trang chủ: viền mực + sticker nghiêng */
+#homeFeaturedGrid > .home-product {
+  border: 1.5px solid var(--cm-ink);
+  box-shadow: 2px 2px 0 var(--cm-ink);
+}
+#homeFeaturedGrid > .home-product:hover,
+#homeFeaturedGrid > .home-product:focus-visible { box-shadow: var(--lx-pop-hover); transform: none; }
+#homeFeaturedGrid .home-discount {
+  border: 2px solid var(--cm-ink);
+  border-radius: 8px;
+  background: var(--cm-coral);
+  color: var(--cm-ink);
+  transform: rotate(-2deg);
+  box-shadow: 2px 2px 0 var(--cm-ink);
+}
+#homeFeaturedGrid .home-status {
+  border: 1.5px solid var(--cm-ink);
+  border-radius: 8px;
+  background: var(--cm-lime);
+  color: var(--cm-ink);
+  transform: rotate(-2deg);
+  box-shadow: 2px 2px 0 var(--cm-ink);
+}
+#homeFeaturedGrid .home-status.is-low { background: #FDE68A; color: var(--cm-ink); }
+#homeFeaturedGrid .home-status.is-sold,
+#homeFeaturedGrid .home-status.is-paused { background: #E5E7EB; color: var(--cm-ink); }
+
+/* Thẻ chỉ số tác động (Trang chủ) dùng chung bản sắc "Về chúng tôi" */
+#homeImpact .lp-kpi-card { position: relative; border: 1.5px solid var(--cm-ink); box-shadow: 2px 2px 0 var(--cm-ink); }
+
+/* ---- 3. Cách hoạt động: ngọc lam + vàng nắng + chanh điện ---- */
+.lp-how, .lp-about {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 24px;
+  border-radius: 26px;
+  border: 1.5px solid var(--cm-ink);
+  box-shadow: 4px 4px 0 var(--cm-ink);
+}
+.lp-how > :not(.lp-how-deco), .lp-about > :not(.lp-about-deco) { position: relative; z-index: 1; }
+/* Cuộn tới từ nav: chừa chỗ cho topbar nổi sticky để tiêu đề mục không bị che */
+#homeHowItWorks, #homeAbout { scroll-margin-top: 104px; }
+@media (max-width: 1120px) { #homeHowItWorks, #homeAbout { scroll-margin-top: 150px; } }
+.lp-how {
+  background:
+    radial-gradient(rgba(13, 148, 136, 0.12) 1px, transparent 1.4px) 0 0 / 20px 20px,
+    linear-gradient(150deg, #F0FDFA 0%, #FFFFFF 55%, #FEFCE8 100%);
+}
+.lp-how .home-kicker { color: #0F766E; }
+.lp-how-deco, .lp-about-deco { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.lp-how-sun { position: absolute; top: -26px; right: -22px; width: 132px; height: 132px; opacity: 0.9; }
+.lp-how-deco .s-star { position: absolute; width: 22px; height: 22px; top: 92px; right: 96px; color: var(--cm-lime); }
+.lp-how-deco .s-leaf { position: absolute; width: 30px; height: 30px; bottom: 10px; left: 12px; color: #2DD4BF; transform: rotate(-18deg); }
+
+.lp-how-route { position: relative; height: 44px; margin: -4px 0 -6px; }
+.lp-how-route svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.lp-how-route path { fill: none; vector-effect: non-scaling-stroke; }
+.lp-route-base { stroke: rgba(13, 148, 136, 0.18); stroke-width: 8; stroke-linecap: round; }
+.lp-route-dash { stroke: #0D9488; stroke-width: 2.5; stroke-dasharray: 1.2 1.2; stroke-linecap: round; }
+.lp-route-dot { stroke: var(--cm-lime); stroke-width: 10; stroke-linecap: round; stroke-dasharray: 0 100; opacity: 0; }
+.lp-route-node {
+  position: absolute; top: 50%; left: var(--x);
+  width: 14px; height: 14px; margin: -7px 0 0 -7px;
+  border-radius: 50%; background: #FDE68A; border: 2px solid var(--cm-ink);
+}
+.lp-how .lp-step-card {
+  border: 1.5px solid var(--cm-ink);
+  box-shadow: 3px 3px 0 #0D9488;
+  background: #fff;
+}
+.lp-how .lp-step-num {
+  min-width: 42px; height: 42px; padding: 0 8px;
+  display: grid; place-items: center;
+  border: 2px solid var(--cm-ink);
+  border-radius: 999px;
+  background: #FDE68A;
+  color: var(--cm-ink);
+  box-shadow: 2px 2px 0 var(--cm-ink);
+}
+.lp-how .lp-step-card:nth-child(2) .lp-step-num { background: var(--cm-lime); }
+.lp-how .lp-step-card:nth-child(3) .lp-step-num { background: #99F6E4; }
+.lp-how .lp-step-img { background: #CCFBF1; border: 1.5px solid rgba(15, 41, 30, 0.18); }
+
+/* ---- 4. Về chúng tôi: ngọc lục bảo sâu + lá non + cam ấm ---- */
+.lp-about {
+  background:
+    radial-gradient(circle at 96% 4%, rgba(52, 211, 153, 0.22), transparent 38%),
+    radial-gradient(circle at 2% 98%, rgba(251, 146, 60, 0.16), transparent 34%),
+    linear-gradient(165deg, #ECFDF5 0%, #FFFFFF 60%, #FFF7ED 100%);
+}
+.lp-about .home-kicker { color: #054E3A; }
+.lp-about .lp-section-head h2 { color: #054E3A; }
+.lp-contours { position: absolute; top: 0; right: 0; width: min(520px, 70%); height: 300px; }
+.lp-contours path { stroke: #054E3A; stroke-width: 1.6; opacity: 0.22; stroke-dasharray: 6 5; }
+.lp-contours .c1 { opacity: 0.18; }
+.lp-contours .c3 { stroke: #FB923C; opacity: 0.45; stroke-dasharray: none; }
+.lp-contours .c4, .lp-contours .c5 { stroke: #34D399; opacity: 0.4; stroke-dasharray: none; }
+.lp-botanical { position: absolute; top: -8px; right: 6px; width: 104px; height: 143px; transform-origin: 15% 98%; transform: rotate(-4deg); }
+.lp-about-deco .s-star { position: absolute; width: 22px; height: 22px; bottom: 14px; left: 14px; color: #FB923C; }
+.lp-about .home-value,
+.lp-about .lp-about-gallery img { border: 1.5px solid var(--cm-ink); }
+.lp-about .home-value { position: relative; box-shadow: 2px 2px 0 var(--cm-ink); }
+.lp-about .home-value-icon { background: #D1FAE5; border: 1.5px solid var(--cm-ink); }
+
+/* Sao 4 cánh lấp lánh ở góc thẻ chỉ số / giá trị khi hover */
+:is(#homeImpact .lp-kpi-card, .lp-about .home-value)::after {
+  content: '';
+  position: absolute; top: -9px; right: -9px; z-index: 2;
+  width: 24px; height: 24px; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 4c2 11 9 18 20 20-11 2-18 9-20 20-2-11-9-18-20-20 11-2 18-9 20-20z' fill='%23FB923C' stroke='%230F291E' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0; transform: scale(0.3) rotate(-30deg);
+}
+:is(#homeImpact .lp-kpi-card, .lp-about .home-value):is(:hover, :focus-within)::after { opacity: 1; transform: none; }
+#homeImpact .lp-kpi-card:nth-child(even)::after { filter: hue-rotate(60deg) saturate(1.2); }
+
+/* ---- 6. Chuyển động (chỉ khi người dùng không yêu cầu giảm chuyển động) ---- */
+@keyframes loopViewPopIn {
+  from { opacity: 0; transform: translateY(12px) scale(0.992); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes loopNavSheen {
+  from { transform: translateX(-120%); }
+  to { transform: translateX(120%); }
+}
+@keyframes loopZeroGFloat {
+  from { transform: translate3d(0, 0, 0) rotate(var(--rot, 0deg)); }
+  to { transform: translate3d(3px, -9px, 0) rotate(calc(var(--rot, 0deg) + 7deg)); }
+}
+@keyframes loopAuroraBreathe {
+  from { transform: scale(1) translate3d(0, 0, 0); opacity: 0.5; }
+  to { transform: scale(1.14) translate3d(-10px, 6px, 0); opacity: 0.85; }
+}
+@keyframes loopCardCascade {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes loopRouteFlow { to { stroke-dashoffset: -24; } }
+@keyframes loopRouteDot {
+  0% { stroke-dashoffset: 0; opacity: 0; }
+  6% { opacity: 1; }
+  94% { opacity: 1; }
+  100% { stroke-dashoffset: -100; opacity: 0; }
+}
+@keyframes loopNodePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(190, 242, 100, 0); }
+  50% { box-shadow: 0 0 0 5px rgba(190, 242, 100, 0.7); }
+}
+@keyframes loopBadgeWobble {
+  0% { transform: rotate(0); }
+  25% { transform: rotate(-12deg) scale(1.08); }
+  50% { transform: rotate(9deg) scale(1.08); }
+  75% { transform: rotate(-4deg); }
+  100% { transform: rotate(0); }
+}
+@keyframes loopBotanicalSway {
+  from { transform: rotate(-4deg); }
+  to { transform: rotate(3deg) translateY(2px); }
+}
+@keyframes loopContourDrift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(-8px, 6px, 0) scale(1.03); }
+}
+@keyframes loopSunSpin { to { transform: rotate(360deg); } }
+@keyframes loopSparkle {
+  0% { opacity: 0; transform: scale(0.3) rotate(-30deg); }
+  60% { opacity: 1; transform: scale(1.18) rotate(8deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel-enter { animation: loopViewPopIn 0.28s var(--lx-ease) both; transform-origin: 50% 0; }
+  .loop-sec-enter { animation: loopViewPopIn 0.28s var(--lx-ease) both; transform-origin: 50% 0; }
+
+  #mainNav .tab-btn.active::after {
+    content: '';
+    position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.85) 50%, transparent 70%);
+    transform: translateX(-120%);
+    animation: loopNavSheen 0.7s ease-out 0.05s both;
+  }
+
+  .lp-aurora { animation: loopAuroraBreathe 6s ease-in-out infinite alternate; }
+  .lp-aurora.a2 { animation-duration: 7s; animation-delay: -2s; }
+  .lp-aurora.a3 { animation-duration: 5.2s; animation-delay: -1s; }
+  #homeHero .loop-stk { animation: loopZeroGFloat 5.4s ease-in-out infinite alternate; }
+  #homeHero .s-gift { animation-duration: 4.5s; animation-delay: -1.2s; }
+  #homeHero .s-star { animation-duration: 6.2s; animation-delay: -3s; }
+  #homeHero .s-star2 { animation-duration: 7s; animation-delay: -0.6s; }
+
+  #homeFeaturedGrid > .home-product {
+    animation: loopCardCascade 0.42s var(--lx-ease) backwards;
+    transition: transform 0.22s var(--lx-ease), box-shadow 0.22s var(--lx-ease);
+  }
+  #homeFeaturedGrid > .home-product:nth-child(2) { animation-delay: 60ms; }
+  #homeFeaturedGrid > .home-product:nth-child(3) { animation-delay: 120ms; }
+  #homeFeaturedGrid > .home-product:nth-child(4) { animation-delay: 180ms; }
+  #homeFeaturedGrid > .home-product:nth-child(5) { animation-delay: 240ms; }
+  #homeFeaturedGrid > .home-product:nth-child(n+6) { animation-delay: 300ms; }
+  #homeFeaturedGrid > .home-product:hover,
+  #homeFeaturedGrid > .home-product:focus-visible { transform: translate(-2px, -2px); }
+  #homeFeaturedGrid > .home-product:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--cm-ink); }
+
+  .lp-route-dash { animation: loopRouteFlow 1.4s linear infinite; }
+  .lp-route-dot { animation: loopRouteDot 4.8s ease-in-out infinite; }
+  .lp-route-node { animation: loopNodePulse 4.8s ease-in-out infinite; }
+  .lp-route-node:nth-of-type(2) { animation-delay: 1.15s; }
+  .lp-route-node:nth-of-type(3) { animation-delay: 2.3s; }
+  .lp-route-node:nth-of-type(4) { animation-delay: 3.45s; }
+  .lp-sun-rays { transform-origin: 60px 60px; animation: loopSunSpin 24s linear infinite; }
+  .lp-how-deco .s-star { animation: loopZeroGFloat 4.6s ease-in-out infinite alternate; }
+  .lp-how .lp-step-card { transition: transform 0.22s var(--lx-ease), box-shadow 0.22s var(--lx-ease); }
+  .lp-how .lp-step-card:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 #0D9488; }
+  .lp-how .lp-step-card:hover .lp-step-num { animation: loopBadgeWobble 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+  .lp-botanical { animation: loopBotanicalSway 8s ease-in-out infinite alternate; }
+  .lp-contours { animation: loopContourDrift 8s ease-in-out infinite alternate; }
+  .lp-about-deco .s-star { animation: loopZeroGFloat 5s ease-in-out infinite alternate; }
+  .lp-about .home-value, #homeImpact .lp-kpi-card { transition: transform 0.22s var(--lx-ease), box-shadow 0.22s var(--lx-ease); }
+  .lp-about .home-value:hover, #homeImpact .lp-kpi-card:hover { transform: translate(-2px, -2px); box-shadow: var(--lx-pop-hover); }
+  :is(#homeImpact .lp-kpi-card, .lp-about .home-value):is(:hover, :focus-within)::after { animation: loopSparkle 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loop-sec-enter { animation: none; }
+  .lp-route-dot { display: none; }
+}
+
+/* ---- 7. Responsive Phiên 7A ---- */
+@media (max-width: 1080px) {
+  .lp-route-node { display: none; }
+}
+@media (max-width: 640px) {
+  #homeHero, .lp-how, .lp-about { box-shadow: 3px 3px 0 var(--cm-ink); }
+  .lp-how, .lp-about { padding: 18px 14px; border-radius: 20px; }
+  #homeHero .s-leaf { width: 28px; height: 28px; top: -13px; right: 22px; }
+  #homeHero .s-gift { width: 32px; height: 32px; right: 18px; bottom: -15px; }
+  #homeHero .s-star { width: 20px; height: 20px; left: auto; right: 64px; top: -10px; }
+  #homeHero .s-star2 { display: none; }
+  .lp-how-sun { width: 96px; height: 96px; top: -30px; right: -30px; }
+  .lp-how-deco .s-star { top: 60px; right: 18px; }
+  .lp-how-route { height: 32px; }
+  .lp-botanical { width: 72px; height: 99px; right: 0; opacity: 0.75; }
+  .lp-contours { width: 90%; opacity: 0.8; }
+}
