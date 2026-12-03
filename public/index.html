@@ -85,7 +85,7 @@
       </div>
 
       <!-- Sân khấu (viewBox x 100–700, y 60–520): cánh tay tràn ra mép màn hình nhờ overflow: visible -->
-      <svg class="splash-stage" viewBox="100 60 600 460" role="img" aria-label="Năm bàn tay với năm màu da khác nhau cùng nâng một giỏ mây đầy bánh mì, rau, cà chua, chuối, bắp và cam" focusable="false">
+      <svg class="splash-stage" viewBox="100 60 600 460" shape-rendering="geometricPrecision" role="img" aria-label="Năm bàn tay với năm màu da khác nhau cùng nâng một giỏ mây đầy bánh mì, rau, cà chua, chuối, bắp và cam" focusable="false">
         <defs>
           <radialGradient id="splGlow">
             <stop offset="0" stop-color="#FFFBE6" /><stop offset=".5" stop-color="#FDE68A" stop-opacity=".55" /><stop offset="1" stop-color="#FCD34D" stop-opacity="0" />
@@ -104,27 +104,43 @@
           </linearGradient>
           <pattern id="splKernels" width="8" height="7" patternUnits="userSpaceOnUse">
             <rect width="8" height="7" fill="#EAB308" />
-            <rect x=".7" y=".7" width="6.6" height="5.6" rx="2.6" fill="#FDE047" stroke="#CA8A04" stroke-width=".6" />
+            <rect x=".7" y=".7" width="6.6" height="5.6" rx="2.6" fill="#FDE047" stroke="#A16207" stroke-width=".55" />
+            <ellipse cx="2.9" cy="2.4" rx="1.2" ry=".8" fill="#FFFBEB" />
           </pattern>
+          <!-- Đường cắt thân giỏ để vẽ nan mây không tràn mép -->
+          <clipPath id="splBasketClip"><path d="M200 312Q400 368 600 312C596 400 540 476 400 482C260 476 204 400 200 312Z" /></clipPath>
+          <radialGradient id="splStarGrad">
+            <stop offset="0" stop-color="#FFFFFF" /><stop offset=".42" stop-color="#FFFFFF" /><stop offset="1" stop-color="#FDE047" />
+          </radialGradient>
           <!-- Bàn tay: gốc ở cổ tay, cánh tay hướng -y (dài để tràn mép màn hình), ngón tay hướng +y; màu da = currentColor -->
-          <g id="splHand" stroke="#4A2A12" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
-            <path fill="currentColor" d="M-14 -900C-14 -650-12 -420-14 -310C-16 -250-26 -210-27 -150C-28 -90-20 -40-15 -4C-16 0-17 2-17 4C-26 8-34 18-38 30C-40 36-34 40-30 35C-26 29-22 24-18 22C-20 34-21 46-20 56C-19 61-12 61-11 56C-10 46-9 36-8 28L-6 30C-6 44-5 56-4 64C-3 69 4 69 5 64C6 54 5 42 5 30L6 30C8 42 10 52 11 60C12 65 19 64 19 59C18 48 16 38 15 28L16 27C19 36 22 44 24 50C26 55 31 53 30 48C28 40 24 28 22 18C21 8 18 0 15 -4C20 -40 26 -90 26 -150C26 -210 28 -250 30 -310C34 -420 48 -650 54 -900Z" />
-            <path fill="#000" fill-opacity=".14" stroke="none" d="M54 -900C48 -650 34 -420 30 -310C28 -250 26 -210 26 -150C26 -90 20 -40 15 -4L8 -6C12 -40 16 -90 16 -150C16 -210 18 -250 21 -310C25 -420 38 -650 42 -900Z" />
-            <path fill="none" stroke="#FFFFFF" stroke-opacity=".3" stroke-width="3" d="M-4 -880C-4 -650-3 -420-6 -310C-9 -250-17 -210-18 -150C-19 -100-14 -50-9 -14" />
-            <path fill="none" stroke-opacity=".35" stroke-width="1.2" d="M-12 2q12 4 24 0M-8 10l-5 14M2 9v17M11 8l4 15M-18 40q3 1.5 6 0M-5 45q3 1.5 7 0M9 43q3 1.5 6 0M21 39q2.5 1.5 5 -1M-30 26q3 2 5 0M-6 -240q10 6 22 2" />
+          <g id="splHand" stroke-linejoin="round" stroke-linecap="round">
+            <path class="spl-ol" fill="currentColor" d="M-14 -900C-14 -650-12 -420-14 -310C-16 -250-26 -210-27 -150C-28 -90-20 -40-15 -4C-16 0-17 2-17 4C-26 8-34 18-38 30C-40 36-34 40-30 35C-26 29-22 24-18 22C-20 34-21 46-20 56C-19 61-12 61-11 56C-10 46-9 36-8 28L-6 30C-6 44-5 56-4 64C-3 69 4 69 5 64C6 54 5 42 5 30L6 30C8 42 10 52 11 60C12 65 19 64 19 59C18 48 16 38 15 28L16 27C19 36 22 44 24 50C26 55 31 53 30 48C28 40 24 28 22 18C21 8 18 0 15 -4C20 -40 26 -90 26 -150C26 -210 28 -250 30 -310C34 -420 48 -650 54 -900Z" />
+            <!-- Mảng tối ở mép dưới (-x), viền sáng bắt nắng ở mép trên (+x) -->
+            <path fill="#000" fill-opacity=".15" stroke="none" d="M-14 -900C-14 -650-12 -420-14 -310C-16 -250-26 -210-27 -150C-28 -90-20 -40-15 -4L-6 -6C-11 -40-17 -90-17 -150C-17 -210-7 -250-4 -310C-2 -420-3 -650-3 -900Z" />
+            <path fill="#FFFFFF" fill-opacity=".1" stroke="none" d="M54 -900C48 -650 34 -420 30 -310C28 -250 26 -210 26 -150C26 -90 20 -40 15 -4L9 -6C13 -40 18 -90 18 -150C18 -210 20 -250 22 -310C26 -420 39 -650 45 -900Z" />
+            <path class="spl-rim" d="M50.5 -880C44.5 -650 31.5 -420 27 -310C25 -250 23 -210 23 -150C23 -96 18.5 -48 13 -14" />
+            <path class="spl-dt" fill="none" stroke="#2C1A12" stroke-opacity=".7" d="M-12 2q12 4 24 0M-10 -8q11 3.5 22 0M-8 10l-5 14M2 9v17M11 8l4 15M-18 40q3 1.5 6 0M-5 45q3 1.5 7 0M9 43q3 1.5 6 0M21 39q2.5 1.5 5 -1M-30 26q3 2 5 0M-6 -240q10 6 22 2M-4 -228q7 3.5 15 1" />
             <path fill="#FFFFFF" fill-opacity=".38" stroke="none" d="M-18 52a2.6 3.4 0 1 0 5.2 0a2.6 3.4 0 1 0-5.2 0M-2.5 60a2.6 3.4 0 1 0 5.2 0a2.6 3.4 0 1 0-5.2 0M12.5 56a2.4 3.2 0 1 0 4.8 0a2.4 3.2 0 1 0-4.8 0M25 46a2.2 3 0 1 0 4.4 0a2.2 3 0 1 0-4.4 0M-36 31a2.2 3 0 1 0 4.4 0a2.2 3 0 1 0-4.4 0" />
           </g>
           <linearGradient id="splFadeUpGrad" gradientUnits="userSpaceOnUse" x1="0" y1="-30" x2="0" y2="120">
             <stop offset="0" stop-color="#000" /><stop offset="1" stop-color="#fff" />
           </linearGradient>
           <mask id="splFadeUp" maskUnits="userSpaceOnUse" x="0" y="-700" width="800" height="1300"><rect x="0" y="-700" width="800" height="1300" fill="url(#splFadeUpGrad)" /></mask>
-          <radialGradient id="splRayGrad" gradientUnits="userSpaceOnUse" cx="400" cy="290" r="380">
-            <stop offset=".2" stop-color="#FFF7D1" stop-opacity=".9" /><stop offset="1" stop-color="#FFF7D1" stop-opacity="0" />
+          <radialGradient id="splRayGrad" gradientUnits="userSpaceOnUse" cx="400" cy="300" r="430">
+            <stop offset=".15" stop-color="#F59E0B" /><stop offset=".6" stop-color="#FBBF24" stop-opacity=".7" /><stop offset="1" stop-color="#FDE68A" stop-opacity="0" />
           </radialGradient>
-          <path id="splStar" d="M0-10C1.2-2.6 2.6-1.2 10 0C2.6 1.2 1.2 2.6 0 10C-1.2 2.6-2.6 1.2-10 0C-2.6-1.2-1.2-2.6 0-10Z" />
-          <path id="splLeaf" d="M0 0C2-9 10-14 19-14C18-5 10 1 0 0Z" />
-          <g id="splSprig" stroke="#2F6B22" stroke-width="1.6" stroke-linejoin="round">
-            <path d="M0 0C-6 -30 0 -62 16 -86" fill="none" stroke-width="2.6" stroke-linecap="round" />
+          <linearGradient id="splArcLime" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#FDE047" /><stop offset=".5" stop-color="#D9F99D" /><stop offset="1" stop-color="#FACC15" />
+          </linearGradient>
+          <!-- Sao 4 cánh mũi kim: 4 đỉnh nhọn mảnh, eo thắt sát tâm -->
+          <path id="splStar" d="M0-11.5C.55-3.2 1-1 3.4-.8L11.5 0 3.4.8C1 1 .55 3.2 0 11.5C-.55 3.2-1 1-3.4.8L-11.5 0-3.4-.8C-1-1-.55-3.2 0-11.5Z" />
+          <!-- Lá non có gân giữa + gân phụ mảnh -->
+          <g id="splLeaf">
+            <path d="M0 0C2-9 10-14 19-14C18-5 10 1 0 0Z" />
+            <path d="M1.5-.8C6-5.5 11-9.5 17.5-13M6-4.4 6.6-8.4M10-7.6 11.6-10.6M8.2-6 10.6-4.6M12.6-9.4 15-8.2" fill="none" stroke="#1F5E22" stroke-width=".7" stroke-linecap="round" stroke-opacity=".85" />
+          </g>
+          <g id="splSprig" stroke-linejoin="round">
+            <path d="M0 0C-6 -30 0 -62 16 -86" fill="none" stroke="#3F7A2A" stroke-width="2.6" stroke-linecap="round" />
             <use href="#splLeaf" fill="#6CC04A" transform="translate(-2 -24) rotate(-150) scale(1.1)" />
             <use href="#splLeaf" fill="#4FA746" transform="translate(2 -46) rotate(-20) scale(1.15)" />
             <use href="#splLeaf" fill="#8BD45F" transform="translate(9 -68) rotate(-160) scale(1)" />
@@ -132,16 +148,17 @@
           </g>
         </defs>
 
-        <!-- Hào quang nắng ấm + 2 vòng nét cọ ánh sáng -->
-        <path class="splash-rays" d="M400 290L778.8 260.2L778.8 319.8ZM400 290L743.0 453.6L713.2 505.2ZM400 290L615.2 603.2L563.6 633.0ZM400 290L429.8 668.8L370.2 668.8ZM400 290L236.4 633.0L184.8 603.2ZM400 290L86.8 505.2L57.0 453.6ZM400 290L21.2 319.8L21.2 260.2ZM400 290L57.0 126.4L86.8 74.8ZM400 290L184.8 -23.2L236.4 -53.0ZM400 290L370.2 -88.8L429.8 -88.8ZM400 290L563.6 -53.0L615.2 -23.2ZM400 290L713.2 74.8L743.0 126.4Z" fill="url(#splRayGrad)" opacity=".55" />
+        <!-- Tia nắng vàng nhạt tỏa từ tâm giỏ (16 tia nhọn, xoay 36s) + quầng ấm -->
+        <path class="splash-rays" d="M400 300L829.6 282L829.6 318ZM400 300L728.7 420.3L717.5 447.4ZM400 300L716.5 591.1L691.1 616.5ZM400 300L547.4 617.5L520.3 628.7ZM400 300L418 729.6L382 729.6ZM400 300L279.7 628.7L252.6 617.5ZM400 300L108.9 616.5L83.5 591.1ZM400 300L82.5 447.4L71.3 420.3ZM400 300L-29.6 318L-29.6 282ZM400 300L71.3 179.7L82.5 152.6ZM400 300L83.5 8.9L108.9 -16.5ZM400 300L252.6 -17.5L279.7 -28.7ZM400 300L382 -129.6L418 -129.6ZM400 300L520.3 -28.7L547.4 -17.5ZM400 300L691.1 -16.5L716.5 8.9ZM400 300L717.5 152.6L728.7 179.7Z" fill="url(#splRayGrad)" opacity=".14" />
         <ellipse class="splash-glow" cx="400" cy="290" rx="285" ry="235" fill="url(#splGlow)" />
-        <circle class="splash-aura splash-aura--a" cx="400" cy="300" r="262" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-dasharray="210 70 40 90 260 110" opacity=".85" />
-        <circle class="splash-aura splash-aura--b" cx="400" cy="300" r="290" fill="none" stroke="#F5B83D" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="90 120 240 80 30 160" opacity=".7" />
+        <!-- 2 vòng cung nét cọ vuốt nhọn hai đầu ôm quanh giỏ: trắng ngọc + vàng chanh ánh kim -->
+        <path class="splash-arc splash-arc--a" d="M200.8 125.7A268 268 0 0 0 200.8 484.3A290.9 290.9 0 0 1 200.8 125.7ZM599.2 125.7A268 268 0 0 1 599.2 484.3A290.9 290.9 0 0 0 599.2 125.7Z" fill="#FFFDF5" opacity=".95" />
+        <path class="splash-arc splash-arc--b" d="M234.5 59.6A296 296 0 0 0 118.5 396.5A317.9 317.9 0 0 1 234.5 59.6ZM565.5 59.6A296 296 0 0 1 681.5 396.5A317.9 317.9 0 0 0 565.5 59.6Z" fill="url(#splArcLime)" opacity=".9" />
 
         <!-- Tay 2 (trên-giữa, vàng ô-liu) nằm sau giỏ -->
         <g mask="url(#splFadeUp)"><g transform="translate(392 108) scale(1.7)">
-          <g id="splashHand2" class="splash-hand" style="--splash-hd: .16s">
-            <g class="splash-hand-breathe" style="--splash-hb: 1.55s"><use href="#splHand" color="#C9A46C" /></g>
+          <g id="splashHand2" class="splash-hand" style="--splash-hd: .24s">
+            <g class="splash-hand-breathe" style="--splash-hb: 1.29s"><use href="#splHand" color="#C9A46C" /></g>
           </g>
         </g></g>
 
@@ -149,98 +166,121 @@
 
         <!-- Giỏ mây + thực phẩm -->
         <g id="splashBasket">
-          <g class="splash-basket-float" stroke="#4A2A12" stroke-linejoin="round">
-            <ellipse cx="400" cy="300" rx="196" ry="38" fill="#6B3A17" stroke-width="2.5" />
-            <!-- Rau lá xanh (sau) -->
-            <g class="splash-sway" stroke-width="2.2">
+          <g class="splash-basket-float" stroke="#2C1A12" stroke-linejoin="round" stroke-linecap="round">
+            <ellipse cx="400" cy="300" rx="196" ry="38" fill="#6B3A17" />
+            <!-- Rau lá xanh (sau): gân giữa + gân phụ rõ nét -->
+            <g class="splash-sway">
               <path d="M455 302C470 262 500 222 542 206C542 252 502 286 462 302Z" fill="#3E8E3A" />
               <path d="M425 302C380 272 350 212 362 160C400 190 422 240 434 302Z" fill="#5DB54F" />
               <path d="M430 302C400 252 392 170 420 108C452 160 454 240 442 302Z" fill="#3E8E3A" />
               <path d="M440 302C450 230 470 150 514 118C522 190 494 250 452 302Z" fill="#4FA746" />
-              <path d="M420 108C428 180 434 240 436 302M514 118C490 180 466 240 446 302M362 160C392 210 414 260 430 302M542 206C510 236 482 270 458 302" fill="none" stroke="#1F5E22" stroke-width="1.6" />
+              <path class="spl-dt" d="M420 108C428 180 434 240 436 302M514 118C490 180 466 240 446 302M362 160C392 210 414 260 430 302M542 206C510 236 482 270 458 302" fill="none" stroke="#14421A" />
+              <path class="spl-dt" d="M424 150l-11-9M425 150l12-10M428 186l-13-9M428 186l13-10M431 222l-13-8M431 222l12-10M433 258l-11-8M433 258l11-9M498 156l-4-14M498 156l13-4M484 192l-5-14M484 192l14-4M470 228l-6-12M470 228l14-3M376 186l-1-13M376 186l-12 2M394 218l-1-14M394 218l-13 2M520 222l-2-12M520 222l12-1M494 250l-1-11M494 250l11-1" fill="none" stroke="#1F5E22" stroke-opacity=".8" />
+              <path class="spl-rim" d="M423 118C445 160 449 230 441 292" />
             </g>
-            <!-- 2 ổ bánh mì -->
+            <!-- 2 ổ bánh mì: rạch vỏ giòn + mép rạch mực mảnh + hạt mè -->
             <g transform="translate(330 205) rotate(-20)">
-              <rect x="-30" y="-125" width="60" height="245" rx="30" fill="#E9A848" stroke-width="2.6" />
-              <path d="M-14 -96l26-14M-14 -60l26-14M-14 -24l26-14M-14 12l26-14" fill="none" stroke="#B8701F" stroke-width="6" stroke-linecap="round" />
-              <path d="M-14 -96l26-14M-14 -60l26-14M-14 -24l26-14M-14 12l26-14" fill="none" stroke="#FFE3A8" stroke-width="2.4" stroke-linecap="round" />
+              <rect x="-30" y="-125" width="60" height="245" rx="30" fill="#E9A848" />
+              <path d="M-14 -96l26-14M-14 -60l26-14M-14 -24l26-14M-14 12l26-14" fill="none" stroke="#B8701F" stroke-width="6" />
+              <path d="M-14 -96l26-14M-14 -60l26-14M-14 -24l26-14M-14 12l26-14" fill="none" stroke="#FFE3A8" stroke-width="2.4" />
+              <path class="spl-dt" transform="translate(1.2 3)" d="M-14 -96l26-14M-14 -60l26-14M-14 -24l26-14M-14 12l26-14" fill="none" stroke="#6B3208" stroke-opacity=".75" />
+              <path class="spl-rim" d="M-22 -100C-22 -112-14 -118-4 -120" />
+              <g class="spl-dt" fill="#FFF6DC" stroke="#9A5A16"><ellipse cx="-18" cy="-78" rx="1.5" ry="2.5" transform="rotate(30 -18 -78)" /><ellipse cx="17" cy="-84" rx="1.5" ry="2.5" transform="rotate(-20 17 -84)" /><ellipse cx="-4" cy="-118" rx="1.5" ry="2.5" transform="rotate(60 -4 -118)" /><ellipse cx="18" cy="-48" rx="1.5" ry="2.5" transform="rotate(10 18 -48)" /><ellipse cx="-19" cy="-40" rx="1.5" ry="2.5" transform="rotate(-30 -19 -40)" /><ellipse cx="16" cy="-12" rx="1.5" ry="2.5" transform="rotate(40 16 -12)" /><ellipse cx="-17" cy="-2" rx="1.5" ry="2.5" transform="rotate(15 -17 -2)" /><ellipse cx="2" cy="30" rx="1.5" ry="2.5" transform="rotate(-25 2 30)" /><ellipse cx="18" cy="42" rx="1.5" ry="2.5" transform="rotate(30 18 42)" /><ellipse cx="-14" cy="58" rx="1.5" ry="2.5" transform="rotate(-10 -14 58)" /><ellipse cx="6" cy="82" rx="1.5" ry="2.5" transform="rotate(20 6 82)" /><ellipse cx="-6" cy="104" rx="1.5" ry="2.5" transform="rotate(-35 -6 104)" /></g>
             </g>
             <g transform="translate(292 250) rotate(-42)">
-              <rect x="-29" y="-105" width="58" height="200" rx="29" fill="#F2B656" stroke-width="2.6" />
-              <path d="M-13 -78l24-13M-13 -46l24-13M-13 -14l24-13" fill="none" stroke="#B8701F" stroke-width="6" stroke-linecap="round" />
-              <path d="M-13 -78l24-13M-13 -46l24-13M-13 -14l24-13" fill="none" stroke="#FFE3A8" stroke-width="2.4" stroke-linecap="round" />
+              <rect x="-29" y="-105" width="58" height="200" rx="29" fill="#F2B656" />
+              <path d="M-13 -78l24-13M-13 -46l24-13M-13 -14l24-13" fill="none" stroke="#B8701F" stroke-width="6" />
+              <path d="M-13 -78l24-13M-13 -46l24-13M-13 -14l24-13" fill="none" stroke="#FFE3A8" stroke-width="2.4" />
+              <path class="spl-dt" transform="translate(1.2 3)" d="M-13 -78l24-13M-13 -46l24-13M-13 -14l24-13" fill="none" stroke="#6B3208" stroke-opacity=".75" />
+              <g class="spl-dt" fill="#FFF6DC" stroke="#9A5A16"><ellipse cx="-17" cy="-62" rx="1.5" ry="2.5" transform="rotate(25 -17 -62)" /><ellipse cx="16" cy="-66" rx="1.5" ry="2.5" transform="rotate(-30 16 -66)" /><ellipse cx="-2" cy="-98" rx="1.5" ry="2.5" transform="rotate(50 -2 -98)" /><ellipse cx="17" cy="-32" rx="1.5" ry="2.5" transform="rotate(15 17 -32)" /><ellipse cx="-17" cy="-26" rx="1.5" ry="2.5" transform="rotate(-20 -17 -26)" /><ellipse cx="0" cy="14" rx="1.5" ry="2.5" transform="rotate(30 0 14)" /><ellipse cx="16" cy="30" rx="1.5" ry="2.5" transform="rotate(-15 16 30)" /><ellipse cx="-14" cy="44" rx="1.5" ry="2.5" transform="rotate(20 -14 44)" /><ellipse cx="4" cy="70" rx="1.5" ry="2.5" transform="rotate(-30 4 70)" /></g>
             </g>
-            <!-- 2 bắp ngô -->
-            <g transform="translate(520 200) rotate(18)" stroke-width="2.2">
+            <!-- 2 bắp ngô: hạt ánh vàng (vệt sáng trong pattern) + gân bẹ -->
+            <g transform="translate(520 200) rotate(18)">
               <ellipse rx="20" ry="62" fill="url(#splKernels)" />
               <path d="M-6 62C-30 40-34 0-24 -30C-14 0-10 30 -2 56Z" fill="#65A30D" />
               <path d="M6 62C30 42 34 6 26 -22C16 6 10 32 2 56Z" fill="#84CC16" />
+              <path class="spl-dt" d="M-6 54C-20 34-24 8-22 -18M7 54C20 36 24 12 23 -10" fill="none" stroke="#3F6212" stroke-opacity=".85" />
+              <path class="spl-rim" d="M-9 -50C-5 -58 3 -60 8 -56" />
             </g>
-            <g transform="translate(560 240) rotate(30)" stroke-width="2.2">
+            <g transform="translate(560 240) rotate(30)">
               <ellipse rx="17" ry="52" fill="url(#splKernels)" />
               <path d="M-4 52C-26 34-30 0-20 -24C-12 2-8 26 -1 48Z" fill="#84CC16" />
               <path d="M5 52C26 36 29 6 22 -18C14 6 9 28 2 48Z" fill="#65A30D" />
+              <path class="spl-dt" d="M-5 46C-18 30-22 8-19 -14M6 46C18 30 22 10 20 -10" fill="none" stroke="#3F6212" stroke-opacity=".85" />
             </g>
-            <!-- Cam -->
-            <circle cx="566" cy="292" r="28" fill="#FB923C" stroke-width="2.5" />
-            <path d="M550 280c4-6 10-9 16-9" fill="none" stroke="#FFF3D6" stroke-width="3" stroke-linecap="round" />
-            <path d="M566 264c4-10 14-14 22-12c-4 8-12 12-22 12Z" fill="#16A34A" stroke-width="1.8" />
-            <!-- 3 quả cà chua -->
-            <g stroke-width="2.5">
+            <!-- Cam: vệt sáng cong sắc + lỗ vỏ -->
+            <circle cx="566" cy="292" r="28" fill="#FB923C" />
+            <path d="M547 288C546 275 554 266 565 264C557 269 552 277 552 288Z" fill="#FFF7E6" stroke="none" />
+            <circle cx="553" cy="296" r="1.7" fill="#FFF7E6" stroke="none" />
+            <g fill="#E46C12" stroke="none"><circle cx="575" cy="298" r=".9" /><circle cx="581" cy="288" r=".9" /><circle cx="571" cy="308" r=".9" /><circle cx="584" cy="302" r=".9" /><circle cx="562" cy="306" r=".9" /></g>
+            <path d="M566 264c4-10 14-14 22-12c-4 8-12 12-22 12Z" fill="#16A34A" />
+            <path class="spl-dt" d="M567 263c6-4 12-7 19-9" fill="none" stroke="#14532D" />
+            <!-- 3 quả cà chua: vệt sáng cong sắc nét -->
+            <g>
               <circle cx="446" cy="258" r="28" fill="#E53E2E" />
               <circle cx="392" cy="270" r="30" fill="#EF4444" />
               <circle cx="422" cy="304" r="30" fill="#DC2626" />
-              <path d="M446 234l3 6 7-2-3 6 6 3-7 1v7l-6-5-6 5v-7l-7-1 6-3-3-6 7 2zM392 244l3 6 7-2-3 6 6 3-7 1v7l-6-5-6 5v-7l-7-1 6-3-3-6 7 2zM422 278l3 6 7-2-3 6 6 3-7 1v7l-6-5-6 5v-7l-7-1 6-3-3-6 7 2z" fill="#16A34A" stroke="#14532D" stroke-width="1" />
-              <path d="M378 270c0-6 3-11 7-13M434 262c0-5 2-9 5-11M408 306c0-6 3-11 7-13" fill="none" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="4" />
+              <path class="spl-dt" d="M446 234l3 6 7-2-3 6 6 3-7 1v7l-6-5-6 5v-7l-7-1 6-3-3-6 7 2zM392 244l3 6 7-2-3 6 6 3-7 1v7l-6-5-6 5v-7l-7-1 6-3-3-6 7 2zM422 278l3 6 7-2-3 6 6 3-7 1v7l-6-5-6 5v-7l-7-1 6-3-3-6 7 2z" fill="#16A34A" stroke="#14532D" />
+              <g fill="#FFFFFF" stroke="none" opacity=".88">
+                <path d="M369 272C368 259 376 249 387 246C380 252 375 260 375 272Z" /><circle cx="374" cy="281" r="2" />
+                <path d="M425 260C424 249 431 240 441 238C434 243 430 250 430 260Z" /><circle cx="429" cy="268" r="1.8" />
+                <path d="M399 306C398 293 406 283 417 280C410 286 405 294 405 306Z" /><circle cx="404" cy="315" r="2" />
+              </g>
             </g>
-            <!-- Vành giỏ + thân giỏ đan -->
-            <path d="M200 312Q400 368 600 312C596 400 540 476 400 482C260 476 204 400 200 312Z" fill="url(#splWeave)" stroke-width="3" />
+            <!-- Vành giỏ + thân giỏ đan: nan mây mực mảnh + viền sáng bắt nắng ở vành -->
+            <path d="M200 312Q400 368 600 312C596 400 540 476 400 482C260 476 204 400 200 312Z" fill="url(#splWeave)" />
             <path d="M200 312Q400 368 600 312C596 400 540 476 400 482C260 476 204 400 200 312Z" fill="url(#splBasketShade)" stroke="none" />
             <path d="M200 312Q400 368 600 312C596 400 540 476 400 482C260 476 204 400 200 312Z" fill="url(#splBasketSide)" stroke="none" />
-            <path d="M300 474Q400 494 500 474" fill="none" stroke="#7A4520" stroke-width="7" stroke-linecap="round" />
-            <path d="M194 298Q400 354 606 298V318Q400 376 194 318Z" fill="#B9773A" stroke-width="3" />
-            <path d="M204 308Q400 364 596 308" fill="none" stroke="#E7B97F" stroke-width="3.2" stroke-dasharray="11 7" stroke-linecap="round" />
+            <g class="spl-dt" clip-path="url(#splBasketClip)" fill="none" stroke="#2C1A12" stroke-opacity=".5">
+              <path d="M190 356Q400 410 610 356M190 396Q400 448 610 396M190 436Q400 480 610 436" />
+              <path d="M262 338Q258 410 286 476M330 352Q330 420 344 486M400 358V490M470 352Q470 420 456 486M538 338Q542 410 514 476" stroke-opacity=".32" />
+            </g>
+            <path d="M300 474Q400 494 500 474" fill="none" stroke="#7A4520" stroke-width="7" />
+            <path d="M194 298Q400 354 606 298V318Q400 376 194 318Z" fill="#B9773A" />
+            <path d="M204 308Q400 364 596 308" fill="none" stroke="#E7B97F" stroke-width="3.2" stroke-dasharray="11 7" />
+            <path class="spl-rim" d="M197 301Q400 357 603 301" />
             <!-- Xà lách + nải chuối tràn qua vành -->
-            <g stroke-width="2.4">
+            <g>
               <path d="M236 342C216 312 232 280 260 282C266 258 298 254 312 272C334 262 356 280 350 302C366 314 356 342 336 346C310 360 260 360 236 342Z" fill="#79C95A" />
               <path d="M254 336C242 316 254 298 272 300C278 284 298 284 306 296C320 292 334 304 328 318C338 328 330 340 318 342C300 350 270 350 254 336Z" fill="#A8E07F" stroke="none" />
-              <path d="M290 350C288 326 292 304 304 288M290 326C278 318 266 316 254 318M294 312C306 304 318 304 330 310" fill="none" stroke="#3E8E3A" stroke-width="1.8" />
+              <path class="spl-dt" d="M290 350C288 326 292 304 304 288M290 326C278 318 266 316 254 318M294 312C306 304 318 304 330 310M291 338C280 334 270 334 262 338M289 300C282 292 278 284 276 276" fill="none" stroke="#2E7D32" />
               <path d="M516 276C490 288 446 298 406 296C398 296 396 304 404 307C450 316 498 304 522 286Z" fill="#F5C518" />
               <path d="M520 282C500 300 452 318 404 318C396 318 394 326 402 330C452 340 506 320 530 294Z" fill="#FACC15" />
               <path d="M524 290C506 316 462 342 414 346C406 347 405 355 413 358C466 362 514 336 536 302Z" fill="#FDE047" />
               <path d="M516 278l14-10 12 12-10 12Z" fill="#7C9A2B" />
-              <path d="M398 302l-4 3M398 326l-5 2M408 352l-5 3" fill="none" stroke-width="3" />
+              <path class="spl-dt" d="M398 302l-4 3M398 326l-5 2M408 352l-5 3" fill="none" />
+              <path class="spl-rim" d="M424 298C460 298 492 290 512 280M426 320C466 318 500 304 518 290" />
             </g>
           </g>
         </g>
 
         <!-- Tay 1, 3 ôm mép giỏ; tay 4, 5 nâng đáy giỏ -->
         <g transform="translate(160 232) rotate(-45) scale(1.7)">
-          <g id="splashHand1" class="splash-hand" style="--splash-hd: .08s">
-            <g class="splash-hand-breathe" style="--splash-hb: 1.47s"><use href="#splHand" color="#6B3E26" /></g>
+          <g id="splashHand1" class="splash-hand" style="--splash-hd: .12s">
+            <g class="splash-hand-breathe" style="--splash-hb: 1.17s"><use href="#splHand" color="#6B3E26" /></g>
           </g>
         </g>
         <g transform="translate(640 232) rotate(45) scale(-1.7 1.7)">
-          <g id="splashHand3" class="splash-hand" style="--splash-hd: .24s">
-            <g class="splash-hand-breathe" style="--splash-hb: 1.63s"><use href="#splHand" color="#A0603A" /></g>
+          <g id="splashHand3" class="splash-hand" style="--splash-hd: .36s">
+            <g class="splash-hand-breathe" style="--splash-hb: 1.41s"><use href="#splHand" color="#A0603A" /></g>
           </g>
         </g>
         <g transform="translate(242 479) rotate(-160) scale(1.7)">
-          <g id="splashHand4" class="splash-hand" style="--splash-hd: .32s">
-            <g class="splash-hand-breathe" style="--splash-hb: 1.71s"><use href="#splHand" color="#F3D08A" /></g>
+          <g id="splashHand4" class="splash-hand" style="--splash-hd: .48s">
+            <g class="splash-hand-breathe" style="--splash-hb: 1.53s"><use href="#splHand" color="#F3D08A" /></g>
           </g>
         </g>
         <g transform="translate(558 479) rotate(160) scale(-1.7 1.7)">
-          <g id="splashHand5" class="splash-hand" style="--splash-hd: .40s">
-            <g class="splash-hand-breathe" style="--splash-hb: 1.8s"><use href="#splHand" color="#F2B8B0" /></g>
+          <g id="splashHand5" class="splash-hand" style="--splash-hd: .60s">
+            <g class="splash-hand-breathe" style="--splash-hb: 1.65s"><use href="#splHand" color="#F2B8B0" /></g>
           </g>
         </g>
 
         <!-- Bừng sáng lúc tay chạm giỏ -->
-        <g transform="translate(250 312)"><g class="splash-burst" style="--dl: 0.72s" fill="none" stroke="#FFF3B0" stroke-width="3" stroke-linecap="round"><circle r="16" /><path d="M0-26v-8M0 26v8M-26 0h-8M26 0h8M18-18l6-6M-18 18l-6 6M18 18l6 6M-18-18l-6-6" /></g></g>
-        <g transform="translate(550 312)"><g class="splash-burst" style="--dl: 0.88s" fill="none" stroke="#FFF3B0" stroke-width="3" stroke-linecap="round"><circle r="16" /><path d="M0-26v-8M0 26v8M-26 0h-8M26 0h8M18-18l6-6M-18 18l-6 6M18 18l6 6M-18-18l-6-6" /></g></g>
-        <g transform="translate(292 404)"><g class="splash-burst" style="--dl: 1s" fill="none" stroke="#FFF3B0" stroke-width="3" stroke-linecap="round"><circle r="16" /><path d="M0-26v-8M0 26v8M-26 0h-8M26 0h8M18-18l6-6M-18 18l-6 6M18 18l6 6M-18-18l-6-6" /></g></g>
-        <g transform="translate(508 404)"><g class="splash-burst" style="--dl: 1.1s" fill="none" stroke="#FFF3B0" stroke-width="3" stroke-linecap="round"><circle r="16" /><path d="M0-26v-8M0 26v8M-26 0h-8M26 0h8M18-18l6-6M-18 18l-6 6M18 18l6 6M-18-18l-6-6" /></g></g>
+        <g transform="translate(250 312)"><g class="splash-burst" style="--dl: 0.78s" fill="none" stroke="#FFF3B0" stroke-width="3" stroke-linecap="round"><circle r="16" /><path d="M0-26v-8M0 26v8M-26 0h-8M26 0h8M18-18l6-6M-18 18l-6 6M18 18l6 6M-18-18l-6-6" /></g></g>
+        <g transform="translate(550 312)"><g class="splash-burst" style="--dl: 1.0s" fill="none" stroke="#FFF3B0" stroke-width="3" stroke-linecap="round"><circle r="16" /><path d="M0-26v-8M0 26v8M-26 0h-8M26 0h8M18-18l6-6M-18 18l-6 6M18 18l6 6M-18-18l-6-6" /></g></g>
+        <g transform="translate(292 404)"><g class="splash-burst" style="--dl: 1.12s" fill="none" stroke="#FFF3B0" stroke-width="3" stroke-linecap="round"><circle r="16" /><path d="M0-26v-8M0 26v8M-26 0h-8M26 0h8M18-18l6-6M-18 18l-6 6M18 18l6 6M-18-18l-6-6" /></g></g>
+        <g transform="translate(508 404)"><g class="splash-burst" style="--dl: 1.26s" fill="none" stroke="#FFF3B0" stroke-width="3" stroke-linecap="round"><circle r="16" /><path d="M0-26v-8M0 26v8M-26 0h-8M26 0h8M18-18l6-6M-18 18l-6 6M18 18l6 6M-18-18l-6-6" /></g></g>
 
         <!-- 2 con bướm chập chờn -->
         <g transform="translate(150 210)"><g class="splash-butterfly" style="--d: 11s; --dl: -1s" stroke="#4A2A12" stroke-width="1.2" stroke-linejoin="round">
@@ -254,23 +294,23 @@
             <path d="M0 -6V13" stroke-width="2.6" /><path d="M0 -6c-2-5-5-7-7-8M0 -6c2-5 5-7 7-8" fill="none" />
           </g></g>
 
-        <!-- Lá, nhánh mầm & hạt bay lơ lửng -->
-        <g stroke="#2F6B22" stroke-width="1.4" stroke-linejoin="round">
-          <g transform="translate(148 168) rotate(-30)"><use class="splash-leaf" href="#splLeaf" fill="#6CC04A" style="--d: 4.4s; --dl: -.6s" /></g>
-          <g transform="translate(652 150) rotate(200)"><use class="splash-leaf" href="#splLeaf" fill="#4FA746" style="--d: 5.1s; --dl: -1.8s" /></g>
-          <g transform="translate(118 300) rotate(20) scale(1.2)"><use class="splash-leaf" href="#splLeaf" fill="#4FA746" style="--d: 3.9s; --dl: -1.1s" /></g>
+        <!-- 6 lá non có gân + 2 nhánh mầm + 6 hạt mầm vàng bay lơ lửng hai bên giỏ -->
+        <g class="splash-leaves" stroke="#2C1A12" stroke-linejoin="round">
+          <g transform="translate(148 168) rotate(-30) scale(1)"><use class="splash-leaf" href="#splLeaf" fill="#6CC04A" style="--d: 4.2s; --dl: -0.6s" /></g>
+          <g transform="translate(652 150) rotate(200) scale(1)"><use class="splash-leaf" href="#splLeaf" fill="#4FA746" style="--d: 5.1s; --dl: -1.8s" /></g>
+          <g transform="translate(118 300) rotate(20) scale(1.2)"><use class="splash-leaf" href="#splLeaf" fill="#4FA746" style="--d: 6s; --dl: -1.1s" /></g>
           <g transform="translate(690 296) rotate(160) scale(1.2)"><use class="splash-leaf" href="#splLeaf" fill="#6CC04A" style="--d: 4.8s; --dl: -2.4s" /></g>
-          <g transform="translate(236 84) rotate(-60) scale(.8)"><use class="splash-leaf" href="#splLeaf" fill="#8BD45F" style="--d: 5.5s; --dl: -.3s" /></g>
-          <g transform="translate(590 96) rotate(230) scale(.85)"><use class="splash-leaf" href="#splLeaf" fill="#4FA746" style="--d: 4.2s; --dl: -3s" /></g>
-          <g transform="translate(176 470) rotate(-8)"><use class="splash-leaf" href="#splSprig" style="--d: 5s; --dl: -1.2s" /></g>
-          <g transform="translate(626 470) scale(-1 1) rotate(-8)"><use class="splash-leaf" href="#splSprig" style="--d: 4.6s; --dl: -2.1s" /></g>
-          <g fill="#F6DA8C" stroke="#8A5A20" stroke-width="1.2">
-            <ellipse class="splash-leaf" cx="176" cy="222" rx="3.6" ry="5.4" style="--d: 3.8s; --dl: -1.4s" />
-            <ellipse class="splash-leaf" cx="626" cy="214" rx="3.4" ry="5.2" style="--d: 4.6s; --dl: -.9s" />
-            <ellipse class="splash-leaf" cx="140" cy="388" rx="3" ry="4.6" style="--d: 5.2s; --dl: -2.2s" />
-            <ellipse class="splash-leaf" cx="664" cy="380" rx="3" ry="4.6" style="--d: 4s; --dl: -1.7s" />
-            <ellipse class="splash-leaf" cx="212" cy="140" rx="2.6" ry="4" style="--d: 4.4s; --dl: -.5s" />
-            <ellipse class="splash-leaf" cx="602" cy="132" rx="2.6" ry="4" style="--d: 5s; --dl: -2.8s" />
+          <g transform="translate(236 84) rotate(-60) scale(0.8)"><use class="splash-leaf" href="#splLeaf" fill="#8BD45F" style="--d: 5.5s; --dl: -0.3s" /></g>
+          <g transform="translate(590 96) rotate(230) scale(0.85)"><use class="splash-leaf" href="#splLeaf" fill="#A3E635" style="--d: 4.6s; --dl: -3s" /></g>
+          <g transform="translate(176 470) rotate(-8)"><use class="splash-leaf" href="#splSprig" style="--d: 5.2s; --dl: -1.2s" /></g>
+          <g transform="translate(626 470) scale(-1 1) rotate(-8)"><use class="splash-leaf" href="#splSprig" style="--d: 5.8s; --dl: -2.1s" /></g>
+          <g class="spl-dt" fill="#FCD34D" stroke="#92400E">
+            <ellipse class="splash-leaf" cx="176" cy="222" rx="3.6" ry="5.4" style="--d: 4.4s; --dl: -1.4s" />
+            <ellipse class="splash-leaf" cx="626" cy="214" rx="3.4" ry="5.2" style="--d: 5.6s; --dl: -0.9s" />
+            <ellipse class="splash-leaf" cx="140" cy="388" rx="3" ry="4.6" style="--d: 4.2s; --dl: -2.2s" />
+            <ellipse class="splash-leaf" cx="664" cy="380" rx="3" ry="4.6" style="--d: 6s; --dl: -1.7s" />
+            <ellipse class="splash-leaf" cx="212" cy="140" rx="2.6" ry="4" style="--d: 4.9s; --dl: -0.5s" />
+            <ellipse class="splash-leaf" cx="602" cy="132" rx="2.6" ry="4" style="--d: 5.3s; --dl: -2.8s" />
           </g>
         </g>
 
@@ -292,52 +332,74 @@
           <circle class="splash-mote" cx="300" cy="250" r="2" style="--d: 8.8s; --dl: -7s" />
         </g>
 
-        <!-- 10 ngôi sao 4 cánh (2 sao nữa ở hai đầu ruy-băng) -->
+        <!-- 14 sao 4 cánh mũi kim (tâm trắng, viền vàng kim) + 6 hạt bụi sáng quanh vành giỏ / đầu ngón tay (4 hạt nữa ở hai đầu ruy-băng) -->
         <g>
-          <g transform="translate(176 112) scale(1.3)"><use class="splash-star" href="#splStar" fill="#FFFFFF" stroke="#F5B83D" stroke-width="1" style="--d: 2.4s; --dl: -.4s" /></g>
-          <g transform="translate(630 104) scale(1.5)"><use class="splash-star" href="#splStar" fill="#F5B83D" style="--d: 3.1s; --dl: -1.2s" /></g>
-          <g transform="translate(124 246) scale(1.1)"><use class="splash-star" href="#splStar" fill="#FBBF24" style="--d: 2.8s; --dl: -2s" /></g>
-          <g transform="translate(684 240) scale(1.3)"><use class="splash-star" href="#splStar" fill="#FFFFFF" stroke="#F5B83D" stroke-width="1" style="--d: 3.6s; --dl: -.8s" /></g>
-          <g transform="translate(162 360) scale(1.2)"><use class="splash-star" href="#splStar" fill="#FFFFFF" stroke="#F5B83D" stroke-width="1" style="--d: 2.2s; --dl: -1.6s" /></g>
-          <g transform="translate(646 352) scale(1)"><use class="splash-star" href="#splStar" fill="#FBBF24" style="--d: 2.6s; --dl: -.2s" /></g>
-          <g transform="translate(556 280) scale(.65)"><use class="splash-star" href="#splStar" fill="#FFFFFF" style="--d: 2.3s; --dl: -1.2s" /></g>
-          <g transform="translate(560 66) scale(.9)"><use class="splash-star" href="#splStar" fill="#FFFFFF" stroke="#F5B83D" stroke-width="1" style="--d: 2.9s; --dl: -1s" /></g>
-          <g transform="translate(382 256) scale(.75)"><use class="splash-star" href="#splStar" fill="#FFFFFF" style="--d: 1.9s; --dl: -.5s" /></g>
-          <g transform="translate(712 440) scale(1.6)"><use class="splash-star" href="#splStar" fill="#FFFFFF" stroke="#F5B83D" stroke-width="1" style="--d: 2.5s; --dl: -1.9s" /></g>
+          <g transform="translate(176 112) scale(1.3)"><use class="splash-star" href="#splStar" style="--d: 2.4s; --dl: -0.4s" /></g>
+          <g transform="translate(630 104) scale(1.5)"><use class="splash-star" href="#splStar" style="--d: 3.1s; --dl: -1.2s" /></g>
+          <g transform="translate(124 246) scale(1.1)"><use class="splash-star" href="#splStar" style="--d: 2.8s; --dl: -2s" /></g>
+          <g transform="translate(684 240) scale(1.3)"><use class="splash-star" href="#splStar" style="--d: 3.4s; --dl: -0.8s" /></g>
+          <g transform="translate(162 360) scale(1.2)"><use class="splash-star" href="#splStar" style="--d: 2.2s; --dl: -1.6s" /></g>
+          <g transform="translate(646 352) scale(1)"><use class="splash-star" href="#splStar" style="--d: 2.6s; --dl: -0.2s" /></g>
+          <g transform="translate(556 280) scale(0.65)"><use class="splash-star" href="#splStar" style="--d: 2.3s; --dl: -1.2s" /></g>
+          <g transform="translate(560 66) scale(0.9)"><use class="splash-star" href="#splStar" style="--d: 2.9s; --dl: -1s" /></g>
+          <g transform="translate(382 256) scale(0.75)"><use class="splash-star" href="#splStar" style="--d: 2s; --dl: -0.5s" /></g>
+          <g transform="translate(712 440) scale(1.6)"><use class="splash-star" href="#splStar" style="--d: 2.5s; --dl: -1.9s" /></g>
+          <g transform="translate(300 118) scale(0.9)"><use class="splash-star" href="#splStar" style="--d: 3.2s; --dl: -2.6s" /></g>
+          <g transform="translate(500 128) scale(1)"><use class="splash-star" href="#splStar" style="--d: 2.7s; --dl: -0.9s" /></g>
+          <g transform="translate(118 450) scale(1.1)"><use class="splash-star" href="#splStar" style="--d: 3s; --dl: -1.4s" /></g>
+          <g transform="translate(690 168) scale(0.85)"><use class="splash-star" href="#splStar" style="--d: 2.1s; --dl: -0.3s" /></g>
+        </g>
+        <g>
+          <circle class="splash-dust" cx="206" cy="300" r="2" style="--d: 1.9s; --dl: -0.3s" />
+          <circle class="splash-dust" cx="596" cy="296" r="1.6" style="--d: 2.4s; --dl: -1.1s" />
+          <circle class="splash-dust" cx="234" cy="318" r="2.4" style="--d: 2.1s; --dl: -0.7s" />
+          <circle class="splash-dust" cx="568" cy="318" r="1.8" style="--d: 2.8s; --dl: -1.5s" />
+          <circle class="splash-dust" cx="284" cy="372" r="2.2" style="--d: 2.2s; --dl: -0.2s" />
+          <circle class="splash-dust" cx="516" cy="372" r="1.6" style="--d: 2.6s; --dl: -1.9s" />
         </g>
       </svg>
 
       <!-- Ruy-băng slogan uốn lượn, chữ chạy theo đường cong -->
       <div class="splash-ribbon">
-        <svg class="splash-ribbon-svg" viewBox="0 0 1000 270" role="img" aria-label="Thức ăn sinh ra để thưởng thức, không phải để bỏ đi!" focusable="false">
+        <svg class="splash-ribbon-svg" viewBox="0 0 1000 270" shape-rendering="geometricPrecision" role="img" aria-label="Thức ăn sinh ra để thưởng thức, không phải để bỏ đi!" focusable="false">
           <defs>
             <linearGradient id="splRibbonFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" stop-color="#FFF8DC" /><stop offset=".55" stop-color="#FCE7A6" /><stop offset="1" stop-color="#F5D27A" />
-            </linearGradient>
-            <linearGradient id="splSheen">
-              <stop offset="0" stop-color="#FFF6C8" stop-opacity="0" /><stop offset=".5" stop-color="#FFF6C8" stop-opacity=".95" /><stop offset="1" stop-color="#FFF6C8" stop-opacity="0" />
             </linearGradient>
             <clipPath id="splRibbonClip"><path d="M120 64C330 112 650 32 880 24V176C650 184 330 264 120 216Z" /></clipPath>
             <path id="splLine1" d="M130 132C335 178 650 96 870 88" />
             <path id="splLine2" d="M130 194C335 240 650 158 870 150" />
           </defs>
-          <g stroke="#5A3414" stroke-width="3" stroke-linejoin="round">
-            <path d="M168 128L36 150 86 198 30 254 168 240Z" fill="#F1CB6C" />
-            <path d="M120 216 168 240V200Z" fill="#C99434" />
-            <path d="M832 66 968 88 922 136 974 192 832 196Z" fill="#F1CB6C" />
-            <path d="M880 176 832 196V160Z" fill="#C99434" />
-            <path d="M120 64C330 112 650 32 880 24V176C650 184 330 264 120 216Z" fill="none" stroke="#FFE9A8" stroke-width="18" opacity=".75" />
-            <path d="M120 64C330 112 650 32 880 24V176C650 184 330 264 120 216Z" fill="url(#splRibbonFill)" />
+          <!-- Bóng khối cứng 3px 3px 0 (dịch theo CSS để luôn ~3px ở mọi cỡ màn hình) -->
+          <g class="splash-ribbon-shadow" fill="#0F291E" stroke="#0F291E" stroke-linejoin="round">
+            <path class="spl-ink" d="M168 128L36 150 86 198 30 254 168 240Z" />
+            <path class="spl-ink" d="M832 66 968 88 922 136 974 192 832 196Z" />
+            <path class="spl-ink" d="M120 64C330 112 650 32 880 24V176C650 184 330 264 120 216Z" />
           </g>
-          <g clip-path="url(#splRibbonClip)"><rect class="splash-ribbon-sheen" x="0" y="0" width="150" height="270" fill="url(#splSheen)" /></g>
-          <path d="M132 78C336 124 650 46 868 38" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity=".7" />
+          <!-- Mặt ruy-băng: viền mực 1.8px #0F291E -->
+          <g stroke="#0F291E" stroke-linejoin="round">
+            <path class="spl-ink" d="M168 128L36 150 86 198 30 254 168 240Z" fill="#F1CB6C" />
+            <path class="spl-ink" d="M120 216 168 240V200Z" fill="#C99434" />
+            <path class="spl-ink" d="M832 66 968 88 922 136 974 192 832 196Z" fill="#F1CB6C" />
+            <path class="spl-ink" d="M880 176 832 196V160Z" fill="#C99434" />
+            <path class="spl-ink" d="M120 64C330 112 650 32 880 24V176C650 184 330 264 120 216Z" fill="url(#splRibbonFill)" />
+          </g>
+          <!-- Vệt sáng chéo sắc nét quét qua mỗi 3.4s -->
+          <g clip-path="url(#splRibbonClip)"><path class="splash-ribbon-sheen" d="M60 0H104L44 270H0ZM118 0H130L70 270H58Z" fill="#FFFDF0" opacity=".78" /></g>
+          <path class="spl-rim" d="M132 76C336 122 650 44 868 36" />
+          <g class="splash-ribbon-dust">
+            <circle class="splash-dust" cx="26" cy="146" r="2.6" style="--d: 2.3s; --dl: -.4s" />
+            <circle class="splash-dust" cx="42" cy="266" r="2.2" style="--d: 2.9s; --dl: -1.3s" />
+            <circle class="splash-dust" cx="980" cy="82" r="2.8" style="--d: 2.1s; --dl: -.9s" />
+            <circle class="splash-dust" cx="988" cy="204" r="2.2" style="--d: 2.7s; --dl: -1.8s" />
+          </g>
           <text class="splash-ribbon-text">
             <textPath href="#splLine1" startOffset="50%" text-anchor="middle">THỨC ĂN SINH RA ĐỂ THƯỞNG THỨC,</textPath>
             <textPath href="#splLine2" startOffset="50%" text-anchor="middle">KHÔNG PHẢI ĐỂ BỎ ĐI!</textPath>
           </text>
         </svg>
-        <svg class="splash-ribbon-star splash-ribbon-star--l" viewBox="-11 -11 22 22" aria-hidden="true" focusable="false"><use class="splash-star" href="#splStar" style="--d: 2.7s; --dl: -.7s" /></svg>
-        <svg class="splash-ribbon-star splash-ribbon-star--r" viewBox="-11 -11 22 22" aria-hidden="true" focusable="false"><use class="splash-star" href="#splStar" style="--d: 3.2s; --dl: -1.5s" /></svg>
+        <svg class="splash-ribbon-star splash-ribbon-star--l" viewBox="-11 -11 22 22" aria-hidden="true" focusable="false"><use class="splash-star splash-glint" href="#splStar" /></svg>
+        <svg class="splash-ribbon-star splash-ribbon-star--r" viewBox="-11 -11 22 22" aria-hidden="true" focusable="false"><use class="splash-star splash-glint" href="#splStar" /></svg>
       </div>
 
       <p class="splash-founders">Sáng lập bởi: <span class="splash-founder">Đinh Hoàng Vũ</span> · <span class="splash-founder">Nguyễn Minh Thế</span> · <span class="splash-founder">Trần Thị Hiếu</span></p>
@@ -1679,9 +1741,9 @@
         <div class="brand-word" style="font-size:1.35rem;color:#fff">LOOP <span class="badge-city">Đà Nẵng</span></div>
         <p>Nền tảng kết nối cộng đồng nhằm giảm thiểu lãng phí thực phẩm, giúp thực phẩm còn giá trị sử dụng đến đúng người cần.</p>
         <div class="lp-footer-social" aria-label="Kênh mạng xã hội LOOP">
-          <a href="https://facebook.com" target="_blank" rel="noopener noreferrer" aria-label="Facebook LOOP">Facebook</a>
-          <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" aria-label="Instagram LOOP">Instagram</a>
-          <a href="https://youtube.com" target="_blank" rel="noopener noreferrer" aria-label="YouTube LOOP">YouTube</a>
+          <a href="https://www.facebook.com/nguyen.the.12783" target="_blank" rel="noopener noreferrer" aria-label="Facebook LOOP">Facebook</a>
+          <a href="https://www.instagram.com/cristiano/" target="_blank" rel="noopener noreferrer" aria-label="Instagram LOOP">Instagram</a>
+          <a href="https://youtu.be/oHg5SJYRHA0?si=1PlYg4IF2vfwtGph" target="_blank" rel="noopener noreferrer" aria-label="YouTube LOOP">YouTube</a>
         </div>
       </div>
 
@@ -2212,6 +2274,35 @@
         </div>
       </div>
 
+      <!-- Thanh chuyển 2 phân hệ -->
+      <div class="chat-tabs" role="tablist" aria-label="Phân hệ hỗ trợ">
+        <button type="button" class="chat-tab is-active" id="chatTabHelp" role="tab" aria-selected="true" aria-controls="chatPaneHelp" data-chat-tab="help">🌱 Trợ giúp người dùng</button>
+        <button type="button" class="chat-tab" id="chatTabAdmin" role="tab" aria-selected="false" aria-controls="chatPaneChat" data-chat-tab="chat">🛡️ Chat &amp; Cảnh báo Admin<span class="chat-tab-dot hidden" id="chatAdminDot" aria-label="Có cảnh báo mới từ Admin"></span></button>
+      </div>
+
+      <!-- Mục 1: Trợ giúp người dùng (Bé Mầm LOOP) -->
+      <div class="chat-help" id="chatPaneHelp" role="tabpanel" aria-labelledby="chatTabHelp">
+        <aside class="chat-help-side" aria-label="Vấn đề thường gặp">
+          <div class="chat-search-wrap">
+            <input type="search" id="helpSearchInput" placeholder="Lọc vấn đề theo từ khóa..." autocomplete="off" />
+          </div>
+          <div class="chat-help-list" id="helpFaqList"></div>
+        </aside>
+        <div class="chat-help-main">
+          <header class="chat-thread-header chat-help-head">
+            <button type="button" class="icon-btn chat-mobile-back" id="helpBackBtn" aria-label="Quay lại danh sách vấn đề">← Quay lại</button>
+            <span class="chat-help-avatar" id="helpHeadAvatar" aria-hidden="true"></span>
+            <div class="chat-peer-meta">
+              <strong>Bé Mầm LOOP</strong>
+              <div class="chat-peer-status is-online">Trợ lý hướng dẫn · luôn sẵn sàng</div>
+            </div>
+          </header>
+          <div class="chat-messages chat-help-thread" id="helpThread" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <!-- Mục 2: Chat & Cảnh báo Admin -->
+      <div class="chat-pane-chat hidden" id="chatPaneChat" role="tabpanel" aria-labelledby="chatTabAdmin">
       <!-- Guest state -->
       <div class="chat-dock-guest hidden" id="chatDockGuest">
         <div class="chat-empty-ico">💬</div>
@@ -2227,6 +2318,14 @@
       <div class="chat-shell" id="chatShell">
         <!-- Left column: Conversations list -->
         <aside class="chat-sidebar" aria-label="Danh sách cuộc trò chuyện">
+          <button type="button" class="chat-admin-channel active" id="chatAdminChannel" aria-label="Kênh Admin LOOP Đà Nẵng (ghim)">
+            <span class="chat-admin-ava" aria-hidden="true">🛡️</span>
+            <span class="chat-conv-body">
+              <span class="chat-conv-top"><span class="chat-conv-name" id="chatAdminChannelName">Admin LOOP Đà Nẵng</span><span class="chat-admin-verified" title="Kênh chính thức đã xác thực">✓ Xác thực</span></span>
+              <span class="chat-conv-preview" id="chatAdminChannelPreview">Kênh chính thức · 📌 ghim</span>
+            </span>
+            <span class="chat-unread-pill hidden" id="chatAdminUnread">0</span>
+          </button>
           <div class="chat-search-wrap">
             <input type="search" id="chatSearchInput" placeholder="Tìm tên người dùng hoặc quán..." autocomplete="off" />
           </div>
@@ -2242,8 +2341,29 @@
             <button type="button" class="btn btn-outline btn-xs" id="chatRetrySyncBtn">Thử lại</button>
           </div>
 
+          <!-- Kênh Admin LOOP: cảnh báo + trò chuyện -->
+          <div class="chat-thread chat-admin-thread" id="chatAdminThread">
+            <header class="chat-thread-header">
+              <button type="button" class="icon-btn chat-mobile-back" id="adminBackBtn" aria-label="Quay lại danh sách">← Quay lại</button>
+              <span class="chat-admin-ava" aria-hidden="true">🛡️</span>
+              <div class="chat-peer-meta">
+                <div class="chat-peer-title-row"><strong id="adminThreadName">Admin LOOP Đà Nẵng</strong><span class="chat-admin-verified">✓ Xác thực</span></div>
+                <div class="chat-peer-status is-online" id="adminThreadSub">Nhận cảnh báo &amp; hỗ trợ trực tiếp</div>
+              </div>
+            </header>
+            <div class="chat-messages" id="adminMsgList" aria-live="polite"></div>
+            <div class="chat-admin-tools" id="adminToolsBar">
+              <div class="chat-admin-tools-label" id="adminToolsLabel"></div>
+              <div class="chat-admin-chips" id="adminChipRow"></div>
+            </div>
+            <form class="chat-composer" id="adminComposerForm">
+              <textarea id="adminMsgInput" rows="1" maxlength="2000" placeholder="Nhắn Admin LOOP Đà Nẵng..." aria-label="Tin nhắn gửi Admin"></textarea>
+              <button type="submit" class="btn btn-primary chat-send-btn">Gửi ➤</button>
+            </form>
+          </div>
+
           <!-- Placeholder when no conversation is selected -->
-          <div class="chat-no-thread" id="chatNoThread">
+          <div class="chat-no-thread hidden" id="chatNoThread">
             <div class="chat-empty-ico">💬</div>
             <h3>Chọn một cuộc trò chuyện</h3>
             <p class="muted">Trao đổi tình trạng thực phẩm, địa chỉ, thời gian và xác nhận số lượng nhận ngay tại đây.</p>
@@ -2308,13 +2428,27 @@
           </div>
         </div>
       </div>
+      </div>
     </div>
 
+    <div class="chat-dock-row">
+    <button type="button" class="chat-hint" id="chatHintArrow" aria-label="Hỗ trợ khách hàng — mở khung chat">
+      <svg class="chat-hint-bg" viewBox="0 0 190 34" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="chatHintGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#BEF264"/><stop offset=".55" stop-color="#A3E635"/><stop offset="1" stop-color="#6EE7B7"/></linearGradient></defs>
+        <path d="M5 1.5H167L187.5 17 167 32.5H5Q1.5 32.5 1.5 29V5Q1.5 1.5 5 1.5Z" fill="url(#chatHintGrad)" stroke="#0F291E" stroke-width="1.75" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <span class="chat-hint-sheen" aria-hidden="true"></span>
+      <svg class="chat-hint-spark s1" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0l1.6 4.4L12 6 7.6 7.6 6 12 4.4 7.6 0 6l4.4-1.6z" fill="#FF5A36"/></svg>
+      <svg class="chat-hint-spark s2" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0l1.6 4.4L12 6 7.6 7.6 6 12 4.4 7.6 0 6l4.4-1.6z" fill="#047857"/></svg>
+      <svg class="chat-hint-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0116 0v2" fill="none" stroke="#0F291E" stroke-width="2" stroke-linecap="round"/><rect x="2.5" y="13" width="4.5" height="7" rx="2" fill="#0F291E"/><rect x="17" y="13" width="4.5" height="7" rx="2" fill="#0F291E"/><path d="M20 19.5c0 1.4-2 2.5-5 2.5" fill="none" stroke="#0F291E" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span class="chat-hint-text">Hỗ trợ khách hàng</span>
+    </button>
     <button type="button" class="chat-dock-fab" id="chatDockFab" aria-expanded="false" aria-controls="chatDockPanel" title="Mở tin nhắn trực tiếp LOOP">
       <span class="chat-fab-ico" aria-hidden="true">💬</span>
       <span class="chat-fab-label" id="chatDockFabLabel">Tin nhắn</span>
       <span class="chat-fab-badge hidden" id="chatBadge">0</span>
     </button>
+    </div>
   </div>
 
   <!-- Wide Category Showcase Panel (nội dung do app.js dựng từ BOX_CATEGORIES) -->

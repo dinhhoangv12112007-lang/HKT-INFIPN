@@ -49,7 +49,12 @@ const state = {
   chatNetworkError: false,
   chatLoadingMsgs: false,
   chatFirstUnreadMsgId: null,
-  chatDockOpen: false
+  chatDockOpen: false,
+  chatTab: 'help',
+  chatAdminActive: true,
+  chatAdminPrefill: '',
+  helpFilter: '',
+  helpActiveId: null
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -700,6 +705,9 @@ function logoutUser() {
   const userPill = $('#userPill');
   if (userPill) userPill.setAttribute('aria-expanded', 'false');
   updateUserHeader();
+  // Xóa thông tin đăng nhập cũ (vd. admin) để không kẹt khi vào lại tài khoản khách/đối tác
+  ['#loginEmail', '#loginPassword'].forEach((sel) => { const el = $(sel); if (el) el.value = ''; });
+  setAuthPortal('buyer');
   setAuthTab('login');
   if (['profile', 'store', 'admin'].includes(state.activeView)) {
     navigateMainNav('home');
@@ -4092,6 +4100,9 @@ function bindEvents() {
 
   $$('[data-auth-portal]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (btn.dataset.authPortal !== state.authPortal) {
+        ['#loginEmail', '#loginPassword'].forEach((sel) => { const el = $(sel); if (el) el.value = ''; });
+      }
       setAuthPortal(btn.dataset.authPortal);
       showAuthError('');
     });
@@ -7585,9 +7596,10 @@ function syncChatDockAuthState() {
   const authed = Boolean(state.token && state.user);
   $('#chatDockGuest')?.classList.toggle('hidden', authed);
   $('#chatShell')?.classList.toggle('hidden', !authed);
-  if (authed && state.chatDockOpen) {
+  if (authed && state.chatDockOpen && state.chatTab === 'chat') {
     loadChatWorkspace();
   }
+  updateAdminDot();
 }
 
 async function openChatDock(opts = {}) {
@@ -7595,6 +7607,7 @@ async function openChatDock(opts = {}) {
   $('#notifDrawer')?.classList.add('hidden');
   $('#userDropdown')?.classList.add('hidden');
   state.chatDockOpen = true;
+  dismissChatHint(true);
   $('#chatDockPanel')?.classList.remove('hidden');
   const fab = $('#chatDockFab');
   if (fab) fab.setAttribute('aria-expanded', 'true');
@@ -7603,7 +7616,9 @@ async function openChatDock(opts = {}) {
   const authed = Boolean(state.token && state.user);
   $('#chatDockGuest')?.classList.toggle('hidden', authed);
   $('#chatShell')?.classList.toggle('hidden', !authed);
-  if (authed) {
+  const tab = opts.tab || (opts.selectConvId ? 'chat' : state.chatTab);
+  setChatTab(tab, { skipLoad: true });
+  if (authed && tab === 'chat') {
     await loadChatWorkspace(opts);
   }
 }
@@ -7826,6 +7841,11 @@ async function loadChatWorkspace(opts = {}) {
   startChatRealtime();
   await loadChatConversations(true);
 
+  if (state.chatAdminActive && !opts.selectConvId) {
+    openAdminChannel();
+    return;
+  }
+
   const targetId = opts.selectConvId
     ? Number(opts.selectConvId)
     : (state.activeChatId && state.chatConversations.some((c) => Number(c.id) === Number(state.activeChatId)))
@@ -7835,10 +7855,7 @@ async function loadChatWorkspace(opts = {}) {
   if (targetId) {
     await openChatConversation(targetId);
   } else {
-    state.activeChatId = null;
-    $('#chatNoThread')?.classList.remove('hidden');
-    $('#chatActiveThread')?.classList.add('hidden');
-    $('#chatShell')?.classList.remove('is-thread-open');
+    openAdminChannel();
   }
 }
 
@@ -8021,6 +8038,9 @@ async function openChatConversation(convId) {
   const id = Number(convId);
   if (!id) return;
   state.activeChatId = id;
+  state.chatAdminActive = false;
+  $('#chatAdminThread')?.classList.add('hidden');
+  $('#chatAdminChannel')?.classList.remove('active');
   state.chatLoadingMsgs = true;
   state.chatFirstUnreadMsgId = null;
 
@@ -8302,7 +8322,7 @@ function bindChatEvents() {
   $('#chatDockLoginBtn')?.addEventListener('click', () => openAuthModal('login'));
   $('#chatDockRegisterBtn')?.addEventListener('click', () => openAuthModal('register'));
 
-  $('#storeChatInboxBtn')?.addEventListener('click', () => openChatDock());
+  $('#storeChatInboxBtn')?.addEventListener('click', () => openChatDock({ tab: 'chat' }));
   $('#chatBrowseShopBtn')?.addEventListener('click', () => {
     closeChatDock();
     navigateMainNav('shop');
@@ -8459,9 +8479,336 @@ function bindChatEvents() {
   });
 }
 
+/* ==================== TRỢ GIÚP (BÉ MẦM) + KÊNH ADMIN + NÚT CHỈ DẪN ==================== */
+const CHAT_HINT_LIFETIME_MS = 15000;
+const CHAT_HINT_FADE_MS = 450;
+let chatHintTimer = null;
+
+function dismissChatHint(immediate = false) {
+  const el = $('#chatHintArrow');
+  clearTimeout(chatHintTimer);
+  if (!el || el.classList.contains('hidden')) return;
+  if (immediate || prefersReducedMotion()) {
+    el.classList.add('hidden');
+    return;
+  }
+  el.classList.add('is-leaving');
+  setTimeout(() => el.classList.add('hidden'), CHAT_HINT_FADE_MS);
+}
+
+function initChatHint() {
+  const el = $('#chatHintArrow');
+  if (!el) return;
+  el.addEventListener('click', () => {
+    dismissChatHint(true);
+    openChatDock({ tab: 'help' });
+  });
+  chatHintTimer = setTimeout(() => dismissChatHint(false), CHAT_HINT_LIFETIME_MS - CHAT_HINT_FADE_MS);
+}
+
+function helpMascotSvg(size = 30) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 9c-1-5 2-8 7-8-.2 4.6-2.6 7.2-7 8z" fill="#10B981" stroke="#0F291E" stroke-width="1.5" stroke-linejoin="round"/><path d="M20 9c1-4-1-6-5-6 0 3.6 1.8 5.4 5 6z" fill="#BEF264" stroke="#0F291E" stroke-width="1.5" stroke-linejoin="round"/><circle cx="20" cy="23" r="14" fill="#BEF264" stroke="#0F291E" stroke-width="1.8"/><circle cx="14.5" cy="21" r="2" fill="#0F291E"/><circle cx="25.5" cy="21" r="2" fill="#0F291E"/><path d="M15 27c2.6 3 7.4 3 10 0" fill="none" stroke="#0F291E" stroke-width="1.8" stroke-linecap="round"/><circle cx="11.5" cy="26" r="2" fill="#FF5A36" opacity=".55"/><circle cx="28.5" cy="26" r="2" fill="#FF5A36" opacity=".55"/></svg>`;
+}
+
+const HELP_FAQS = [
+  {
+    id: 'surprise',
+    q: 'Túi bất ngờ (Surprise Box) hoạt động thế nào?',
+    a: 'Surprise Box là túi thực phẩm còn ngon cuối ngày mà quán đóng gói sẵn với giá cứu rẻ hơn nhiều so với giá gốc. Bạn chưa biết chính xác bên trong có món gì, nhưng biết loại túi (Bánh ngọt, Cơm, Healthy, Nước uống...), giá, thông tin dị ứng và khung giờ nhận.\nCách dùng: chọn túi → Đặt giữ → nhận mã QR → đến quán đúng khung giờ và đưa mã để nhận túi.',
+    actions: ['explore']
+  },
+  {
+    id: 'late',
+    q: 'Tôi đến quán trễ hơn giờ hẹn nhận đồ thì xử lý sao?',
+    a: 'Quán chỉ giữ túi trong khung giờ nhận ghi trên đơn. Nếu bạn biết mình sẽ trễ, hãy nhắn quán sớm (nút "Liên hệ người đăng" ở túi) để hỏi xem có thể giữ thêm được không.\nNếu đã quá khung giờ và quán không thể giữ, đơn có thể bị hủy vì thực phẩm cần được xử lý trong ngày. Trường hợp bất khả kháng, bạn gửi báo cáo để Admin LOOP hỗ trợ xem xét.',
+    actions: ['report']
+  },
+  {
+    id: 'spoiled',
+    q: 'Thực phẩm nhận được có dấu hiệu hư hỏng hoặc sai mô tả?',
+    a: 'Bạn đừng ăn hoặc uống phần thực phẩm đó. Hãy chụp lại ảnh (cả bao bì lẫn thực phẩm), ghi rõ mã đơn, tên quán, thời điểm nhận và gửi báo cáo cho Admin LOOP Đà Nẵng ngay. Admin sẽ xác minh với quán và phản hồi hướng xử lý.',
+    actions: ['report']
+  },
+  {
+    id: 'safety',
+    q: 'Làm sao biết quán trên LOOP đảm bảo an toàn thực phẩm?',
+    a: 'Quán đối tác phải cam kết đóng gói trong ngày, ghi rõ thành phần, thông tin dị ứng và điều kiện bảo quản trên từng túi. Bạn nên đọc kỹ mô tả, ghi chú hạn dùng và dùng trong thời gian khuyến nghị.\nNếu thấy quán có dấu hiệu không đảm bảo, hãy báo cho Admin để được kiểm tra.',
+    actions: ['explore', 'report']
+  },
+  {
+    id: 'community',
+    q: 'Cách đăng bài chia sẻ thực phẩm lên Cộng đồng LOOP?',
+    a: 'Vào mục Cộng đồng, bấm "Tạo bài viết", chọn danh mục, nhập tiêu đề (5–200 ký tự) và nội dung (tối thiểu 20 ký tự), thêm tối đa 6 ảnh rồi gửi duyệt. Admin sẽ kiểm duyệt trước khi bài hiển thị công khai; bạn theo dõi trạng thái ở "Bài viết của tôi".',
+    actions: ['community']
+  },
+  {
+    id: 'store',
+    q: 'Quán của tôi muốn đăng ký mở bán túi giải cứu trên LOOP?',
+    a: 'Bạn đăng ký tài khoản với vai trò Đối tác Cửa hàng, cập nhật thông tin quán (tên, địa chỉ, giờ mở cửa), sau đó đăng túi đầu tiên: chọn loại túi, giá cứu, số lượng và khung giờ nhận. LOOP AI có thể gợi ý tên, mô tả và giá từ ảnh. Cần được tư vấn thêm thì nhắn Admin nhé.',
+    actions: ['admin']
+  }
+];
+
+const HELP_ACTIONS = {
+  explore: { label: '🛍️ Khám phá túi gần bạn', cls: '' },
+  community: { label: '✨ Mở Cộng đồng', cls: '' },
+  report: { label: '🚨 Báo cáo sự cố cho Admin', cls: 'is-coral' },
+  admin: { label: '💬 Nhắn Admin', cls: '' }
+};
+
+function renderHelpList() {
+  const list = $('#helpFaqList');
+  if (!list) return;
+  const kw = (state.helpFilter || '').trim().toLowerCase();
+  const items = HELP_FAQS.filter((f) => !kw || f.q.toLowerCase().includes(kw) || f.a.toLowerCase().includes(kw));
+  if (!items.length) {
+    list.innerHTML = '<div class="chat-empty-state"><p>Không có vấn đề khớp từ khóa.</p><button type="button" class="btn btn-outline btn-xs" data-help-act="admin">Nhắn Admin ngay</button></div>';
+    bindHelpActions(list);
+    return;
+  }
+  list.innerHTML = items.map((f) => `
+    <button type="button" class="chat-help-q${state.helpActiveId === f.id ? ' active' : ''}" data-help-q="${f.id}">${esc(f.q)}</button>`).join('');
+  list.querySelectorAll('[data-help-q]').forEach((b) => b.addEventListener('click', () => askHelp(b.dataset.helpQ)));
+}
+
+function helpBubbleBot(html) {
+  return `<div class="chat-msg is-theirs help-bot"><span class="help-bot-ava">${helpMascotSvg(30)}</span><div class="help-bot-col"><div class="chat-bubble">${html}</div></div></div>`;
+}
+
+function ensureHelpGreeting() {
+  const th = $('#helpThread');
+  if (!th || th.dataset.ready === '1') return;
+  th.dataset.ready = '1';
+  th.innerHTML = helpBubbleBot('<div>Chào bạn! Mình là <strong>Bé Mầm LOOP</strong> 🌱 Hãy chọn một vấn đề ở cột bên để mình hướng dẫn nhé.</div>');
+  const head = $('#helpHeadAvatar');
+  if (head && !head.innerHTML) head.innerHTML = helpMascotSvg(34);
+}
+
+function bindHelpActions(root) {
+  root.querySelectorAll('[data-help-act]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const act = btn.dataset.helpAct;
+      const q = btn.dataset.helpCtx || '';
+      if (act === 'explore') { closeChatDock(); navigateMainNav('shop'); }
+      else if (act === 'community') { closeChatDock(); navigateMainNav('community'); }
+      else if (act === 'report') goAdminChannel(`Mình muốn báo cáo sự cố — ${q}\nMã đơn / tên quán: \nMô tả chi tiết: `);
+      else goAdminChannel(q ? `Mình cần hỗ trợ thêm về: ${q}` : '');
+    });
+  });
+}
+
+function askHelp(id) {
+  const f = HELP_FAQS.find((x) => x.id === id);
+  const th = $('#helpThread');
+  if (!f || !th) return;
+  ensureHelpGreeting();
+  state.helpActiveId = id;
+  renderHelpList();
+  $('#chatPaneHelp')?.classList.add('is-thread-open');
+  th.insertAdjacentHTML('beforeend', `<div class="chat-msg is-mine"><div class="chat-bubble">${esc(f.q)}</div></div>`);
+  th.scrollTop = th.scrollHeight;
+  setTimeout(() => {
+    const body = esc(f.a).split('\n').map((p) => `<p>${p}</p>`).join('');
+    const acts = f.actions.map((a) => `<button type="button" class="help-act ${HELP_ACTIONS[a].cls}" data-help-act="${a}" data-help-ctx="${esc(f.q)}">${HELP_ACTIONS[a].label}</button>`).join('');
+    th.insertAdjacentHTML('beforeend', helpBubbleBot(`${body}<div class="help-acts">${acts}<button type="button" class="help-act is-ghost" data-help-act="admin" data-help-ctx="${esc(f.q)}">Vẫn cần hỗ trợ? → Nhắn Admin ngay</button></div>`));
+    bindHelpActions(th.lastElementChild);
+    requestAnimationFrame(() => { th.scrollTop = th.scrollHeight; });
+  }, 250);
+}
+
+/* ---- Kênh Admin (lưu cục bộ trên trình duyệt: server chưa có API chat) ---- */
+const ADMIN_CHAT_KEY = 'loop_admin_chat_v1';
+const ADMIN_ALERT_LEVELS = {
+  violation: { label: 'Cảnh báo vi phạm', ico: '⚠️' },
+  food: { label: 'An toàn thực phẩm', ico: '🍽️' },
+  system: { label: 'Thông báo hệ thống', ico: '📢' }
+};
+const ADMIN_ALERT_TEMPLATES = [
+  { level: 'violation', label: '⚠️ Vi phạm', title: 'Cảnh báo vi phạm quy định', text: 'Hệ thống ghi nhận hành vi chưa đúng quy định cộng đồng LOOP. Vui lòng rà soát lại và tuân thủ để tránh bị hạn chế tài khoản.' },
+  { level: 'violation', label: '🕒 Nhắc nhận đơn', title: 'Nhắc nhở đơn hàng', text: 'Bạn có đơn đang chờ nhận. Vui lòng đến đúng khung giờ trên đơn hoặc hủy nếu không thể đến để quán kịp xử lý.' },
+  { level: 'food', label: '🍽️ An toàn TP', title: 'Cảnh báo an toàn thực phẩm', text: 'Vui lòng bảo quản đúng nhiệt độ, không dùng thực phẩm quá hạn hoặc có mùi lạ, và dùng hết trong ngày nhận.' },
+  { level: 'system', label: '📢 Hệ thống', title: 'Thông báo hệ thống', text: 'LOOP Đà Nẵng sẽ bảo trì ngắn vào 02:00–03:00 đêm nay. Các đơn đang giữ không bị ảnh hưởng.' }
+];
+const ADMIN_USER_CHIPS = ['Mình cần hỗ trợ đơn hàng', 'Báo cáo sự cố thực phẩm', 'Hỏi về duyệt bài cộng đồng'];
+
+function adminChatLoad() {
+  let data = null;
+  try { data = JSON.parse(localStorage.getItem(ADMIN_CHAT_KEY) || 'null'); } catch {}
+  if (!data || !Array.isArray(data.messages)) {
+    data = { messages: [{ id: 'm0', from: 'admin', kind: 'alert', level: 'system', title: 'Chào mừng đến kênh Admin', text: 'Đây là kênh chính thức để nhận cảnh báo và hỗ trợ từ Admin LOOP Đà Nẵng.', ts: Date.now() - 60000 }] };
+    adminChatSave(data);
+  }
+  return data;
+}
+function adminChatSave(data) {
+  try { localStorage.setItem(ADMIN_CHAT_KEY, JSON.stringify(data)); } catch {}
+}
+function adminViewerSide() { return state.user?.role === 'admin' ? 'admin' : 'user'; }
+function adminSeenKey() { return `loop_admin_chat_seen_${adminViewerSide()}`; }
+function adminSeenTs() {
+  let v = null;
+  try { v = Number(localStorage.getItem(adminSeenKey())); } catch {}
+  if (!v) { v = Date.now(); adminMarkSeen(v); }
+  return v;
+}
+function adminMarkSeen(ts = Date.now()) {
+  try { localStorage.setItem(adminSeenKey(), String(ts)); } catch {}
+}
+function adminUnreadCount() {
+  if (!state.token || !state.user) return 0;
+  const side = adminViewerSide();
+  const seen = adminSeenTs();
+  return adminChatLoad().messages.filter((m) => m.from !== side && m.ts > seen).length;
+}
+function updateAdminDot() {
+  const n = state.chatTab === 'chat' && state.chatAdminActive && state.chatDockOpen ? 0 : adminUnreadCount();
+  $('#chatAdminDot')?.classList.toggle('hidden', n <= 0);
+  const pill = $('#chatAdminUnread');
+  if (pill) { pill.textContent = String(n); pill.classList.toggle('hidden', n <= 0); }
+}
+function adminAppend(msg) {
+  const data = adminChatLoad();
+  data.messages.push({ id: `m${Date.now()}${Math.floor(Math.random() * 1000)}`, ts: Date.now(), ...msg });
+  if (data.messages.length > 200) data.messages.splice(0, data.messages.length - 200);
+  adminChatSave(data);
+}
+
+function renderAdminThread() {
+  const list = $('#adminMsgList');
+  if (!list) return;
+  const side = adminViewerSide();
+  const isAdmin = side === 'admin';
+  const msgs = adminChatLoad().messages;
+  list.innerHTML = msgs.map((m) => {
+    const time = fmtChatClock(new Date(m.ts).toISOString());
+    if (m.kind === 'alert') {
+      const lv = ADMIN_ALERT_LEVELS[m.level] || ADMIN_ALERT_LEVELS.system;
+      const ack = m.level === 'violation' && !isAdmin
+        ? (m.ack ? `<div class="admin-alert-ack is-done">✓ Đã xác nhận lúc ${esc(fmtChatClock(new Date(m.ack).toISOString()))}</div>` : `<button type="button" class="admin-alert-btn" data-admin-ack="${esc(m.id)}">✓ Đã hiểu &amp; Xác nhận</button>`)
+        : '';
+      return `<article class="admin-alert is-${esc(m.level)}" role="alert"><div class="admin-alert-head"><span class="admin-alert-tag">${lv.ico} ${esc(lv.label)}</span><span class="admin-alert-time">${esc(time)}</span></div><strong class="admin-alert-title">${esc(m.title || lv.label)}</strong><p>${esc(m.text)}</p>${ack}</article>`;
+    }
+    const mine = m.from === side;
+    return `<div class="chat-msg ${mine ? 'is-mine' : 'is-theirs'}"><div class="chat-bubble">${esc(m.text).replace(/\n/g, '<br>')}</div><div class="chat-msg-meta"><span>${esc(time)}</span></div></div>`;
+  }).join('');
+  list.querySelectorAll('[data-admin-ack]').forEach((btn) => btn.addEventListener('click', () => {
+    const data = adminChatLoad();
+    const m = data.messages.find((x) => x.id === btn.dataset.adminAck);
+    if (m) { m.ack = Date.now(); adminChatSave(data); renderAdminThread(); toast('Đã ghi nhận xác nhận của bạn.'); }
+  }));
+  const last = msgs[msgs.length - 1];
+  const prev = $('#chatAdminChannelPreview');
+  if (prev && last) prev.textContent = (last.kind === 'alert' ? '⚠️ ' : '') + (last.title || last.text || '').slice(0, 60);
+  requestAnimationFrame(() => { list.scrollTop = list.scrollHeight; });
+}
+
+function renderAdminTools() {
+  const isAdmin = adminViewerSide() === 'admin';
+  const label = $('#adminToolsLabel');
+  const row = $('#adminChipRow');
+  if (!label || !row) return;
+  if ($('#chatAdminChannelName')) $('#chatAdminChannelName').textContent = isAdmin ? 'Kênh cảnh báo người dùng' : 'Admin LOOP Đà Nẵng';
+  if ($('#adminThreadName')) $('#adminThreadName').textContent = isAdmin ? 'Kênh cảnh báo người dùng' : 'Admin LOOP Đà Nẵng';
+  if (isAdmin) {
+    label.textContent = '⚡ Gửi cảnh báo mẫu';
+    row.innerHTML = ADMIN_ALERT_TEMPLATES.map((t, i) => `<button type="button" class="chat-quick-chip admin-tpl is-${t.level}" data-admin-tpl="${i}">${esc(t.label)}</button>`).join('');
+    row.querySelectorAll('[data-admin-tpl]').forEach((b) => b.addEventListener('click', () => {
+      const t = ADMIN_ALERT_TEMPLATES[Number(b.dataset.adminTpl)];
+      adminAppend({ from: 'admin', kind: 'alert', level: t.level, title: t.title, text: t.text });
+      renderAdminThread();
+      toast('Đã gửi cảnh báo mẫu tới người dùng.');
+    }));
+  } else {
+    label.textContent = 'Nhắn nhanh';
+    row.innerHTML = ADMIN_USER_CHIPS.map((t, i) => `<button type="button" class="chat-quick-chip" data-admin-chip="${i}">${esc(t)}</button>`).join('');
+    row.querySelectorAll('[data-admin-chip]').forEach((b) => b.addEventListener('click', () => {
+      const input = $('#adminMsgInput');
+      if (input) { input.value = ADMIN_USER_CHIPS[Number(b.dataset.adminChip)]; input.focus(); }
+    }));
+  }
+}
+
+function openAdminChannel() {
+  state.chatAdminActive = true;
+  state.activeChatId = null;
+  $('#chatNoThread')?.classList.add('hidden');
+  $('#chatActiveThread')?.classList.add('hidden');
+  $('#chatAdminThread')?.classList.remove('hidden');
+  $('#chatAdminChannel')?.classList.add('active');
+  $('#chatShell')?.classList.add('is-thread-open');
+  document.querySelectorAll('#chatConvList .chat-conv-item.active').forEach((el) => el.classList.remove('active'));
+  renderAdminTools();
+  renderAdminThread();
+  adminMarkSeen();
+  updateAdminDot();
+  if (state.chatAdminPrefill) {
+    const input = $('#adminMsgInput');
+    if (input) { input.value = state.chatAdminPrefill; input.focus(); }
+    state.chatAdminPrefill = '';
+  }
+}
+
+function goAdminChannel(prefill = '') {
+  state.chatAdminActive = true;
+  state.chatAdminPrefill = prefill;
+  openChatDock({ tab: 'chat' });
+}
+
+function setChatTab(tab, opts = {}) {
+  state.chatTab = tab === 'chat' ? 'chat' : 'help';
+  const isChat = state.chatTab === 'chat';
+  $('#chatPaneHelp')?.classList.toggle('hidden', isChat);
+  $('#chatPaneChat')?.classList.toggle('hidden', !isChat);
+  [['#chatTabHelp', !isChat], ['#chatTabAdmin', isChat]].forEach(([sel, on]) => {
+    const b = $(sel);
+    if (!b) return;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  if (!isChat) { ensureHelpGreeting(); renderHelpList(); }
+  if (isChat && !opts.skipLoad && state.token && state.user) loadChatWorkspace();
+  updateAdminDot();
+}
+
+function bindHelpAndAdminEvents() {
+  $$('[data-chat-tab]').forEach((b) => b.addEventListener('click', () => setChatTab(b.dataset.chatTab)));
+  $('#helpSearchInput')?.addEventListener('input', (e) => { state.helpFilter = e.target.value || ''; renderHelpList(); });
+  $('#helpBackBtn')?.addEventListener('click', () => $('#chatPaneHelp')?.classList.remove('is-thread-open'));
+  $('#adminBackBtn')?.addEventListener('click', () => $('#chatShell')?.classList.remove('is-thread-open'));
+  $('#chatAdminChannel')?.addEventListener('click', () => openAdminChannel());
+  $('#adminMsgInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#adminComposerForm')?.requestSubmit(); }
+  });
+  $('#adminComposerForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('#adminMsgInput');
+    const text = (input?.value || '').trim();
+    if (!text) { toast('Vui lòng nhập tin nhắn.', true); return; }
+    const side = adminViewerSide();
+    adminAppend({ from: side, kind: 'text', text });
+    if (input) input.value = '';
+    renderAdminThread();
+    adminMarkSeen();
+    if (side === 'user') {
+      setTimeout(() => {
+        adminAppend({ from: 'admin', kind: 'text', text: 'Admin LOOP Đà Nẵng đã nhận tin nhắn của bạn và sẽ phản hồi sớm nhất trong giờ làm việc (8:00–21:00). (Tin phản hồi tự động)' });
+        if (state.chatDockOpen && state.chatTab === 'chat' && state.chatAdminActive) { renderAdminThread(); adminMarkSeen(); }
+        updateAdminDot();
+      }, 700);
+    }
+  });
+  window.addEventListener('storage', (e) => {
+    if (e.key !== ADMIN_CHAT_KEY) return;
+    if (state.chatDockOpen && state.chatTab === 'chat' && state.chatAdminActive) { renderAdminThread(); adminMarkSeen(); }
+    updateAdminDot();
+  });
+  initChatHint();
+  updateAdminDot();
+}
+
 /* ==== SPLASH MỞ MÀN (#loopSplash) ==== */
 // Giữ nguyên khi chuột đứng yên; tắt khi chuột dịch >= 10px, chạm, cuộn, nhấn phím hoặc click.
-// 1100ms đầu khóa tự tắt (chờ 5 bàn tay chụm vào giỏ); thao tác chủ động trong lúc khóa được dồn lại.
+// 1750ms đầu khóa tự tắt (5 bàn tay chụm vào giỏ trong ~1.65s); thao tác chủ động trong lúc khóa được dồn lại.
 function initLoopSplash() {
   const el = document.getElementById('loopSplash');
   if (!el) return;
@@ -8508,7 +8855,7 @@ function initLoopSplash() {
   setTimeout(() => {
     armed = true;
     if (queued) leave();
-  }, reduced ? 0 : 1100);
+  }, reduced ? 0 : 1750);
 }
 
 initLoopSplash();
@@ -8519,6 +8866,7 @@ initLoopSplash();
   bindCategoryPanel();
   bindOrdersUI();
   bindChatEvents();
+  bindHelpAndAdminEvents();
   bindCommunityEvents();
   await ensureSession();
   const target = getRouteTarget();
