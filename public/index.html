@@ -2274,6 +2274,35 @@
         </div>
       </div>
 
+      <!-- Thanh chuyển 2 phân hệ -->
+      <div class="chat-tabs" role="tablist" aria-label="Phân hệ hỗ trợ">
+        <button type="button" class="chat-tab is-active" id="chatTabHelp" role="tab" aria-selected="true" aria-controls="chatPaneHelp" data-chat-tab="help">🌱 Trợ giúp người dùng</button>
+        <button type="button" class="chat-tab" id="chatTabAdmin" role="tab" aria-selected="false" aria-controls="chatPaneChat" data-chat-tab="chat">🛡️ Chat &amp; Cảnh báo Admin<span class="chat-tab-dot hidden" id="chatAdminDot" aria-label="Có cảnh báo mới từ Admin"></span></button>
+      </div>
+
+      <!-- Mục 1: Trợ giúp người dùng (Bé Mầm LOOP) -->
+      <div class="chat-help" id="chatPaneHelp" role="tabpanel" aria-labelledby="chatTabHelp">
+        <aside class="chat-help-side" aria-label="Vấn đề thường gặp">
+          <div class="chat-search-wrap">
+            <input type="search" id="helpSearchInput" placeholder="Lọc vấn đề theo từ khóa..." autocomplete="off" />
+          </div>
+          <div class="chat-help-list" id="helpFaqList"></div>
+        </aside>
+        <div class="chat-help-main">
+          <header class="chat-thread-header chat-help-head">
+            <button type="button" class="icon-btn chat-mobile-back" id="helpBackBtn" aria-label="Quay lại danh sách vấn đề">← Quay lại</button>
+            <span class="chat-help-avatar" id="helpHeadAvatar" aria-hidden="true"></span>
+            <div class="chat-peer-meta">
+              <strong>Bé Mầm LOOP</strong>
+              <div class="chat-peer-status is-online">Trợ lý hướng dẫn · luôn sẵn sàng</div>
+            </div>
+          </header>
+          <div class="chat-messages chat-help-thread" id="helpThread" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <!-- Mục 2: Chat & Cảnh báo Admin -->
+      <div class="chat-pane-chat hidden" id="chatPaneChat" role="tabpanel" aria-labelledby="chatTabAdmin">
       <!-- Guest state -->
       <div class="chat-dock-guest hidden" id="chatDockGuest">
         <div class="chat-empty-ico">💬</div>
@@ -2289,6 +2318,14 @@
       <div class="chat-shell" id="chatShell">
         <!-- Left column: Conversations list -->
         <aside class="chat-sidebar" aria-label="Danh sách cuộc trò chuyện">
+          <button type="button" class="chat-admin-channel active" id="chatAdminChannel" aria-label="Kênh Admin LOOP Đà Nẵng (ghim)">
+            <span class="chat-admin-ava" aria-hidden="true">🛡️</span>
+            <span class="chat-conv-body">
+              <span class="chat-conv-top"><span class="chat-conv-name" id="chatAdminChannelName">Admin LOOP Đà Nẵng</span><span class="chat-admin-verified" title="Kênh chính thức đã xác thực">✓ Xác thực</span></span>
+              <span class="chat-conv-preview" id="chatAdminChannelPreview">Kênh chính thức · 📌 ghim</span>
+            </span>
+            <span class="chat-unread-pill hidden" id="chatAdminUnread">0</span>
+          </button>
           <div class="chat-search-wrap">
             <input type="search" id="chatSearchInput" placeholder="Tìm tên người dùng hoặc quán..." autocomplete="off" />
           </div>
@@ -2304,8 +2341,29 @@
             <button type="button" class="btn btn-outline btn-xs" id="chatRetrySyncBtn">Thử lại</button>
           </div>
 
+          <!-- Kênh Admin LOOP: cảnh báo + trò chuyện -->
+          <div class="chat-thread chat-admin-thread" id="chatAdminThread">
+            <header class="chat-thread-header">
+              <button type="button" class="icon-btn chat-mobile-back" id="adminBackBtn" aria-label="Quay lại danh sách">← Quay lại</button>
+              <span class="chat-admin-ava" aria-hidden="true">🛡️</span>
+              <div class="chat-peer-meta">
+                <div class="chat-peer-title-row"><strong id="adminThreadName">Admin LOOP Đà Nẵng</strong><span class="chat-admin-verified">✓ Xác thực</span></div>
+                <div class="chat-peer-status is-online" id="adminThreadSub">Nhận cảnh báo &amp; hỗ trợ trực tiếp</div>
+              </div>
+            </header>
+            <div class="chat-messages" id="adminMsgList" aria-live="polite"></div>
+            <div class="chat-admin-tools" id="adminToolsBar">
+              <div class="chat-admin-tools-label" id="adminToolsLabel"></div>
+              <div class="chat-admin-chips" id="adminChipRow"></div>
+            </div>
+            <form class="chat-composer" id="adminComposerForm">
+              <textarea id="adminMsgInput" rows="1" maxlength="2000" placeholder="Nhắn Admin LOOP Đà Nẵng..." aria-label="Tin nhắn gửi Admin"></textarea>
+              <button type="submit" class="btn btn-primary chat-send-btn">Gửi ➤</button>
+            </form>
+          </div>
+
           <!-- Placeholder when no conversation is selected -->
-          <div class="chat-no-thread" id="chatNoThread">
+          <div class="chat-no-thread hidden" id="chatNoThread">
             <div class="chat-empty-ico">💬</div>
             <h3>Chọn một cuộc trò chuyện</h3>
             <p class="muted">Trao đổi tình trạng thực phẩm, địa chỉ, thời gian và xác nhận số lượng nhận ngay tại đây.</p>
@@ -2370,13 +2428,27 @@
           </div>
         </div>
       </div>
+      </div>
     </div>
 
+    <div class="chat-dock-row">
+    <button type="button" class="chat-hint" id="chatHintArrow" aria-label="Hỗ trợ khách hàng — mở khung chat">
+      <svg class="chat-hint-bg" viewBox="0 0 190 34" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="chatHintGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#BEF264"/><stop offset=".55" stop-color="#A3E635"/><stop offset="1" stop-color="#6EE7B7"/></linearGradient></defs>
+        <path d="M5 1.5H167L187.5 17 167 32.5H5Q1.5 32.5 1.5 29V5Q1.5 1.5 5 1.5Z" fill="url(#chatHintGrad)" stroke="#0F291E" stroke-width="1.75" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <span class="chat-hint-sheen" aria-hidden="true"></span>
+      <svg class="chat-hint-spark s1" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0l1.6 4.4L12 6 7.6 7.6 6 12 4.4 7.6 0 6l4.4-1.6z" fill="#FF5A36"/></svg>
+      <svg class="chat-hint-spark s2" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0l1.6 4.4L12 6 7.6 7.6 6 12 4.4 7.6 0 6l4.4-1.6z" fill="#047857"/></svg>
+      <svg class="chat-hint-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0116 0v2" fill="none" stroke="#0F291E" stroke-width="2" stroke-linecap="round"/><rect x="2.5" y="13" width="4.5" height="7" rx="2" fill="#0F291E"/><rect x="17" y="13" width="4.5" height="7" rx="2" fill="#0F291E"/><path d="M20 19.5c0 1.4-2 2.5-5 2.5" fill="none" stroke="#0F291E" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span class="chat-hint-text">Hỗ trợ khách hàng</span>
+    </button>
     <button type="button" class="chat-dock-fab" id="chatDockFab" aria-expanded="false" aria-controls="chatDockPanel" title="Mở tin nhắn trực tiếp LOOP">
       <span class="chat-fab-ico" aria-hidden="true">💬</span>
       <span class="chat-fab-label" id="chatDockFabLabel">Tin nhắn</span>
       <span class="chat-fab-badge hidden" id="chatBadge">0</span>
     </button>
+    </div>
   </div>
 
   <!-- Wide Category Showcase Panel (nội dung do app.js dựng từ BOX_CATEGORIES) -->
