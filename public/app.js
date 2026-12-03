@@ -1230,14 +1230,87 @@ async function loadSmartMatchProfile() {
 /* ---- Wide Category Showcase Panel ---- */
 // value = mã danh mục lưu trong DB / server; label = nhãn hiển thị cho người dùng.
 const BOX_CATEGORIES = [
-  { value: 'all', label: 'Tất cả Box', desc: 'Mọi gói đang mở bán gần bạn', img: 'box-cat-all.svg', tone: 'all' },
-  { value: 'Noodle Box', label: 'Mỳ', desc: 'Mỳ trộn, bún, phở, hủ tiếu', img: 'box-cat-noodle.svg', tone: 'noodle' },
-  { value: 'Lunch Box', label: 'Cơm', desc: 'Cơm văn phòng, bento, kimbap', img: 'box-cat-rice.svg', tone: 'rice' },
-  { value: 'Cafe Box', label: 'Nước uống', desc: 'Trà sữa, cà phê, nước ép', img: 'box-cat-drink.svg', tone: 'drink' },
-  { value: 'Bakery Box', label: 'Bánh ngọt', desc: 'Croissant, bánh mì, bánh kem', img: 'box-cat-bakery.svg', tone: 'bakery' },
-  { value: 'Mixed Box', label: 'Box Tổng hợp', desc: 'Combo nhiều món bất ngờ', img: 'box-cat-mixed.svg', tone: 'mixed' },
-  { value: 'Healthy Box', label: 'Healthy', desc: 'Salad, trái cây, món thanh đạm', img: 'box-cat-healthy.svg', tone: 'healthy' }
+  { value: 'all', label: 'Tất cả Box', desc: 'Mọi gói đang mở bán gần bạn', tone: 'all' },
+  { value: 'Noodle Box', label: 'Mỳ', desc: 'Mỳ trộn, bún, phở, hủ tiếu', tone: 'noodle' },
+  { value: 'Lunch Box', label: 'Cơm', desc: 'Cơm văn phòng, bento, kimbap', tone: 'rice' },
+  { value: 'Cafe Box', label: 'Nước uống', desc: 'Trà sữa, cà phê, nước ép', tone: 'drink' },
+  { value: 'Bakery Box', label: 'Bánh ngọt', desc: 'Croissant, bánh mì, bánh kem', tone: 'bakery' },
+  { value: 'Mixed Box', label: 'Box Tổng hợp', desc: 'Combo nhiều món bất ngờ', tone: 'mixed' },
+  { value: 'Healthy Box', label: 'Healthy', desc: 'Salad, trái cây, món thanh đạm', tone: 'healthy' }
 ];
+// Icon minh họa danh mục: SVG inline (không tải file ngoài nên không bao giờ vỡ ảnh).
+// Nét mực #0F291E, stroke 2, bo tròn; khung viewBox 48x48, kích thước do CSS quyết định.
+const CAT_ICON_SVG = {
+  // Túi giấy LOOP đựng bánh mì, rau xanh + hộp quà bất ngờ
+  all: `<path d="M6 6l.9 2.1 2.1.9-2.1.9L6 12l-.9-2.1L3 9l2.1-.9z" fill="#FACC15" stroke-width="1.5"/>
+    <g transform="rotate(-20 16 11.5)"><rect x="13" y="3" width="6" height="17" rx="3" fill="#F5B041"/><path d="M14.5 7.5l3-1.5M14.5 11.5l3-1.5" stroke-width="1.5"/></g>
+    <path d="M24 17c-2-6 1-11 6-12 1 5-1 10-6 12z" fill="#4ADE80"/><path d="M28 18c1-5 6-8 11-7-1 5-5 8-11 7z" fill="#22C55E"/>
+    <path d="M24.5 16l4-8M29 17.5l6-4" stroke-width="1.5"/>
+    <path d="M8 17h32l-2.6 25.2a2 2 0 0 1-2 1.8H12.6a2 2 0 0 1-2-1.8z" fill="#84CC16"/><path d="M8.5 21.5h31"/>
+    <path d="M14 32c0-1.8 1.3-3 3-3 3 0 3 6 6 6 1.7 0 3-1.2 3-3s-1.3-3-3-3c-3 0-3 6-6 6-1.7 0-3-1.2-3-3z" stroke="#FFFFFF" stroke-width="3.5"/>
+    <path d="M14 32c0-1.8 1.3-3 3-3 3 0 3 6 6 6 1.7 0 3-1.2 3-3s-1.3-3-3-3c-3 0-3 6-6 6-1.7 0-3-1.2-3-3z"/>
+    <rect x="30" y="31" width="13" height="12" rx="2" fill="#F472B6"/><path d="M36.5 31v12M30 36h13"/>
+    <path d="M36.5 31c-1-3-4.5-3.6-4.5-1.4 0 1.4 2.5 1.4 4.5 1.4zm0 0c1-3 4.5-3.6 4.5-1.4 0 1.4-2.5 1.4-4.5 1.4z" fill="#FACC15"/>`,
+  // Tô mỳ nóng có đũa, trứng lòng đào, hành lá
+  noodle: `<path d="M14 4c-2 2 2 3.5 0 6M20 3c-2 2 2 3.5 0 6" opacity=".45"/>
+    <path d="M33 3L22 23M39 5L26 24"/>
+    <path d="M7 25c1-4 5-6 9-4 2-3 7-4 10-1 3-2 9-2 12 1 2-.4 3.6 1 3.6 4z" fill="#FDE68A"/>
+    <path d="M10 23.5c2-1.5 4-1.5 6 0" stroke-width="1.5"/>
+    <ellipse cx="32" cy="22" rx="5" ry="3.8" fill="#FFFFFF"/><circle cx="32" cy="22.4" r="2" fill="#FB923C" stroke="none"/>
+    <path d="M17.5 21l1.6-1.4M21.5 21.4l2 .2" stroke="#16A34A"/>
+    <path d="M5 25h38c0 9-8.5 15-19 15S5 34 5 25z" fill="#FB7185"/>
+    <path d="M10 31c4.5 1.6 9.5 1.6 14 0s9.5-1.6 14 0" stroke="#FFE4E6"/>
+    <path d="M17 39.5h14l-1.5 4h-11z" fill="#E11D48"/>`,
+  // Hộp cơm bento: cơm trắng mè đen, mơ muối, trứng cuộn, bông cải, cà rốt
+  rice: `<path d="M7 9.5l33-2.5M8 12.5l32-1"/>
+    <rect x="5" y="13" width="38" height="29" rx="5" fill="#2F8F6B"/>
+    <rect x="8.5" y="16.5" width="31" height="22" rx="3" fill="#FFF7E6"/><path d="M25 16.5v22M25 27h14.5"/>
+    <path d="M10.5 36.5v-8c0-4 2.8-7 6.8-7s6.2 3 6.2 7v8z" fill="#FFFFFF"/>
+    <circle cx="17" cy="25.5" r="2.2" fill="#EF4444"/>
+    <g fill="#0F291E" stroke="none"><ellipse cx="13.5" cy="30" rx="1" ry=".6"/><ellipse cx="19" cy="31.5" rx="1" ry=".6"/><ellipse cx="15.5" cy="34" rx="1" ry=".6"/><ellipse cx="20.5" cy="28" rx="1" ry=".6"/></g>
+    <rect x="27.5" y="19" width="10" height="5.5" rx="2" fill="#FACC15"/><path d="M31 19v5.5M34.5 19v5.5" stroke-width="1.5"/>
+    <circle cx="30.5" cy="32" r="3" fill="#4ADE80"/><circle cx="36.5" cy="32" r="2.6" fill="#FB923C"/>`,
+  // Ly trà sữa đá có ống hút, trân châu và lát cam
+  drink: `<g transform="rotate(14 27 11)"><rect x="25" y="1.5" width="4" height="19" rx="1.5" fill="#F472B6"/></g>
+    <path d="M12 18c0-5.5 5.4-9 12-9s12 3.5 12 9z" fill="#E0F2FE"/>
+    <path d="M12.5 21h23l-3 20.8a2.4 2.4 0 0 1-2.4 2.2H17.9a2.4 2.4 0 0 1-2.4-2.2z" fill="#F5C98B"/>
+    <rect x="10" y="17" width="28" height="4.5" rx="2.2" fill="#FFFFFF"/>
+    <rect x="17" y="27.5" width="5.5" height="5.5" rx="1.2" transform="rotate(-12 19.75 30.25)" fill="#FFFFFF"/>
+    <rect x="25.5" y="28" width="5" height="5" rx="1.2" transform="rotate(10 28 30.5)" fill="#FFFFFF"/>
+    <g fill="#0F291E" stroke="none"><circle cx="19.5" cy="40" r="1.6"/><circle cx="24" cy="40.8" r="1.6"/><circle cx="28.5" cy="40" r="1.6"/><circle cx="21.8" cy="37" r="1.6"/><circle cx="26.2" cy="37" r="1.6"/></g>
+    <circle cx="37.5" cy="22" r="6.5" fill="#FB923C"/><circle cx="37.5" cy="22" r="4.2" fill="#FED7AA" stroke-width="1.2"/>
+    <path d="M37.5 18.2v7.6M33.7 22h7.6M34.8 19.3l5.4 5.4M40.2 19.3l-5.4 5.4" stroke="#FB923C" stroke-width="1.2"/>`,
+  // Bánh sừng bò vàng giòn + bánh kem dâu
+  bakery: `<path d="M8 12l.9 2.1 2.1.9-2.1.9L8 18l-.9-2.1L5 15l2.1-.9z" fill="#FACC15" stroke-width="1.5"/>
+    <path d="M24 26.5h18V40a2 2 0 0 1-2 2H26a2 2 0 0 1-2-2z" fill="#FBCFE8"/><path d="M24 34h18" stroke="#F472B6"/>
+    <path d="M24 26.5c0-3 1.8-5 4.2-5h9.6c2.4 0 4.2 2 4.2 5 0 1.6-1.2 2.6-2.4 2.6-1.4 0-1.9-1.4-2.9-1.4s-1.5 1.4-2.9 1.4-1.9-1.4-2.9-1.4-1.5 1.4-2.9 1.4c-1.2 0-2.4-1-2.4-2.6z" fill="#FFFFFF"/>
+    <path d="M33 21.5c-2.8 0-4.2-2.6-3.3-4.8.8-1.7 5.8-1.7 6.6 0 .9 2.2-.5 4.8-3.3 4.8z" fill="#EF4444"/><path d="M31 15.8l2 1.2 2-1.2" stroke="#16A34A"/>
+    <g fill="#FEF08A" stroke="none"><circle cx="32" cy="18.2" r=".55"/><circle cx="34" cy="18.5" r=".55"/><circle cx="33" cy="20" r=".55"/></g>
+    <path d="M9 30c-4 0-6.5 4.5-5 9 2.4 1 5.4 0 7.4-2.4z" fill="#F59E0B"/><path d="M25 30c4 0 6.5 4.5 5 9-2.4 1-5.4 0-7.4-2.4z" fill="#F59E0B"/>
+    <ellipse cx="17" cy="33.5" rx="8.5" ry="7.5" fill="#FBBF24"/><path d="M12.5 27.5c1.2 3.5 1.2 8.5 0 12M21.5 27.5c-1.2 3.5-1.2 8.5 0 12"/>`,
+  // Hộp combo mở nắp tỏa sao, chứa bánh mì, táo, nước
+  mixed: `<path d="M42 3l1 2.4 2.4 1-2.4 1L42 9.8l-1-2.4-2.4-1 2.4-1z" fill="#FACC15" stroke-width="1.5"/>
+    <path d="M44 28l.7 1.7 1.7.7-1.7.7-.7 1.7-.7-1.7-1.7-.7 1.7-.7z" fill="#FDE047" stroke-width="1.5"/>
+    <path d="M4 30l.7 1.7 1.7.7-1.7.7L4 34.8l-.7-1.7-1.7-.7 1.7-.7z" fill="#FDE047" stroke-width="1.5"/>
+    <path d="M5.5 15.5l23.5-8 2.3 6.6-23.6 8z" fill="#F472B6"/>
+    <ellipse cx="17" cy="23" rx="6.5" ry="4" fill="#FBBF24"/><path d="M14 21.5l1.5 2.5M18 20.5l1.5 2.5" stroke-width="1.5"/>
+    <rect x="32" y="12" width="5.5" height="12" rx="1.6" fill="#38BDF8"/><path d="M33 12V9.5h3.5V12" fill="#FFFFFF"/>
+    <circle cx="27.5" cy="21.5" r="4.5" fill="#EF4444"/><path d="M27.5 17c.4-1.8 1.8-3 3.6-3"/>
+    <rect x="7" y="23.5" width="34" height="5" rx="1.6" fill="#84CC16"/>
+    <path d="M9 28.5h30V40a2 2 0 0 1-2 2H11a2 2 0 0 1-2-2z" fill="#A3E635"/>
+    <rect x="21.5" y="23.5" width="5" height="18.5" fill="#FACC15"/>`,
+  // Tô salad rau xanh, cà chua bi, bơ, cam, việt quất
+  healthy: `<path d="M42 5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1L39 8l2.1-.9z" fill="#FACC15" stroke-width="1.5"/>
+    <path d="M7 24c-1.5-6 2.5-10.5 8-11 .5 5.5-2.5 9.5-8 11z" fill="#4ADE80"/>
+    <path d="M15 23c-.5-7 4.5-11.5 10-12 .5 6.5-3.5 10.5-10 12z" fill="#22C55E"/>
+    <path d="M31 23c.5-5.5 5.5-9 11-8.5-.5 5.5-4.5 8.5-11 8.5z" fill="#86EFAC"/>
+    <path d="M26.5 23.5c-3 0-5-2.2-5-5 0-4 2.8-8 5-8s5 4 5 8c0 2.8-2 5-5 5z" fill="#BEF264"/><circle cx="26.5" cy="18.8" r="2.3" fill="#A16207"/>
+    <circle cx="13.5" cy="22" r="3.2" fill="#EF4444"/><path d="M12.5 19.2l1-1.2 1 1.2" stroke="#16A34A" stroke-width="1.5"/>
+    <circle cx="36" cy="22" r="3" fill="#EF4444"/><circle cx="20" cy="22.6" r="2.2" fill="#FB923C"/><circle cx="32" cy="23.2" r="1.8" fill="#6366F1"/>
+    <path d="M4 24h40c0 10-9 17-20 17S4 34 4 24z" fill="#5EEAD4"/>
+    <path d="M10 30c4.5 1.6 9.5 1.6 14 0s9.5-1.6 14 0" stroke="#F0FDFA"/><path d="M17 41h14"/>`
+};
+const catIconSvg = (c) => `<svg class="cat-ico" viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="#0F291E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" shape-rendering="geometricPrecision" aria-hidden="true" focusable="false">${CAT_ICON_SVG[c?.tone] || CAT_ICON_SVG.all}</svg>`;
 const CAT_FALLBACK_IMG = {
   'Noodle Box': '/assets/box-cat-noodle.svg',
   'Lunch Box': '/assets/lunch-box.svg',
@@ -1253,7 +1326,6 @@ function foodImg(src, category, alt, cls = '') {
 }
 const catInfo = (value) => BOX_CATEGORIES.find((c) => c.value === value);
 const catLabel = (value) => catInfo(value)?.label || value;
-const catImgSrc = (c) => `/assets/${c.img}`;
 let catPanelOpener = null;
 
 function categoryCount(value) {
@@ -1263,7 +1335,11 @@ function categoryCount(value) {
 
 function updateCategoryUI() {
   const cur = catInfo($('#filterCategory').value) || BOX_CATEGORIES[0];
-  $('#catTriggerIcon').src = catImgSrc(cur);
+  const triggerIcon = $('#catTriggerIcon');
+  if (triggerIcon.dataset.tone !== cur.tone) {
+    triggerIcon.dataset.tone = cur.tone;
+    triggerIcon.innerHTML = catIconSvg(cur);
+  }
   $('#catTriggerLabel').textContent = cur.label;
   $('#catTriggerCount').textContent = categoryCount(cur.value);
   $$('#catGrid .cat-card').forEach((card) => {
@@ -1276,7 +1352,7 @@ function renderCategoryGrid() {
   $('#catGrid').innerHTML = BOX_CATEGORIES.map((c) => `
     <button type="button" class="cat-card${c.value === 'all' ? ' cat-card--all' : ''}${c.value === selected ? ' is-selected' : ''}"
       role="option" aria-selected="${c.value === selected}" data-cat="${esc(c.value)}" data-tone="${c.tone}">
-      <span class="cat-art"><img src="${catImgSrc(c)}" alt="" /></span>
+      <span class="cat-art">${catIconSvg(c)}</span>
       <span class="cat-card-text">
         <span class="cat-card-name">${esc(c.label)}</span>
         <span class="cat-card-desc">${esc(c.desc)}</span>
@@ -1471,8 +1547,8 @@ function renderHomeCategories() {
       const count = homeCategoryCount(c.value);
       const countLabel = state.homeBoxes ? `${count} sản phẩm` : 'Đang đếm...';
       return `
-      <button type="button" class="home-cat${c.value === selected ? ' is-selected' : ''}" role="listitem" data-home-cat="${esc(c.value)}" aria-pressed="${c.value === selected}">
-        <span class="home-cat-art"><img src="${catImgSrc(c)}" alt="" /></span>
+      <button type="button" class="home-cat${c.value === selected ? ' is-selected' : ''}" role="listitem" data-home-cat="${esc(c.value)}" data-tone="${c.tone}" aria-pressed="${c.value === selected}">
+        <span class="home-cat-art">${catIconSvg(c)}</span>
         <span class="home-cat-name">${esc(c.label)}</span>
         <span class="home-cat-desc">${esc(c.desc)}</span>
         <span class="home-cat-count">${countLabel}</span>

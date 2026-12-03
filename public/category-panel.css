@@ -20,7 +20,8 @@
 .cat-trigger:active { transform: scale(0.96); }
 .cat-trigger[aria-expanded="true"] { border-color: var(--lime); box-shadow: 0 0 0 3px rgba(132, 204, 22, 0.22); }
 .cat-trigger:focus-visible { outline: 3px solid rgba(132, 204, 22, 0.55); outline-offset: 2px; }
-.cat-trigger-icon { width: 34px; height: 34px; border-radius: 50%; background: #E8F7F0; padding: 3px; flex: none; }
+.cat-trigger-icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #E8F7F0; flex: none; overflow: hidden; }
+.cat-trigger-icon .cat-ico { display: block; width: 26px; height: 26px; }
 .cat-trigger-label { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cat-trigger-count {
   min-width: 26px;
@@ -142,10 +143,13 @@
   margin-bottom: 6px;
   border-radius: 50%;
   background: var(--tone);
+  border: 0;
+  padding: 0;
+  overflow: hidden;
   flex: none;
 }
 .cat-card--all .cat-art { margin-bottom: 0; }
-.cat-art img { width: 66px; height: 66px; transition: transform 0.22s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.cat-art .cat-ico { display: block; width: 44px; height: 44px; flex: none; transition: transform 0.22s cubic-bezier(0.3, 1.5, 0.5, 1); }
 .cat-card-name { display: block; font-size: 1.05rem; font-weight: 800; }
 .cat-card-desc { display: block; font-size: 0.82rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .cat-badge {
@@ -191,7 +195,7 @@
   border-color: #7FA2F7;
   box-shadow: 0 6px 10px rgba(20, 36, 30, 0.08), 0 18px 34px rgba(20, 36, 30, 0.14);
 }
-.cat-card:hover .cat-art img { transform: scale(1.08) rotate(-3deg); }
+.cat-card:hover .cat-art .cat-ico { transform: scale(1.08) rotate(-3deg); }
 .cat-card:focus-visible { outline: 3px solid rgba(47, 98, 240, 0.4); outline-offset: 2px; }
 
 /* Active: lún xuống như nút vật lý, viền xanh điện + quầng sáng */
@@ -200,7 +204,7 @@
   border-color: #2F62F0;
   box-shadow: 0 0 0 4px rgba(47, 98, 240, 0.2), 0 1px 2px rgba(20, 36, 30, 0.1);
 }
-.cat-card:active .cat-art img { transform: scale(1.02) rotate(-1deg); }
+.cat-card:active .cat-art .cat-ico { transform: scale(1.02) rotate(-1deg); }
 
 /* Selected */
 .cat-card.is-selected {
@@ -224,14 +228,14 @@
   .cat-panel-title h2 { font-size: 1.2rem; }
   .cat-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; padding: 16px 14px 22px; }
   .cat-art { width: 68px; height: 68px; }
-  .cat-art img { width: 52px; height: 52px; }
+  .cat-art .cat-ico { width: 44px; height: 44px; }
   .cat-card-desc { white-space: normal; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .cat-overlay, .cat-panel, .cat-overlay.is-closing, .cat-overlay.is-closing .cat-panel,
   .cat-card.is-selected .cat-check { animation: none !important; }
-  .cat-card, .cat-art img, .cat-trigger, .cat-trigger-arrow, .cat-close { transition: none !important; }
+  .cat-card, .cat-art .cat-ico, .cat-trigger, .cat-trigger-arrow, .cat-close { transition: none !important; }
   .cat-card:hover, .cat-card:active { transform: none; }
-  .cat-card:hover .cat-art img, .cat-card:active .cat-art img { transform: none; }
+  .cat-card:hover .cat-art .cat-ico, .cat-card:active .cat-art .cat-ico { transform: none; }
 }

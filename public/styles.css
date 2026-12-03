@@ -3407,20 +3407,36 @@ th {
 }
 
 .home-cat-art {
-  width: 64px;
-  height: 64px;
+  width: 56px;
+  height: 56px;
   border-radius: 16px;
-  background: #f0fdf4;
+  background: var(--home-cat-tone, #f0fdf4);
   display: grid;
   place-items: center;
   overflow: hidden;
   margin-bottom: 4px;
 }
 
-.home-cat-art img {
-  width: 54px;
-  height: 54px;
-  object-fit: contain;
+/* Icon SVG inline (app.js CAT_ICON_SVG): vector nên sắc nét trên Retina */
+.home-cat-art .cat-ico {
+  display: block;
+  width: 38px;
+  height: 38px;
+  transition: transform 0.22s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.home-cat:hover .home-cat-art .cat-ico { transform: scale(1.08) rotate(-3deg); }
+
+.home-cat[data-tone='noodle']  { --home-cat-tone: #FFE9A8; }
+.home-cat[data-tone='rice']    { --home-cat-tone: #C9F2DE; }
+.home-cat[data-tone='drink']   { --home-cat-tone: #CDE6FF; }
+.home-cat[data-tone='bakery']  { --home-cat-tone: #FFD9C2; }
+.home-cat[data-tone='mixed']   { --home-cat-tone: #E9DBFF; }
+.home-cat[data-tone='healthy'] { --home-cat-tone: #DDF3B8; }
+
+@media (prefers-reduced-motion: reduce) {
+  .home-cat-art .cat-ico { transition: none; }
+  .home-cat:hover .home-cat-art .cat-ico { transform: none; }
 }
 
 .home-cat-name {
