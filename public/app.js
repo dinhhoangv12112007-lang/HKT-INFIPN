@@ -899,7 +899,7 @@ async function navigateMainNav(navKey, opts = {}) {
     await goHome();
     return;
   }
-  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#storeDetailModal', '#contactSellerModal', '#legalModal', '#authModal'].forEach((sel) => {
+  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#storeDetailModal', '#contactSellerModal', '#legalModal', '#authModal', '#tier2TransferModal'].forEach((sel) => {
     const el = $(sel);
     if (el) el.classList.add('hidden');
   });
@@ -3450,6 +3450,155 @@ function switchRescuerTab(tab) {
 }
 
 /* ==================== VIEW 2: STORE ==================== */
+/* ==================== TẦNG 2: CHUYỂN KHO CHĂN NUÔI 1 CHẠM (Phiên 8A) ==================== */
+const T2_REFUND_PER_KG = 1500;
+const fmtKg = (v) => `${(Math.round((Number(v) || 0) * 10) / 10).toLocaleString('vi-VN')} kg`;
+
+async function loadTier2Wallet(storeId) {
+  try {
+    state.t2 = await api(`/api/tier2/overview?storeId=${encodeURIComponent(storeId)}`);
+  } catch {
+    state.t2 = null;
+  }
+  renderTier2Wallet();
+}
+
+// Lô đang gom (chưa chốt) ở quận của quán
+function t2CurrentBatch() {
+  const district = state.t2?.storeWallet?.district;
+  const list = state.t2?.batches || [];
+  return list.find((b) => b.district === district && b.status !== 'claimed') || null;
+}
+
+function renderTier2Wallet({ pulse = false } = {}) {
+  const card = $('#t2WalletCard');
+  if (!card) return;
+  const w = state.t2?.storeWallet;
+  card.classList.toggle('hidden', !w);
+  if (!w) return;
+  const rate = state.t2?.pricing?.refundPerKg || T2_REFUND_PER_KG;
+  $('#t2RefundRate').textContent = fmtVnd(rate);
+  animateCount($('#t2RecycledKg'), w.recycledKg, fmtKg);
+  animateCount($('#t2RefundVnd'), w.refundVnd, fmtVnd);
+  $('#t2ZeroBadge').classList.toggle('hidden', !w.zeroWastePartner);
+  const batch = t2CurrentBatch();
+  const pct = batch ? batch.progressPct : 0;
+  $('#t2BatchCode').textContent = batch ? batch.code : '—';
+  $('#t2BatchDistrict').textContent = batch ? batch.clusterName : `Cụm ${w.district || ''}`;
+  $('#t2BatchBar').style.width = `${pct}%`;
+  $('#t2BatchProgress').setAttribute('aria-valuenow', String(pct));
+  $('#t2BatchKg').textContent = batch
+    ? `${fmtKg(batch.totalKg).replace(' kg', '')} / ${batch.targetKg} kg${batch.status === 'ready' ? ' · Sẵn sàng giao' : ''}`
+    : 'Lô mới mở khi có lượt chuyển';
+  if (pulse) replayAnimation(card, 't2-pulse');
+}
+
+function t2BoxActionsHtml(b, recycled) {
+  if (recycled) return '<span class="t2-done-pill">♻️ Đã chuyển Tầng 2</span>';
+  return `
+    <button class="btn btn-outline btn-sm" data-toggle-box="${b.id}" data-next-status="${b.status === 'active' ? 'paused' : 'active'}">
+      ${b.status === 'active' ? 'Tạm ẩn' : 'Mở lại'}
+    </button>
+    <button type="button" class="btn btn-sm t2-open-btn" data-t2-open="${b.id}">♻️ Chuyển Kho Chăn Nuôi (Tầng 2)</button>`;
+}
+
+function syncTier2Form() {
+  const kg = Number($('#t2WeightInput').value);
+  const validKg = Number.isFinite(kg) && kg >= 0.1 && kg <= 200;
+  const cat = $('#tier2TransferForm').querySelector('input[name="t2Category"]:checked');
+  const ready = validKg && cat && $('#t2BioSafeCheck').checked && $('#t2BrandCheck').checked;
+  const rate = state.t2?.pricing?.refundPerKg || T2_REFUND_PER_KG;
+  $('#t2Estimate').innerHTML = `Hoàn vốn dự kiến: <b class="mono">${esc(fmtVnd(validKg ? Math.round(Math.round(kg * 10) / 10 * rate) : 0))}</b>`;
+  $('#t2SubmitBtn').disabled = !ready || state.t2Busy;
+}
+
+function openTier2Modal(boxId) {
+  const box = state.t2Boxes?.get(boxId);
+  if (!box) return;
+  bindTier2Events();
+  state.t2BoxId = boxId;
+  const form = $('#tier2TransferForm');
+  form.reset();
+  $('#t2Error').classList.add('hidden');
+  const batch = t2CurrentBatch();
+  $('#t2ModalBox').textContent = `${box.title} · gom vào ${batch ? `lô ${batch.code} (${batch.clusterName})` : `lô mới ${state.t2?.storeWallet?.district ? `Cụm ${state.t2.storeWallet.district}` : ''}`}`;
+  syncTier2Form();
+  $('#tier2TransferModal').classList.remove('hidden');
+  setTimeout(() => $('#t2WeightInput')?.focus(), 30);
+}
+
+function closeTier2Modal() {
+  $('#tier2TransferModal')?.classList.add('hidden');
+  state.t2BoxId = null;
+}
+
+async function submitTier2Transfer(e) {
+  e.preventDefault();
+  if (state.t2Busy || !state.t2BoxId) return;
+  const form = $('#tier2TransferForm');
+  const cat = form.querySelector('input[name="t2Category"]:checked');
+  const errEl = $('#t2Error');
+  errEl.classList.add('hidden');
+  state.t2Busy = true;
+  syncTier2Form();
+  const btn = $('#t2SubmitBtn');
+  btn.textContent = '⏳ Đang chuyển…';
+  const boxId = state.t2BoxId;
+  try {
+    const res = await api(`/api/store/boxes/${boxId}/transfer-tier2`, {
+      method: 'POST',
+      body: {
+        weightKg: Number($('#t2WeightInput').value),
+        category: cat?.value,
+        bioSafeChecked: $('#t2BioSafeCheck').checked,
+        brandRemovedChecked: $('#t2BrandCheck').checked
+      }
+    });
+    // Cập nhật ngay ví + lô gom của quận, không chờ tải lại
+    if (state.t2) {
+      state.t2.storeWallet = res.wallet;
+      state.t2.stats = res.stats;
+      const i = state.t2.batches.findIndex((b) => b.id === res.batch.id);
+      if (i >= 0) state.t2.batches[i] = res.batch;
+      else state.t2.batches.push(res.batch);
+    }
+    renderTier2Wallet({ pulse: true });
+    const item = document.querySelector(`[data-t2-item="${boxId}"]`);
+    if (item) {
+      item.classList.add('is-recycled');
+      item.querySelector('.t2-box-actions').innerHTML = t2BoxActionsHtml({ id: boxId }, true);
+      const meta = item.querySelector('.t2-box-info .muted');
+      if (meta) meta.textContent = meta.textContent.replace(/Còn \d+\//, `Còn ${res.box.quantityLeft}/`);
+      replayAnimation(item, 't2-flash');
+    }
+    closeTier2Modal();
+    toast(`♻️ +${fmtVnd(res.refundVnd)} vào Ví Hoàn Vốn Xanh · Lô ${res.batch.code}: ${fmtKg(res.batch.totalKg)}/${res.batch.targetKg} kg`);
+  } catch (err) {
+    errEl.textContent = err.message || 'Không chuyển được, vui lòng thử lại.';
+    errEl.classList.remove('hidden');
+  } finally {
+    state.t2Busy = false;
+    btn.textContent = '♻️ Xác nhận chuyển Tầng 2';
+    syncTier2Form();
+  }
+}
+
+function bindTier2Events() {
+  if (state.t2Bound) return;
+  state.t2Bound = true;
+  const modal = $('#tier2TransferModal');
+  const form = $('#tier2TransferForm');
+  form.addEventListener('input', syncTier2Form);
+  form.addEventListener('change', syncTier2Form);
+  form.addEventListener('submit', submitTier2Transfer);
+  $('#closeTier2ModalBtn').addEventListener('click', closeTier2Modal);
+  modal.querySelector('[data-t2-close]').addEventListener('click', closeTier2Modal);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeTier2Modal(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeTier2Modal();
+  });
+}
+
 async function loadStoreWorkspace(selectedId) {
   const url = selectedId ? `/api/store/dashboard?storeId=${selectedId}` : '/api/store/dashboard';
   const data = await api(url);
@@ -3466,6 +3615,8 @@ async function loadStoreWorkspace(selectedId) {
     $('#storeBoxesList').innerHTML = empty;
     $('#storeBiMetrics').innerHTML = '';
     $('#storeBiCharts').innerHTML = empty;
+    state.t2 = null;
+    renderTier2Wallet();
     return;
   }
 
@@ -3502,6 +3653,11 @@ async function loadStoreWorkspace(selectedId) {
     b.addEventListener('click', () => verifyQrCode(b.dataset.quickVerify));
   });
 
+  // Phiên 8A: ví hoàn vốn + lô gom Tầng 2 của quán (lỗi thì vẫn vẽ phần còn lại)
+  await loadTier2Wallet(data.activeStore.id);
+  state.t2Boxes = new Map(data.boxes.map((b) => [b.id, b]));
+  const recycledIds = new Set(state.t2?.storeWallet?.recycledBoxIds || []);
+
   // Store Boxes
   const boxesEl = $('#storeBoxesList');
   boxesEl.innerHTML =
@@ -3510,15 +3666,13 @@ async function loadStoreWorkspace(selectedId) {
       : data.boxes
           .map(
             (b) => `
-          <div class="compact-item">
+          <div class="compact-item t2-box-item${recycledIds.has(b.id) ? ' is-recycled' : ''}" data-t2-item="${b.id}">
             ${foodImg(b.imageUrl, b.category, b.title, 'compact-thumb')}
-            <div style="flex:1">
+            <div class="t2-box-info">
               <strong>${esc(b.title)}</strong><br>
               <span class="muted">${esc(catLabel(b.category))} · ${fmtVnd(b.rescuePrice)} · Còn ${Math.min(b.quantityLeft, b.quantityTotal)}/${b.quantityTotal} · ${esc(b.pickupStart)}–${esc(b.pickupEnd)}</span>
             </div>
-            <button class="btn btn-outline btn-sm" data-toggle-box="${b.id}" data-next-status="${b.status === 'active' ? 'paused' : 'active'}">
-              ${b.status === 'active' ? 'Tạm ẩn' : 'Mở lại'}
-            </button>
+            <div class="t2-box-actions">${t2BoxActionsHtml(b, recycledIds.has(b.id))}</div>
           </div>`
           )
           .join('');
@@ -3532,6 +3686,9 @@ async function loadStoreWorkspace(selectedId) {
       toast('Đã cập nhật trạng thái gói.');
       loadStoreWorkspace($('#storeSelector').value);
     });
+  });
+  $$('[data-t2-open]').forEach((b) => {
+    b.addEventListener('click', () => openTier2Modal(Number(b.dataset.t2Open)));
   });
 
   // Business Intelligence

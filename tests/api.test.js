@@ -1519,3 +1519,107 @@ test('Community & Admin Moderation E2E + Security', async () => {
   }
   assert.deepEqual(listUploads().filter((f) => !uploadsBefore.has(f) && f.startsWith('community-')), [], 'Không còn file ảnh test trong uploads/');
 });
+test('Tier 2 Phiên 8A: overview seed, 1-touch transfer + wallet, KYB, dispatch valve, claim with capacity', async () => {
+  const login = async (email) => (await req('/api/auth/login', { method: 'POST', body: { email, password: 'loop2026' } })).data.token;
+  const storeToken = await login('store@loop.dn');
+  const store2Token = await login('store2@loop.dn');
+  const buyerToken = await login('rescuer2@loop.dn');
+  const adminToken = await login('admin@loop.dn');
+
+  // Seed demo Đà Nẵng
+  const guest = await req('/api/tier2/overview');
+  assert.equal(guest.status, 200);
+  const codes = guest.data.batches.map((b) => b.code);
+  for (const c of ['#LP-HC04', '#LP-ST02', '#LP-LC05']) assert.ok(codes.includes(c), `thiếu lô ${c}`);
+  const hc04 = guest.data.batches.find((b) => b.code === '#LP-HC04');
+  assert.equal(hc04.totalKg, hc04.starchKg + hc04.veggieKg + hc04.organicKg);
+  assert.equal(hc04.pricePerKg, 3800);
+  assert.equal(hc04.loopFeePct, 15);
+  assert.ok(['b2b_marketplace', 'internal_farm'].includes(hc04.dispatchMode));
+  assert.equal(guest.data.kyb.status, 'none');
+  assert.equal(guest.data.storeWallet, null);
+  assert.ok(guest.data.stats.mealsRescuedTier1 >= 1420);
+
+  // Chọn 1 gói đang bán của quán
+  const dash = await req('/api/store/dashboard', { token: storeToken });
+  const box = dash.data.boxes.find((b) => b.status === 'active' && b.quantityLeft > 0) || dash.data.boxes[0];
+  assert.ok(box, 'cửa hàng demo phải có gói');
+  const before = await req(`/api/tier2/overview?storeId=${box.storeId}`, { token: storeToken });
+  assert.ok(before.data.storeWallet);
+  const district = before.data.storeWallet.district;
+  const kgBefore = before.data.batches.filter((b) => b.district === district && b.status !== 'claimed').reduce((s, b) => s + b.totalKg, 0);
+
+  const url = `/api/store/boxes/${box.id}/transfer-tier2`;
+  const good = { weightKg: 4.5, category: 'starch', bioSafeChecked: true, brandRemovedChecked: true };
+  assert.equal((await req(url, { method: 'POST', body: good })).status, 401);
+  assert.equal((await req(url, { method: 'POST', token: buyerToken, body: good })).status, 403);
+  assert.equal((await req(url, { method: 'POST', token: store2Token, body: good })).status, 403, 'quán khác không chuyển được (anti-IDOR)');
+  assert.equal((await req(url, { method: 'POST', token: storeToken, body: { ...good, bioSafeChecked: false } })).status, 400);
+  assert.equal((await req(url, { method: 'POST', token: storeToken, body: { ...good, brandRemovedChecked: undefined } })).status, 400);
+  assert.equal((await req(url, { method: 'POST', token: storeToken, body: { ...good, category: 'meat' } })).status, 400);
+  assert.equal((await req(url, { method: 'POST', token: storeToken, body: { ...good, weightKg: 0 } })).status, 400);
+  assert.equal((await req(url, { method: 'POST', token: storeToken, body: { ...good, weightKg: 999 } })).status, 400);
+  assert.equal((await req('/api/store/boxes/999999/transfer-tier2', { method: 'POST', token: storeToken, body: good })).status, 404);
+
+  const ok = await req(url, { method: 'POST', token: storeToken, body: good });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal(ok.data.box.status, 'tier2_recycled');
+  assert.equal(ok.data.box.quantityLeft, 0);
+  assert.equal(ok.data.refundVnd, 4.5 * 1500);
+  assert.equal(ok.data.wallet.refundVnd, before.data.storeWallet.refundVnd + 6750);
+  assert.equal(ok.data.wallet.recycledKg, Math.round((before.data.storeWallet.recycledKg + 4.5) * 10) / 10);
+  assert.ok(ok.data.wallet.zeroWastePartner);
+  assert.ok(ok.data.wallet.recycledBoxIds.includes(box.id));
+  assert.equal(ok.data.batch.district, district);
+  assert.equal(ok.data.stats.feedRecycledKgTier2, Math.round((before.data.stats.feedRecycledKgTier2 + 4.5) * 10) / 10);
+  const after = await req(`/api/tier2/overview?storeId=${box.storeId}`, { token: storeToken });
+  const kgAfter = after.data.batches.filter((b) => b.district === district && b.status !== 'claimed').reduce((s, b) => s + b.totalKg, 0);
+  assert.equal(Math.round((kgAfter - kgBefore) * 10) / 10, 4.5);
+  assert.equal((await req(url, { method: 'POST', token: storeToken, body: good })).status, 409, 'không chuyển trùng');
+  // Tầng 1 không còn bán gói đó
+  const dbBox = (await req('/api/store/dashboard', { token: storeToken })).data.boxes.find((b) => b.id === box.id);
+  assert.equal(dbBox.status, 'sold_out');
+
+  // KYB: chưa duyệt thì không chốt được lô
+  assert.equal((await req('/api/tier2/batches/LP-LC05/claim', { method: 'POST', token: buyerToken })).status, 403);
+  assert.equal((await req('/api/kyb/apply', { method: 'POST', token: buyerToken, body: { farmName: 'AB' } })).status, 400);
+  const apply = await req('/api/kyb/apply', {
+    method: 'POST', token: buyerToken,
+    body: { farmName: 'Trại Thử Nghiệm Hòa Khánh', district: 'Liên Chiểu', livestockType: 'Heo', dailyCapacityKg: 250 }
+  });
+  assert.equal(apply.status, 201);
+  assert.equal(apply.data.profile.status, 'pending');
+  assert.equal((await req('/api/kyb/apply', { method: 'POST', token: buyerToken, body: { farmName: 'Trại X', district: 'Y', livestockType: 'Z', dailyCapacityKg: 50 } })).status, 409);
+  assert.equal((await req('/api/admin/kyb', { token: buyerToken })).status, 403);
+  const kybList = await req('/api/admin/kyb?status=pending', { token: adminToken });
+  assert.equal(kybList.status, 200);
+  assert.ok(kybList.data.profiles.some((p) => p.farmName === 'Trại Gia Cầm & Ruồi Lính Đen Điện Bàn'));
+  const pid = apply.data.profile.id;
+  assert.equal((await req(`/api/admin/kyb/${pid}/review`, { method: 'POST', token: adminToken, body: { decision: 'rejected', note: 'x' } })).status, 400);
+  assert.equal((await req(`/api/admin/kyb/${pid}/review`, { method: 'POST', token: adminToken, body: { decision: 'approved' } })).status, 200);
+  assert.equal((await req(`/api/admin/kyb/${pid}/review`, { method: 'POST', token: adminToken, body: { decision: 'approved' } })).status, 409);
+  assert.equal((await req('/api/tier2/overview', { token: buyerToken })).data.kyb.status, 'approved');
+
+  // Van điều tiết: chỉ admin; lô nội bộ thì hộ chăn nuôi không chốt được
+  assert.equal((await req('/api/tier2/batches/LP-ST02/dispatch-mode', { method: 'POST', token: storeToken, body: { mode: 'b2b_marketplace' } })).status, 403);
+  assert.equal((await req('/api/tier2/batches/LP-ST02/dispatch-mode', { method: 'POST', token: adminToken, body: { mode: 'bogus' } })).status, 400);
+  assert.equal((await req('/api/tier2/batches/LP-ST02/dispatch-mode', { method: 'POST', token: adminToken, body: { mode: 'internal_farm' } })).status, 200);
+  assert.equal((await req('/api/tier2/batches/LP-ST02/claim', { method: 'POST', token: buyerToken })).status, 409);
+  const open = await req('/api/tier2/batches/%23LP-LC05/dispatch-mode', { method: 'POST', token: adminToken, body: { mode: 'b2b_marketplace' } });
+  assert.equal(open.status, 200);
+  const claim = await req('/api/tier2/batches/LP-LC05/claim', { method: 'POST', token: buyerToken });
+  assert.equal(claim.status, 200, JSON.stringify(claim.data));
+  assert.equal(claim.data.batch.status, 'claimed');
+  assert.equal(claim.data.invoice.totalVnd, Math.round(claim.data.batch.totalKg * 3800));
+  assert.equal(claim.data.invoice.loopFeeVnd, Math.round(claim.data.invoice.totalVnd * 0.15));
+  assert.equal((await req('/api/tier2/batches/LP-LC05/claim', { method: 'POST', token: buyerToken })).status, 409);
+  assert.equal((await req('/api/tier2/batches/LP-LC05/dispatch-mode', { method: 'POST', token: adminToken, body: { mode: 'internal_farm' } })).status, 409);
+  // Hạn mức 250 kg/ngày: 95 kg (LC05) + ~115 kg (HC04) còn vừa, thêm ~80 kg (ST02) thì vượt
+  const hc = await req('/api/tier2/batches/LP-HC04/claim', { method: 'POST', token: buyerToken });
+  assert.equal(hc.status, 200, JSON.stringify(hc.data));
+  await req('/api/tier2/batches/LP-ST02/dispatch-mode', { method: 'POST', token: adminToken, body: { mode: 'b2b_marketplace' } });
+  const over = await req('/api/tier2/batches/LP-ST02/claim', { method: 'POST', token: buyerToken });
+  assert.equal(over.status, 400, 'vượt hạn mức kg/ngày');
+  assert.ok(over.data.error.includes('hạn mức'));
+  assert.equal((await req('/api/tier2/batches/LP-NOPE/claim', { method: 'POST', token: buyerToken })).status, 404);
+});

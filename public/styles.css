@@ -9468,3 +9468,181 @@ html:has(#loopSplash:not(.is-leaving)) { overflow: hidden; }
 @media (min-width: 761px) and (max-width: 840px) {
   .chat-dock-panel, .chat-dock.is-expanded .chat-dock-panel { width: calc(100vw - 56px); }
 }
+
+
+/* ==================== TẦNG 2: VÍ HOÀN VỐN XANH + CHUYỂN KHO CHĂN NUÔI (Phiên 8A, Luminous Urban Eco-Graffiti Pop) ==================== */
+/* Token --cm-primary/--cm-lime/--cm-coral/--cm-ink lấy từ :root (Phiên 7A). */
+.t2-wallet {
+  position: relative;
+  margin: 14px 0;
+  padding: 14px 16px;
+  border: 1.5px solid var(--cm-ink);
+  border-radius: 16px;
+  background:
+    radial-gradient(circle, rgba(15, 41, 30, 0.10) 1px, transparent 1.3px) 0 0 / 20px 20px,
+    linear-gradient(135deg, #F7FEE7 0%, #ECFDF5 60%, #FFF7ED 100%);
+  box-shadow: 4px 4px 0 var(--cm-primary);
+  color: var(--cm-ink);
+  min-width: 0;
+}
+.t2-wallet-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.t2-wallet-ico {
+  display: grid; place-items: center; flex: 0 0 auto;
+  width: 40px; height: 40px; border-radius: 12px;
+  background: var(--cm-lime); border: 1.5px solid var(--cm-ink); box-shadow: 2px 2px 0 var(--cm-ink);
+  font-size: 1.2rem;
+}
+.t2-wallet-head > div { display: flex; flex-direction: column; min-width: 0; flex: 1 1 200px; }
+.t2-wallet-title { font-size: 1rem; font-weight: 800; letter-spacing: -0.01em; }
+.t2-wallet-sub { font-size: 0.8rem; color: #335c4b; }
+.t2-zero-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 5px 10px; border-radius: 999px;
+  background: var(--cm-ink); color: var(--cm-lime);
+  border: 1.5px solid var(--cm-ink); box-shadow: 2px 2px 0 var(--cm-coral);
+  font-size: 0.76rem; font-weight: 800; white-space: nowrap; transform: rotate(-2deg);
+}
+.t2-wallet-kpis { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; margin-top: 12px; }
+.t2-kpi {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+  padding: 10px 12px; border-radius: 12px;
+  background: #fff; border: 1.5px solid var(--cm-ink);
+}
+.t2-kpi-lime { background: var(--cm-lime); }
+.t2-kpi-label { font-size: 0.74rem; font-weight: 700; color: #335c4b; }
+.t2-kpi-lime .t2-kpi-label { color: var(--cm-ink); }
+.t2-kpi-val { font-size: 1.25rem; font-weight: 800; color: var(--cm-ink); line-height: 1.15; }
+.t2-kpi-note { font-size: 0.74rem; font-weight: 700; color: var(--cm-primary); }
+.t2-progress {
+  height: 12px; border-radius: 999px; overflow: hidden;
+  background: #ECFDF5; border: 1.5px solid var(--cm-ink);
+}
+.t2-progress > span {
+  display: block; height: 100%; width: 0;
+  background: repeating-linear-gradient(-45deg, var(--cm-primary) 0 8px, #059669 8px 16px);
+  transition: width .6s var(--lx-ease, ease);
+}
+
+/* Thẻ túi thực phẩm của quán */
+.t2-box-item { flex-wrap: wrap; min-width: 0; }
+.t2-box-info { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.t2-box-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+.t2-open-btn {
+  background: var(--cm-lime); color: var(--cm-ink);
+  border: 1.5px solid var(--cm-ink); border-radius: 999px;
+  font-weight: 800; box-shadow: 2px 2px 0 var(--cm-ink);
+  transition: transform .15s var(--lx-ease, ease), box-shadow .15s var(--lx-ease, ease);
+}
+.t2-open-btn:hover { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 var(--cm-ink); }
+.t2-open-btn:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--cm-ink); }
+.t2-open-btn:focus-visible, .t2-submit:focus-visible { outline: 3px solid var(--cm-primary); outline-offset: 2px; }
+.t2-box-item.is-recycled { background: #F7FEE7; border-color: var(--cm-ink); border-style: dashed; }
+.t2-box-item.is-recycled .compact-thumb { filter: saturate(0.4); }
+.t2-done-pill {
+  display: inline-flex; padding: 5px 10px; border-radius: 999px;
+  background: var(--cm-ink); color: var(--cm-lime); font-size: 0.76rem; font-weight: 800; white-space: nowrap;
+}
+
+/* Modal 3 bước */
+.t2-modal { z-index: 1040; }
+.t2-modal-card {
+  max-width: 560px;
+  border: 2px solid var(--cm-ink);
+  box-shadow: 6px 6px 0 var(--cm-primary);
+  background:
+    radial-gradient(circle, rgba(15, 41, 30, 0.08) 1px, transparent 1.3px) 0 0 / 20px 20px,
+    #FBFFF5;
+  color: var(--cm-ink);
+}
+.t2-modal-head { padding-right: 36px; margin-bottom: 10px; }
+.t2-modal-head h3 { margin: 6px 0 2px; font-size: 1.3rem; }
+.t2-modal-head .muted { margin: 0; font-size: 0.82rem; overflow-wrap: anywhere; }
+.t2-sticker {
+  display: inline-block; padding: 3px 10px; border-radius: 8px;
+  background: var(--cm-coral); color: var(--cm-ink); border: 1.5px solid var(--cm-ink);
+  font-size: 0.7rem; font-weight: 800; letter-spacing: .04em; transform: rotate(-2deg);
+}
+.t2-step {
+  margin: 0 0 10px; padding: 10px 12px 12px; min-width: 0;
+  border: 1.5px solid var(--cm-ink); border-radius: 14px; background: #fff;
+}
+.t2-step legend {
+  display: flex; align-items: center; gap: 8px; padding: 0 6px;
+  font-size: 0.86rem; font-weight: 800;
+}
+.t2-step-num {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--cm-lime); border: 1.5px solid var(--cm-ink); font-size: 0.78rem;
+}
+.t2-weight { margin-bottom: 10px; }
+.t2-weight-input { display: flex; align-items: center; gap: 8px; }
+.t2-weight-input input { max-width: 160px; font-size: 1.05rem; font-weight: 700; border: 1.5px solid var(--cm-ink); }
+.t2-weight-input b { font-size: 0.95rem; }
+.t2-cats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.t2-cat {
+  position: relative; cursor: pointer; gap: 2px; align-items: flex-start;
+  padding: 10px; border-radius: 12px; background: #fff;
+  border: 1.5px solid var(--cm-ink); box-shadow: 2px 2px 0 var(--cm-ink);
+  transition: transform .15s var(--lx-ease, ease), box-shadow .15s var(--lx-ease, ease), background .15s;
+}
+.t2-cat:hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--cm-ink); }
+.t2-cat input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.t2-cat:has(input:checked) { background: var(--cm-lime); box-shadow: 3px 3px 0 var(--cm-primary); }
+.t2-cat:has(input:focus-visible) { outline: 3px solid var(--cm-primary); outline-offset: 2px; }
+.t2-cat-ico { font-size: 1.4rem; line-height: 1; }
+.t2-cat-name { font-size: 0.82rem; font-weight: 800; }
+.t2-cat-hint { font-size: 0.72rem; font-weight: 500; color: #335c4b; }
+.t2-check {
+  flex-direction: row; align-items: flex-start; gap: 10px; cursor: pointer;
+  font-size: 0.84rem; font-weight: 600; line-height: 1.4;
+}
+.t2-check input {
+  width: 20px; height: 20px; flex: 0 0 20px; margin: 1px 0 0; padding: 0;
+  accent-color: var(--cm-primary); cursor: pointer;
+}
+.t2-estimate { margin: 4px 0 8px; font-size: 0.88rem; }
+.t2-estimate b { color: var(--cm-primary); font-size: 1.05rem; }
+.t2-error {
+  margin: 0 0 8px; padding: 8px 10px; border-radius: 10px;
+  background: #FFF1EC; border: 1.5px solid #B42A0C; color: #B42A0C; font-size: 0.82rem; font-weight: 700;
+}
+.t2-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.t2-submit {
+  background: var(--cm-ink); color: var(--cm-lime);
+  border: 1.5px solid var(--cm-ink); font-weight: 800; box-shadow: 3px 3px 0 var(--cm-coral);
+  transition: transform .15s var(--lx-ease, ease), box-shadow .15s var(--lx-ease, ease);
+}
+.t2-submit:not(:disabled):hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 var(--cm-coral); }
+.t2-submit:not(:disabled):active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--cm-coral); }
+.t2-submit:disabled { opacity: .45; cursor: not-allowed; box-shadow: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .t2-wallet.t2-pulse { animation: t2Pulse .7s var(--lx-ease, ease); }
+  .t2-box-item.t2-flash { animation: t2Flash .9s ease; }
+  .t2-modal:not(.hidden) .t2-modal-card { animation: loopViewPopIn .28s var(--lx-ease, ease); }
+}
+@keyframes t2Pulse {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.012); box-shadow: 6px 6px 0 var(--cm-lime); }
+  100% { transform: scale(1); }
+}
+@keyframes t2Flash {
+  0% { background: var(--cm-lime); }
+  100% { background: #F7FEE7; }
+}
+
+@media (max-width: 860px) {
+  .t2-wallet-kpis { grid-template-columns: 1fr 1fr; }
+  .t2-kpi-batch { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .t2-wallet { box-shadow: 3px 3px 0 var(--cm-primary); padding: 12px; }
+  .t2-kpi-val { font-size: 1.05rem; }
+  .t2-cats { grid-template-columns: 1fr; }
+  .t2-cat { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; }
+  .t2-cat-ico { grid-row: span 2; }
+  .t2-box-actions { width: 100%; justify-content: stretch; }
+  .t2-box-actions > .btn { flex: 1 1 auto; }
+  .t2-modal-card { box-shadow: 3px 3px 0 var(--cm-primary); padding: 18px 14px; }
+  .t2-actions > .btn { flex: 1 1 auto; }
+}

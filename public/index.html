@@ -1261,6 +1261,33 @@
         </div>
       </div>
 
+      <!-- Phiên 8A: Ví Hoàn Vốn Xanh & chỉ số tuần hoàn Tầng 2 của quán -->
+      <div class="t2-wallet" id="t2WalletCard" aria-live="polite">
+        <div class="t2-wallet-head">
+          <span class="t2-wallet-ico" aria-hidden="true">♻️</span>
+          <div>
+            <strong class="t2-wallet-title">Ví Hoàn Vốn Xanh · Tầng 2</strong>
+            <span class="t2-wallet-sub">Hàng dư cuối ngày → kho chăn nuôi, hoàn <b id="t2RefundRate">1.500đ</b>/kg</span>
+          </div>
+          <span class="t2-zero-badge hidden" id="t2ZeroBadge">🏅 Đối tác 0% Rác Thải</span>
+        </div>
+        <div class="t2-wallet-kpis">
+          <div class="t2-kpi">
+            <span class="t2-kpi-label">Đã chuyển hóa Tầng 2</span>
+            <span class="t2-kpi-val mono" id="t2RecycledKg">0 kg</span>
+          </div>
+          <div class="t2-kpi t2-kpi-lime">
+            <span class="t2-kpi-label">Tiền hoàn vốn nguyên liệu</span>
+            <span class="t2-kpi-val mono" id="t2RefundVnd">0đ</span>
+          </div>
+          <div class="t2-kpi t2-kpi-batch">
+            <span class="t2-kpi-label">Lô gom <span id="t2BatchCode">—</span> · <span id="t2BatchDistrict">quận của quán</span></span>
+            <div class="t2-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="t2BatchProgress"><span id="t2BatchBar"></span></div>
+            <span class="t2-kpi-note mono" id="t2BatchKg">0 / 150 kg</span>
+          </div>
+        </div>
+      </div>
+
       <!-- Register new store form (collapsible) -->
       <div id="registerStoreCard" class="card hidden">
         <h3>Đăng ký cửa hàng địa phương tại TP. Đà Nẵng</h3>
@@ -1904,6 +1931,46 @@
   </div>
 
   <!-- Legal / Policy Modal -->
+  <!-- Phiên 8A: Chuyển Tầng 1 chạm (hàng dư cuối ngày → kho chăn nuôi) -->
+  <div class="modal-backdrop hidden t2-modal" id="tier2TransferModal" data-spaces="provider" role="dialog" aria-modal="true" aria-labelledby="t2ModalTitle">
+    <div class="modal-card t2-modal-card">
+      <button class="icon-btn modal-close" type="button" id="closeTier2ModalBtn" aria-label="Đóng">✕</button>
+      <div class="t2-modal-head">
+        <span class="t2-sticker">♻️ TẦNG 2 · 10 GIÂY</span>
+        <h3 id="t2ModalTitle">Chuyển Kho Chăn Nuôi</h3>
+        <p class="muted" id="t2ModalBox"></p>
+      </div>
+      <form id="tier2TransferForm" novalidate>
+        <fieldset class="t2-step">
+          <legend><span class="t2-step-num">1</span> Khối lượng &amp; nhóm dinh dưỡng sạch</legend>
+          <label class="t2-weight">
+            <span>Khối lượng còn dư cuối ngày</span>
+            <span class="t2-weight-input"><input type="number" id="t2WeightInput" min="0.1" max="200" step="0.1" inputmode="decimal" placeholder="vd: 3.5" required /><b>kg</b></span>
+          </label>
+          <div class="t2-cats" role="radiogroup" aria-label="Nhóm dinh dưỡng">
+            <label class="t2-cat"><input type="radio" name="t2Category" value="starch" required /><span class="t2-cat-ico" aria-hidden="true">🥖</span><span class="t2-cat-name">Tinh bột năng lượng</span><span class="t2-cat-hint">Bánh mì, cơm, bún khô</span></label>
+            <label class="t2-cat"><input type="radio" name="t2Category" value="veggie" /><span class="t2-cat-ico" aria-hidden="true">🥬</span><span class="t2-cat-name">Rau củ vitamin</span><span class="t2-cat-hint">Rau xanh, trái cây chín</span></label>
+            <label class="t2-cat"><input type="radio" name="t2Category" value="organic" /><span class="t2-cat-ico" aria-hidden="true">🌱</span><span class="t2-cat-name">Bã hữu cơ</span><span class="t2-cat-hint">Bã đậu, bã cà phê</span></label>
+          </div>
+        </fieldset>
+        <fieldset class="t2-step">
+          <legend><span class="t2-step-num">2</span> Checklist an toàn sinh học "3 Không"</legend>
+          <label class="t2-check"><input type="checkbox" id="t2BioSafeCheck" /><span>Không nấm mốc độc hại · Không gia vị cay mặn · Không lẫn túi nilon, tăm tre</span></label>
+        </fieldset>
+        <fieldset class="t2-step">
+          <legend><span class="t2-step-num">3</span> Cam kết bảo vệ thương hiệu quán</legend>
+          <label class="t2-check"><input type="checkbox" id="t2BrandCheck" /><span>Đã gỡ bỏ bao bì in tên quán và đóng vào bao niêm phong tem QR của LOOP</span></label>
+        </fieldset>
+        <p class="t2-estimate" id="t2Estimate">Hoàn vốn dự kiến: <b class="mono">0đ</b></p>
+        <p class="t2-error hidden" id="t2Error" role="alert"></p>
+        <div class="t2-actions">
+          <button type="button" class="btn btn-outline" data-t2-close>Để sau</button>
+          <button type="submit" class="btn t2-submit" id="t2SubmitBtn" disabled>♻️ Xác nhận chuyển Tầng 2</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="modal-backdrop hidden" id="legalModal">
     <div class="modal-card modal-sm">
       <button class="icon-btn modal-close" id="closeLegalModalBtn" aria-label="Đóng">✕</button>
