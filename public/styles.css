@@ -9015,10 +9015,27 @@ body[data-space="buyer"]:has(#view-home:not(.hidden)) {
   color: var(--splash-ink);
   text-align: center;
   contain: layout paint;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: geometricPrecision;
   transition: opacity 0.52s cubic-bezier(0.4, 0, 0.2, 1), transform 0.52s cubic-bezier(0.4, 0, 0.2, 1);
 }
 #loopSplash.is-leaving { opacity: 0; transform: scale(1.035); pointer-events: none; will-change: opacity, transform; }
 html:has(#loopSplash:not(.is-leaving)) { overflow: hidden; }
+
+/* Hệ nét vector sắc: viền ngoài 1.8px, chi tiết 1.1px, viền sáng bắt nắng 1.2px (px màn hình nhờ non-scaling-stroke) */
+#loopSplash .spl-ol, #loopSplash .spl-dt, #loopSplash .spl-dt > *, #loopSplash .spl-rim, #loopSplash .spl-ink,
+#splLeaf > path, .splash-leaves ellipse { vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
+#loopSplash .spl-ol { stroke: #2C1A12; stroke-width: 1.8px; }
+#loopSplash .spl-dt, #loopSplash .spl-dt > * { stroke-width: 1.1px; }
+#loopSplash .spl-rim { fill: none; stroke: #FFFDF5; stroke-opacity: 0.75; stroke-width: 1.2px; }
+#loopSplash .spl-ink { stroke-width: 1.8px; }
+.splash-basket-float :is(path, circle, ellipse, rect):not([fill="none"]):not(.spl-dt):not(.spl-rim):not(.spl-dt > *) {
+  stroke-width: 1.8px;
+  vector-effect: non-scaling-stroke;
+}
+#splLeaf > path:first-child { stroke-width: 1.1px; }
+.splash-leaves { stroke-width: 1.1px; }
 
 .splash-wood { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.22; pointer-events: none; }
 .splash-wood path { fill: none; stroke: #9A6A35; stroke-width: 0.8; stroke-linecap: round; }
@@ -9072,13 +9089,22 @@ html:has(#loopSplash:not(.is-leaving)) { overflow: hidden; }
   margin-top: calc(var(--splash-stage-h) * -0.06);
   overflow: visible;
 }
-.splash-glow, .splash-aura, .splash-star, .splash-leaf, #splashBasket, .splash-basket-float { transform-box: fill-box; transform-origin: center; }
+.splash-glow, .splash-arc, .splash-star, .splash-dust, .splash-leaf, #splashBasket, .splash-basket-float { transform-box: fill-box; transform-origin: center; }
 #splashBasket, .splash-basket-float { transform-origin: 50% 85%; }
 .splash-rays, .splash-mote, .splash-burst, .splash-butterfly, .splash-wing, .splash-sway { transform-box: fill-box; transform-origin: center; }
 .splash-sway { transform-origin: 50% 100%; }
 .splash-wing--l { transform-origin: 100% 50%; }
 .splash-wing--r { transform-origin: 0 50%; }
 .splash-mote, .splash-burst { opacity: 0; }
+/* Sao mũi kim: tâm trắng, viền vàng kim, quầng sáng nhỏ */
+.splash-star {
+  fill: url(#splStarGrad);
+  stroke: #FDE047;
+  stroke-width: 0.7;
+  stroke-linejoin: miter;
+  filter: drop-shadow(0 0 4px rgba(254, 240, 138, 0.9));
+}
+.splash-dust { fill: #FFFBEB; filter: drop-shadow(0 0 3px rgba(254, 240, 138, 0.95)); }
 .splash-drift { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .splash-drift-leaf {
   position: absolute;
@@ -9101,45 +9127,52 @@ html:has(#loopSplash:not(.is-leaving)) { overflow: hidden; }
 .splash-ribbon-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .splash-ribbon-text { font: 400 50px var(--splash-hand-font); fill: #4A2306; letter-spacing: 1px; }
 .splash-ribbon-star { position: absolute; width: 26px; height: 26px; overflow: visible; }
-.splash-ribbon-star .splash-star { fill: #FFFFFF; stroke: #F5B83D; stroke-width: 1; }
+.splash-ribbon-shadow { transform: translate(3.6px, 3.6px); }
+.splash-ribbon-dust .splash-dust { transform-box: fill-box; transform-origin: center; }
 .splash-ribbon-star--l { left: 3%; top: 4%; }
 .splash-ribbon-star--r { right: 1%; bottom: 0; width: 34px; height: 34px; }
 
+/* Cách ruy-băng tối thiểu 14px (đáy viewBox ruy-băng đã chứa trọn đuôi + bóng khối) */
 .splash-founders {
   position: relative;
   z-index: 2;
-  margin: clamp(-14px, -1.2dvh, -4px) 0 0;
+  margin: 14px 0 0;
   padding: 0 8px;
   font: 400 clamp(17px, 1.75vw, 24px) / 1.35 var(--splash-hand-font);
   color: #5B3414;
-  text-shadow: 0 0 6px #FFF8E4, 0 0 12px #FFF8E4;
+  text-shadow: 0 0 2px #FFF8E4, 0 0 8px #FFF8E4;
 }
 .splash-founder { white-space: nowrap; }
 
 /* Chuyển động: chỉ khi không bật giảm chuyển động */
 @media (prefers-reduced-motion: no-preference) {
   .splash-logo { animation: splashFadeDown 0.7s var(--splash-ease) both; }
-  #splashBasket { animation: splashBasketIn 0.55s var(--splash-ease) both, splashBasketNudge 0.55s ease-in-out 0.72s; }
-  .splash-basket-float { animation: splashBasketFloat 4s ease-in-out 1.4s infinite alternate; }
-  .splash-hand { animation: splashHandConverge 0.95s var(--splash-ease) var(--splash-hd, 0s) both; }
+  #splashBasket { animation: splashBasketIn 0.55s var(--splash-ease) both, splashBasketNudge 0.55s ease-in-out 1.45s; }
+  .splash-basket-float { animation: splashBasketFloat 4s ease-in-out 2s infinite alternate; }
+  /* 5 tay so le 0.12 → 0.60s, mỗi tay 1.05s: chụm trọn trong ~1.65s */
+  .splash-hand { animation: splashHandConverge 1.05s cubic-bezier(0.16, 1, 0.3, 1) var(--splash-hd, 0s) both; }
   .splash-hand-breathe { animation: splashHandBreathe 4s ease-in-out var(--splash-hb, 1.5s) infinite alternate; }
   .splash-glow { animation: splashGlowPulse 3.5s ease-in-out infinite alternate; }
-  .splash-aura--a { animation: splashAuraSpin 18s linear infinite; }
-  .splash-aura--b { animation: splashAuraSpin 18s linear infinite reverse; }
+  .splash-arc--a { animation: splashArcSway 7s ease-in-out infinite alternate; }
+  .splash-arc--b { animation: splashArcSway 9s ease-in-out -3s infinite alternate-reverse; }
   .splash-star { animation: splashStarTwinkle var(--d, 2.8s) ease-in-out var(--dl, 0s) infinite alternate; }
-  .splash-leaf { animation: splashLeafFloat var(--d, 4.5s) ease-in-out var(--dl, 0s) infinite alternate; }
-  .splash-ribbon { animation: splashRibbonOpen 0.7s var(--splash-ease) 0.6s both; }
-  .splash-ribbon-sheen { animation: splashRibbonSheen 3.6s ease-in-out 1s infinite both; }
-  .splash-founders { animation: splashFadeUp 0.6s var(--splash-ease) 0.95s both; }
+  .splash-dust { animation: splashDustGlint var(--d, 2.4s) ease-in-out var(--dl, 0s) infinite alternate; }
+  .splash-leaf { animation: splashLeafFloat var(--d, 5s) ease-in-out var(--dl, 0s) infinite alternate; }
+  .splash-ribbon { animation: splashRibbonOpen 0.7s var(--splash-ease) 1.15s both; }
+  /* Vệt sáng + 2 sao góc dùng chung chu kỳ 3.4s, trễ 1.85s nên luôn khớp nhịp */
+  .splash-ribbon-sheen { animation: splashRibbonSheen 3.4s linear 1.85s infinite both; }
+  .splash-ribbon-star--l .splash-glint { animation: splashGlintL 3.4s ease-out 1.85s infinite both; }
+  .splash-ribbon-star--r .splash-glint { animation: splashGlintR 3.4s ease-out 1.85s infinite both; }
+  .splash-founders { animation: splashFadeUp 0.6s var(--splash-ease) 1.5s both; }
   .splash-logo::before { animation: splashGlowPulse 3.5s ease-in-out infinite alternate; }
-  .splash-rays { animation: splashAuraSpin 60s linear infinite; }
+  .splash-rays { animation: splashAuraSpin 36s linear infinite; }
   .splash-mote { animation: splashMoteRise var(--d, 7s) ease-in-out var(--dl, 0s) infinite; }
   .splash-burst { animation: splashBurst 0.8s ease-out var(--dl, 0.8s) both; }
   .splash-butterfly { animation: splashButterflyFly var(--d, 11s) ease-in-out var(--dl, 0s) infinite; }
   .splash-wing { animation: splashWingFlap 0.22s ease-in-out infinite alternate; }
   .splash-sway { animation: splashSway 5s ease-in-out infinite alternate; }
   .splash-drift-leaf { animation: splashLeafDrift var(--d, 16s) linear var(--dl, 0s) infinite; }
-  .splash-ribbon-svg { animation: splashRibbonFloat 4.5s ease-in-out 1.4s infinite alternate; }
+  .splash-ribbon-svg { animation: splashRibbonFloat 4.5s ease-in-out 1.9s infinite alternate; }
 }
 @media (prefers-reduced-motion: reduce) {
   #loopSplash { transition: opacity 0.3s linear; }
@@ -9150,16 +9183,34 @@ html:has(#loopSplash:not(.is-leaving)) { overflow: hidden; }
 @keyframes splashHandConverge { from { opacity: 0; transform: translateY(-44px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes splashHandBreathe { to { transform: translateY(-3px); } }
 @keyframes splashBasketIn { from { opacity: 0; transform: translateY(10px) scale(0.96); } }
-@keyframes splashBasketNudge { 45% { transform: scale(1.025); } }
+@keyframes splashBasketNudge { 45% { transform: scale(1.028); } to { transform: scale(1); } }
 @keyframes splashBasketFloat { to { transform: translateY(-3px); } }
 @keyframes splashGlowPulse { from { opacity: 0.72; transform: scale(0.95); } to { opacity: 1; transform: scale(1.04); } }
 @keyframes splashAuraSpin { to { transform: rotate(360deg); } }
-@keyframes splashStarTwinkle { from { opacity: 0.3; transform: scale(0.5); } to { opacity: 1; transform: scale(1.25) rotate(25deg); } }
-@keyframes splashLeafFloat { to { transform: translateY(-7px) rotate(6deg); } }
+@keyframes splashStarTwinkle { from { opacity: 0.25; transform: scale(0.35); } to { opacity: 1; transform: scale(1.2) rotate(20deg); } }
+@keyframes splashDustGlint { from { opacity: 0.3; transform: scale(0.6); } to { opacity: 1; transform: scale(1.3); } }
+/* Quỹ đạo cong nhẹ: chạy alternate nên đi ra rồi quay về theo đường cung */
+@keyframes splashLeafFloat {
+  0% { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(5px, -6px) rotate(7deg); }
+  100% { transform: translate(-2px, -11px) rotate(-5deg); }
+}
+@keyframes splashArcSway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
 @keyframes splashRibbonOpen { from { opacity: 0; transform: scaleX(0.9) translateY(12px); } }
+/* Dải sáng đi từ x≈-140 tới x≈1100 trong 45% chu kỳ: chạy linear, mép trái ruy-băng ở ~9%, mép phải ở ~37% */
 @keyframes splashRibbonSheen {
-  from { transform: translateX(-200px) skewX(-20deg); }
-  55%, to { transform: translateX(1100px) skewX(-20deg); }
+  from { transform: translateX(-200px); }
+  45%, to { transform: translateX(1040px); }
+}
+@keyframes splashGlintL {
+  0%, 3% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+  9% { opacity: 1; transform: scale(1.25) rotate(20deg); }
+  20%, 100% { opacity: 0; transform: scale(0.3) rotate(45deg); }
+}
+@keyframes splashGlintR {
+  0%, 31% { opacity: 0; transform: scale(0.3) rotate(0deg); }
+  37% { opacity: 1; transform: scale(1.25) rotate(20deg); }
+  48%, 100% { opacity: 0; transform: scale(0.3) rotate(45deg); }
 }
 @keyframes splashFadeDown { from { opacity: 0; transform: translateY(-14px); } }
 @keyframes splashFadeUp { from { opacity: 0; transform: translateY(10px); } }
@@ -9193,6 +9244,8 @@ html:has(#loopSplash:not(.is-leaving)) { overflow: hidden; }
   .splash-ribbon { width: calc(100vw - 4px); margin-top: calc(var(--splash-stage-h) * -0.14); }
   .splash-ribbon-star { width: 18px; height: 18px; }
   .splash-ribbon-star--r { width: 22px; height: 22px; }
+  /* Ruy-băng thu nhỏ ~0.37 lần: dịch 8 đơn vị để bóng khối vẫn ~3px */
+  .splash-ribbon-shadow { transform: translate(8px, 8px); }
 }
 @media (max-height: 560px) {
   #loopSplash { --splash-stage-h: min(44dvh, 300px); padding-block: 6px; }

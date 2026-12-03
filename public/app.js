@@ -8461,7 +8461,7 @@ function bindChatEvents() {
 
 /* ==== SPLASH MỞ MÀN (#loopSplash) ==== */
 // Giữ nguyên khi chuột đứng yên; tắt khi chuột dịch >= 10px, chạm, cuộn, nhấn phím hoặc click.
-// 1100ms đầu khóa tự tắt (chờ 5 bàn tay chụm vào giỏ); thao tác chủ động trong lúc khóa được dồn lại.
+// 1750ms đầu khóa tự tắt (5 bàn tay chụm vào giỏ trong ~1.65s); thao tác chủ động trong lúc khóa được dồn lại.
 function initLoopSplash() {
   const el = document.getElementById('loopSplash');
   if (!el) return;
@@ -8508,7 +8508,7 @@ function initLoopSplash() {
   setTimeout(() => {
     armed = true;
     if (queued) leave();
-  }, reduced ? 0 : 1100);
+  }, reduced ? 0 : 1750);
 }
 
 initLoopSplash();
