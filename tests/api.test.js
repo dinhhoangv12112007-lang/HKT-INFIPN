@@ -1667,3 +1667,62 @@ test('Tier 2 Phiên 8B: cổng KYB kiểm tra chặt (vùng ngoại thành, cam 
   assert.equal(again.status, 201);
   assert.equal(again.data.profile.dailyCapacityKg, 2000);
 });
+
+test('Chat khách – quán: kênh chat theo cửa hàng, tin chào, 2 chiều, chưa đọc, quán chưa có kênh chat', async () => {
+  const login = async (email) => (await req('/api/auth/login', { method: 'POST', body: { email, password: 'loop2026' } })).data.token;
+  const buyer = await login('rescuer@loop.dn');
+  const owner = await login('store2@loop.dn');
+  const other = await login('rescuer2@loop.dn');
+
+  const stores = (await req('/api/stores')).data.stores;
+  const songHan = stores.find((s) => s.name === 'Sông Hàn Pastry & Cafe');
+  const noChat = stores.find((s) => s.name === 'Hòa Xuân Artisan Bread — Cẩm Lệ');
+  assert.equal(songHan.hasChatChannel, true);
+  assert.equal(noChat.hasChatChannel, false);
+  assert.equal(noChat.phone, '0905 412 889');
+
+  assert.equal((await req('/api/chat/store-threads')).status, 401, 'khách vãng lai không xem được');
+
+  // Lần đầu mở: tự tạo hội thoại + tin chào của quán
+  const first = await req(`/api/chat/store-threads/${songHan.id}`, { token: buyer });
+  assert.equal(first.status, 200, JSON.stringify(first.data));
+  assert.equal(first.data.messages.length, 1);
+  assert.equal(first.data.messages[0].senderRole, 'store');
+  assert.equal(first.data.thread.peer.name, songHan.name);
+  assert.equal(first.data.thread.peer.isVerified, true);
+
+  const sent = await req(`/api/chat/store-threads/${songHan.id}/messages`, {
+    method: 'POST', token: buyer, body: { senderRole: 'customer', text: 'Túi này còn nhận trước 21h được không ạ?', boxTitle: 'Túi bánh ngọt' }
+  });
+  assert.equal(sent.status, 201);
+  assert.equal(sent.data.message.boxTitle, 'Túi bánh ngọt');
+  assert.equal((await req(`/api/chat/store-threads/${songHan.id}/messages`, { method: 'POST', token: buyer, body: { text: '   ' } })).status, 400);
+
+  // Khách không được giả vai quán; chủ quán thấy 1 tin chưa đọc
+  assert.equal((await req(`/api/chat/store-threads/${songHan.id}/messages`, { method: 'POST', token: buyer, body: { senderRole: 'store', text: 'x', customerId: 1 } })).status, 403);
+  const inbox = await req('/api/chat/store-threads', { token: owner });
+  const thread = inbox.data.threads.find((t) => t.storeId === songHan.id);
+  assert.equal(thread.viewerSide, 'store');
+  assert.equal(thread.unreadCount, 1);
+  assert.ok(inbox.data.storeUnread >= 1);
+
+  const reply = await req(`/api/chat/store-threads/${songHan.id}/messages`, {
+    method: 'POST', token: owner, body: { senderRole: 'store', text: 'Dạ còn ạ, quán giữ đến 21h.', customerId: thread.customerUserId }
+  });
+  assert.equal(reply.status, 201);
+  assert.equal((await req('/api/chat/store-threads', { token: owner })).data.storeUnread, 0, 'trả lời xong thì đã đọc');
+  assert.equal((await req('/api/chat/unread-count', { token: buyer })).data.unreadTotal, 1, 'khách có 1 tin mới từ quán');
+
+  // Hợp đồng khung Tin nhắn (#chatShell) dùng chung dữ liệu; người khác không xem được (anti-IDOR)
+  const conv = await req(`/api/chat/conversations/${thread.id}/messages?markRead=1`, { token: buyer });
+  assert.equal(conv.data.messages.length, 3);
+  assert.equal(conv.data.unreadTotal, 0);
+  assert.equal((await req(`/api/chat/conversations/${thread.id}/messages`, { token: other })).status, 404);
+
+  // Quán chưa kích hoạt kênh chat → 409 kèm số điện thoại; chủ quán không tự nhắn chính mình
+  const blocked = await req('/api/chat/conversations/start', { method: 'POST', token: buyer, body: { storeId: noChat.id } });
+  assert.equal(blocked.status, 409);
+  assert.equal(blocked.data.code, 'NO_CHAT_CHANNEL');
+  assert.equal(blocked.data.phone, '0905 412 889');
+  assert.equal((await req('/api/chat/conversations/start', { method: 'POST', token: owner, body: { storeId: songHan.id } })).status, 400);
+});

@@ -38,6 +38,7 @@ const state = {
   chatUnreadTotal: 0,
   activeChatId: null,
   chatMessagesByConv: new Map(),
+  chatRealtimeUid: null,
   chatOptimisticMsgsByConv: new Map(),
   chatSse: null,
   chatPollTimer: null,
@@ -551,7 +552,8 @@ function requireLoginForAction(productId, quantity, action) {
   openAuthModal('login');
   const actionLabel = {
     toggle_favorite: 'lưu sản phẩm yêu thích',
-    contact_seller: 'nhắn tin trao đổi với người đăng',
+    contact_seller: 'nhắn tin trao đổi với người bán',
+    contact_store: 'nhắn tin trao đổi với người bán',
     open_chat_inbox: 'mở hộp thư tin nhắn',
     add_to_cart: 'thêm vào giỏ hàng',
     buy_now: 'nhận sản phẩm'
@@ -572,6 +574,10 @@ async function restorePendingPurchaseAction() {
   try {
     if (action === 'open_chat_inbox') {
       await openChatDock();
+      return;
+    }
+    if (action === 'contact_store') {
+      await contactSeller({ storeId: pending.storeId });
       return;
     }
     const { box } = await api(`/api/boxes/${productId}`);
@@ -901,7 +907,7 @@ async function navigateMainNav(navKey, opts = {}) {
     await goHome();
     return;
   }
-  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#storeDetailModal', '#contactSellerModal', '#legalModal', '#authModal', '#tier2TransferModal', '#kybPortalModal'].forEach((sel) => {
+  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#storeDetailModal', '#contactSellerModal', '#sellerPhoneModal', '#legalModal', '#authModal', '#tier2TransferModal', '#kybPortalModal'].forEach((sel) => {
     const el = $(sel);
     if (el) el.classList.add('hidden');
   });
@@ -2123,6 +2129,7 @@ async function openStoreDetailModal(storeId) {
       </div>
 
       <div class="vn-sd-actions">
+        <button type="button" class="btn btn-sm contact-seller-btn" id="sdContactSellerBtn">💬 Liên hệ với người bán</button>
         ${mapsLink ? `<a href="${mapsLink}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">Chỉ đường Google Maps ↗</a>` : ''}
         ${store.hasCoordinates ? `<button type="button" class="btn btn-secondary btn-sm" id="sdFocusOnMapBtn">📍 Xem vị trí trên bản đồ</button>` : ''}
       </div>
@@ -2143,6 +2150,8 @@ async function openStoreDetailModal(storeId) {
                 </button>`).join('')}
             </div>`}
       </div>`;
+
+    $('#sdContactSellerBtn')?.addEventListener('click', () => contactSeller({ storeId: store.id, store }));
 
     $('#sdFocusOnMapBtn')?.addEventListener('click', () => {
       modal.classList.add('hidden');
@@ -2730,8 +2739,8 @@ function renderProductDetail(box, opts = {}) {
           <button type="button" class="btn btn-outline pd-btn-fav ${isFav ? 'is-fav' : ''}" id="pdFavBtn" data-box-id="${box.id}" aria-pressed="${isFav}">
             ${isFav ? '❤️ Đã yêu thích' : '🤍 Lưu yêu thích'}
           </button>
-          <button type="button" class="btn btn-outline" id="pdContactBtn">
-            💬 Liên hệ người đăng
+          <button type="button" class="btn contact-seller-btn" id="pdContactBtn">
+            💬 Liên hệ với người bán
           </button>
           <button type="button" class="btn btn-outline" id="pdShareQuickBtn">
             🔗 Chia sẻ
@@ -2760,7 +2769,7 @@ function renderProductDetail(box, opts = {}) {
       </div>
       <div class="pd-seller-actions">
         ${box.storePhone ? `<a href="tel:${esc(box.storePhone)}" class="btn btn-outline btn-sm">📞 ${esc(box.storePhone)}</a>` : ''}
-        <button type="button" class="btn btn-primary btn-sm" id="pdSellerContactBtn">💬 Liên hệ người đăng</button>
+        <button type="button" class="btn btn-sm contact-seller-btn" id="pdSellerContactBtn">💬 Liên hệ với người bán</button>
       </div>
     </section>
 
@@ -2835,9 +2844,9 @@ function renderProductDetail(box, opts = {}) {
   // Favorite button
   $('#pdFavBtn')?.addEventListener('click', () => toggleFavorite(box.id, $('#pdFavBtn')));
 
-  // Contact seller buttons -> open direct chat for this product
-  $('#pdContactBtn')?.addEventListener('click', () => startProductChat(box));
-  $('#pdSellerContactBtn')?.addEventListener('click', () => startProductChat(box));
+  // Liên hệ với người bán -> điều hướng 2 nhánh (có kênh chat: mở phòng chat; chưa có: thẻ số điện thoại)
+  $('#pdContactBtn')?.addEventListener('click', () => contactSeller({ boxId: box.id, storeId: box.storeId, box }));
+  $('#pdSellerContactBtn')?.addEventListener('click', () => contactSeller({ boxId: box.id, storeId: box.storeId, box }));
 
   // Quantity & Claim / Cart
   const qtyInput = $('#pdOrderQty');
@@ -3173,6 +3182,9 @@ function orderCardHtml(o) {
   } else {
     actions = `<button type="button" class="oc-btn oc-btn-primary" data-oc-act="reorder" data-id="${esc(o.id)}">🔁 Đặt lại</button>`;
   }
+  if (o.storeId) {
+    actions += `<button type="button" class="oc-btn contact-seller-btn" data-oc-act="contact" data-id="${esc(o.id)}">💬 Liên hệ với người bán</button>`;
+  }
   const hint = st === 'reserved' && canCancel ? `<div class="oc-hint">⏱ Còn ${o.cancelMinutesLeft} phút để hủy</div>` : '';
   return `
     <article class="oc-card oc-${esc(st)}" data-order-id="${esc(o.id)}">
@@ -3245,6 +3257,11 @@ async function handleOrderAction(btn) {
     const open = box.classList.toggle('hidden') === false;
     btn.setAttribute('aria-expanded', String(open));
     if (act === 'detail') btn.textContent = open ? 'Thu gọn' : 'Xem chi tiết';
+    return;
+  }
+
+  if (act === 'contact') {
+    contactSeller({ boxId: order.boxId, storeId: order.storeId });
     return;
   }
 
@@ -7696,12 +7713,11 @@ window.addEventListener('popstate', () => {
 });
 
 /* ==================== DIRECT CHAT (NGƯỜI CHO <-> NGƯỜI NHẬN) ==================== */
+// 3 chip hỏi nhanh khi khách nhắn quán (bấm là gửi luôn).
 const CHAT_QUICK_REPLIES_RECEIVER = [
-  { label: 'Xin chào, sản phẩm này còn không ạ?', text: 'Xin chào, sản phẩm này còn không ạ?' },
-  { label: 'Tôi có thể nhận thực phẩm vào lúc nào?', text: 'Tôi có thể nhận thực phẩm vào lúc nào?' },
-  { label: 'Bạn cho tôi xin địa chỉ nhận nhé!', text: 'Bạn cho tôi xin địa chỉ nhận nhé!' },
-  { label: 'Tôi muốn đăng ký nhận sản phẩm này.', text: 'Tôi muốn đăng ký nhận sản phẩm này.' },
-  { label: 'Cảm ơn bạn đã chia sẻ!', text: 'Cảm ơn bạn đã chia sẻ!' }
+  { label: 'Túi này còn nhận trước 21h được không ạ?', text: 'Túi này còn nhận trước 21h được không ạ?', send: true },
+  { label: 'Quán có hỗ trợ túi giấy mang về không?', text: 'Quán có hỗ trợ túi giấy mang về không?', send: true },
+  { label: 'Mình ghé lấy sau 15 phút nữa nhé!', text: 'Mình ghé lấy sau 15 phút nữa nhé!', send: true }
 ];
 
 const CHAT_QUICK_REPLIES_GIVER = [
@@ -7758,6 +7774,7 @@ function updateChatUnreadBadge(total) {
 
 function syncChatDockAuthState() {
   const authed = Boolean(state.token && state.user);
+  if (authed) ensureChatOwner();
   $('#chatDockGuest')?.classList.toggle('hidden', authed);
   $('#chatShell')?.classList.toggle('hidden', !authed);
   if (authed && state.chatDockOpen && state.chatTab === 'chat') {
@@ -7823,8 +7840,23 @@ function closeChatRealtime() {
   }
 }
 
+// Đổi tài khoản (đăng nhập lại / đổi vai Demo): đóng SSE của người cũ và xóa bộ nhớ đệm hội thoại.
+function ensureChatOwner() {
+  const uid = state.user?.id ?? null;
+  if (!uid || state.chatRealtimeUid === uid) return;
+  if (state.chatRealtimeUid !== null) {
+    closeChatRealtime();
+    state.chatConversations = [];
+    state.activeChatId = null;
+    state.chatMessagesByConv = new Map();
+    state.chatOptimisticMsgsByConv = new Map();
+  }
+  state.chatRealtimeUid = uid;
+}
+
 function startChatRealtime() {
   if (!state.token || !state.user) return;
+  ensureChatOwner();
   refreshChatUnreadCount();
 
   if (!state.chatPresenceTimer) {
@@ -7966,38 +7998,163 @@ function updateSingleConversationInState(conv) {
 }
 
 async function startProductChatByBoxId(boxId) {
-  if (!requireLoginForAction(Number(boxId), 1, 'contact_seller')) return;
-  try {
-    const { box } = await api(`/api/boxes/${Number(boxId)}`);
-    await startProductChat(box);
-  } catch (err) {
-    toast(err.message || 'Không thể mở cuộc trò chuyện cho sản phẩm này.', true);
-  }
+  await contactSeller({ boxId: Number(boxId) });
 }
 
 async function startProductChat(box) {
   if (!box || !box.id) return;
-  if (!requireLoginForAction(box.id, 1, 'contact_seller')) return;
+  await contactSeller({ boxId: box.id, storeId: box.storeId, box });
+}
+
+/* ---------- LIÊN HỆ VỚI NGƯỜI BÁN: điều hướng 2 nhánh ---------- */
+// Gom thông tin liên hệ từ túi (ưu tiên) hoặc cửa hàng: { storeId, storeName, phone, hasChatChannel, boxId, boxTitle }.
+async function resolveSellerContact({ boxId = null, storeId = null, box = null, store = null } = {}) {
+  let b = box && box.storeHasChatChannel !== undefined ? box : null;
+  if (!b && boxId) {
+    try { b = (await api(`/api/boxes/${Number(boxId)}`)).box; } catch (err) { if (!storeId) throw err; }
+  }
+  if (b) {
+    return {
+      storeId: Number(b.storeId),
+      storeName: b.storeName || 'Cửa hàng',
+      phone: b.storePhone || '',
+      hasChatChannel: b.storeHasChatChannel === true,
+      boxId: Number(b.id),
+      boxTitle: b.title || ''
+    };
+  }
+  let s = store && store.hasChatChannel !== undefined ? store : null;
+  if (!s && storeId) s = (await api(`/api/stores/${Number(storeId)}`)).store;
+  if (!s) throw new Error('Không tìm thấy thông tin cửa hàng.');
+  return { storeId: Number(s.id), storeName: s.name, phone: s.phone || '', hasChatChannel: s.hasChatChannel === true, boxId: null, boxTitle: '' };
+}
+
+const telHref = (phone) => `tel:${String(phone || '').replace(/[^\d+]/g, '')}`;
+
+function showSellerPhoneCard(info) {
+  const modal = $('#sellerPhoneModal');
+  if (!modal) return;
+  const phone = info.phone || '';
+  $('#sellerPhoneStore').textContent = info.storeName || 'Cửa hàng';
+  const num = $('#sellerPhoneNumber');
+  num.textContent = phone || 'Chưa cập nhật số điện thoại';
+  num.classList.toggle('is-missing', !phone);
+  if (phone) num.setAttribute('href', telHref(phone)); else num.removeAttribute('href');
+  const call = $('#sellerPhoneCallBtn');
+  call.classList.toggle('hidden', !phone);
+  call.setAttribute('href', telHref(phone));
+  $('#sellerPhoneCopyBtn').classList.toggle('hidden', !phone);
+  $('#sellerPhoneCopyBtn').dataset.phone = phone;
+  modal.classList.remove('hidden');
+  replayAnimation(modal.querySelector('.seller-phone-card'), 'is-popping');
+  requestAnimationFrame(() => (phone ? call : $('#sellerPhoneCloseBtn'))?.focus());
+}
+
+function closeSellerPhoneCard() {
+  $('#sellerPhoneModal')?.classList.add('hidden');
+}
+
+async function copySellerPhone() {
+  const phone = $('#sellerPhoneCopyBtn')?.dataset.phone || '';
+  if (!phone) return;
+  let ok = false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(phone);
+      ok = true;
+    }
+  } catch {}
+  if (!ok) {
+    const ta = document.createElement('textarea');
+    ta.value = phone;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { ok = document.execCommand('copy'); } catch {}
+    ta.remove();
+  }
+  toast(ok ? `📋 Đã sao chép số ${phone}` : 'Không sao chép được, bạn hãy giữ chọn số để sao chép.', !ok);
+}
+
+function bindSellerPhoneCard() {
+  const modal = $('#sellerPhoneModal');
+  if (!modal || modal.dataset.bound) return;
+  modal.dataset.bound = '1';
+  $('#sellerPhoneCloseBtn')?.addEventListener('click', closeSellerPhoneCard);
+  $('#sellerPhoneCopyBtn')?.addEventListener('click', copySellerPhone);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeSellerPhoneCard(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeSellerPhoneCard();
+  });
+}
+
+// Bấm "Liên hệ với người bán": quán có kênh chat → mở thẳng phòng chat; chưa có → thẻ số điện thoại.
+async function contactSeller({ boxId = null, storeId = null, box = null, store = null } = {}) {
+  let info;
+  try {
+    info = await resolveSellerContact({ boxId, storeId, box, store });
+  } catch (err) {
+    toast(err.message || 'Không tải được thông tin người bán.', true);
+    return;
+  }
+  if (!info.hasChatChannel) {
+    showSellerPhoneCard(info);
+    return;
+  }
+  if (!state.token || !state.user) {
+    requireLoginForAction(info.boxId, 1, info.boxId ? 'contact_seller' : 'contact_store');
+    if (!info.boxId && state.pendingPurchaseAction) state.pendingPurchaseAction.storeId = info.storeId;
+    return;
+  }
   try {
     const data = await api('/api/chat/conversations/start', {
       method: 'POST',
-      body: { boxId: box.id }
+      body: info.boxId ? { boxId: info.boxId } : { storeId: info.storeId }
     });
     const conv = data.conversation;
+    ['#boxModal', '#storeDetailModal', '#contactSellerModal'].forEach((sel) => $(sel)?.classList.add('hidden'));
+    closeSellerPhoneCard();
     updateSingleConversationInState(conv);
+    state.chatShowQuickReplies = true;
     await openChatDock({ selectConvId: conv.id });
+    const input = $('#chatMsgInput');
+    if (input && !input.disabled) requestAnimationFrame(() => input.focus({ preventScroll: true }));
   } catch (err) {
     if (err.status === 401) {
-      handleUnauthorizedSession('contact_seller', box.id, 1);
+      handleUnauthorizedSession(info.boxId ? 'contact_seller' : 'contact_store', info.boxId, 1);
+      if (!info.boxId && state.pendingPurchaseAction) state.pendingPurchaseAction.storeId = info.storeId;
+      return;
+    }
+    if (err.status === 409) {
+      showSellerPhoneCard(info);
       return;
     }
     if (err.status === 400 && String(err.message || '').includes('chính mình')) {
-      toast('Bạn là người đăng sản phẩm này. Mở hộp thư để trả lời người nhận!');
-      await openChatDock();
+      toast('Đây là cửa hàng của bạn. Mở "Tin nhắn khách" để trả lời khách nhé!');
+      await openStoreInbox();
       return;
     }
     toast(err.message || 'Không thể bắt đầu cuộc trò chuyện.', true);
   }
+}
+
+// Hộp thư của chủ quán: mở widget Tin nhắn, ưu tiên khách có tin chưa đọc.
+async function openStoreInbox() {
+  if (!state.token || !state.user) {
+    requireLoginForAction(null, 1, 'open_chat_inbox');
+    return;
+  }
+  state.chatAdminActive = false;
+  try {
+    const data = await api('/api/chat/conversations');
+    state.chatConversations = data.conversations || [];
+    updateChatUnreadBadge(data.unreadTotal || 0);
+  } catch {}
+  const mine = state.chatConversations.filter((c) => c.viewerRoleInChat === 'giver');
+  const target = mine.find((c) => Number(c.unreadCount) > 0) || mine[0];
+  if (!target) toast('Chưa có khách nào nhắn tin cho quán. Tin mới sẽ hiện ngay tại đây.');
+  await openChatDock(target ? { selectConvId: target.id } : { tab: 'chat' });
 }
 
 async function loadChatWorkspace(opts = {}) {
@@ -8074,7 +8231,9 @@ function renderChatConversations() {
             <span class="chat-conv-name">${esc(peer.name || 'Người dùng LOOP')}</span>
             <span class="chat-conv-time">${esc(fmtChatRelative(conv.lastMessageAt))}</span>
           </div>
-          <div class="chat-conv-product">📦 ${esc(product.title || 'Sản phẩm LOOP')}</div>
+          <div class="chat-conv-product">${product.title || conv.contextBoxTitle
+            ? `📦 ${esc(product.title || conv.contextBoxTitle)}`
+            : conv.viewerRoleInChat === 'giver' && conv.store?.name ? `🏪 ${esc(conv.store.name)}` : '🏪 Hỏi chung về cửa hàng'}</div>
           <div class="chat-conv-bottom">
             <span class="chat-conv-preview">${esc(preview)}</span>
             ${unread > 0 ? `<span class="chat-unread-pill">${unread > 99 ? '99+' : unread}</span>` : ''}
@@ -8105,8 +8264,26 @@ function renderChatThreadHeaderAndProduct(conv) {
   if (dot) dot.classList.toggle('online', Boolean(peer.isOnline));
 
   if ($('#chatPeerName')) $('#chatPeerName').textContent = peer.name || 'Người dùng LOOP';
-  const roleLabel = conv.viewerRoleInChat === 'giver' ? 'Người nhận' : 'Người cho · Cửa hàng';
+  const roleLabel = conv.viewerRoleInChat === 'giver' ? 'Khách hàng' : '🏪 Cửa hàng';
   if ($('#chatPeerRoleBadge')) $('#chatPeerRoleBadge').textContent = roleLabel;
+  $('#chatPeerVerified')?.classList.toggle('hidden', !peer.isVerified);
+
+  // Thẻ ngữ cảnh: túi thực phẩm khách đang hỏi
+  const ctxEl = $('#chatContextChip');
+  if (ctxEl) {
+    const ctxTitle = conv.contextBoxTitle || product.title || '';
+    ctxEl.classList.toggle('hidden', !ctxTitle);
+    const metaBits = product.id
+      ? [product.rescuePrice === 0 ? 'Miễn phí' : fmtVnd(product.rescuePrice), product.pickupStart ? `Nhận ${product.pickupStart}–${product.pickupEnd}` : '', product.statusLabel || '']
+        .filter(Boolean)
+      : [];
+    ctxEl.innerHTML = ctxTitle
+      ? `<div class="chat-context-text"><span aria-hidden="true">🛍️</span> ${conv.viewerRoleInChat === 'giver' ? 'Khách đang hỏi về' : 'Đang hỏi về'}: <b>${esc(ctxTitle)}</b>
+          ${metaBits.length ? `<span class="chat-context-meta">${metaBits.map(esc).join(' · ')}</span>` : ''}</div>
+        ${product.id && product.status !== 'removed' ? '<button type="button" class="chat-context-open" id="chatContextOpenBtn">Xem túi →</button>' : ''}`
+      : '';
+    $('#chatContextOpenBtn')?.addEventListener('click', () => openProductDetail(product.id));
+  }
   const presEl = $('#chatPeerPresence');
   if (presEl) {
     presEl.textContent = peer.presenceLabel || 'Ngoại tuyến';
@@ -8114,12 +8291,14 @@ function renderChatThreadHeaderAndProduct(conv) {
   }
 
   const callBtn = $('#chatCallPeerBtn');
-  const phone = peer.phone || store.phone || '';
+  // Chủ quán nhìn khách: không hiện số của chính quán
+  const phone = conv.viewerRoleInChat === 'giver' ? (peer.phone || '') : (peer.phone || store.phone || '');
   if (callBtn) {
     if (phone && !peer.isUnavailable) {
       callBtn.classList.remove('hidden');
-      callBtn.onclick = () => { window.location.href = `tel:${phone}`; };
-      callBtn.textContent = `📞 ${phone}`;
+      callBtn.onclick = () => { window.location.href = telHref(phone); };
+      callBtn.innerHTML = `📞 <span class="chat-call-num">${esc(phone)}</span>`;
+      callBtn.setAttribute('aria-label', `Gọi ${phone}`);
     } else {
       callBtn.classList.add('hidden');
     }
@@ -8143,7 +8322,19 @@ function renderChatThreadHeaderAndProduct(conv) {
   if ($('#chatAttachImgBtn')) $('#chatAttachImgBtn').disabled = composerDisable;
 
   const prodEl = $('#chatProductCard');
-  if (prodEl) {
+  if (prodEl && !product.id) {
+    // Hội thoại mở từ thẻ cửa hàng (không gắn túi cụ thể): hiện thẻ cửa hàng thay cho thẻ sản phẩm.
+    prodEl.innerHTML = `
+      <div class="chat-product-left">
+        <div class="chat-store-ico" aria-hidden="true">🏪</div>
+        <div class="chat-product-info">
+          <div class="chat-product-title">${esc(store.name || peer.name || 'Cửa hàng LOOP')}</div>
+          <div class="chat-product-meta">${store.address ? `<span>📍 ${esc(store.address)}</span>` : ''}</div>
+        </div>
+      </div>
+      ${store.id ? '<div><button type="button" class="btn btn-outline btn-xs" id="chatOpenStoreBtn">Xem quán →</button></div>' : ''}`;
+    $('#chatOpenStoreBtn')?.addEventListener('click', () => openStoreDetailModal(store.id));
+  } else if (prodEl) {
     const priceText = product.rescuePrice === 0 ? 'Miễn phí' : fmtVnd(product.rescuePrice);
     const canOpenDetail = Boolean(product.id && product.status !== 'removed' && product.status !== 'deleted');
     prodEl.innerHTML = `
@@ -8187,6 +8378,10 @@ function renderQuickRepliesForConversation(conv) {
       let text = tpl.text;
       if (tpl.appendAddress && conv?.store?.address) {
         text = `${text} ${conv.store.address}${conv.product?.pickupStart ? ` (nhận ${conv.product.pickupStart}–${conv.product.pickupEnd})` : ''}`;
+      }
+      if (tpl.send && conv?.id && !$('#chatMsgInput')?.disabled) {
+        dispatchChatMessage(conv.id, { messageType: 'text', content: text });
+        return;
       }
       const input = $('#chatMsgInput');
       if (input) {
@@ -8486,7 +8681,8 @@ function bindChatEvents() {
   $('#chatDockLoginBtn')?.addEventListener('click', () => openAuthModal('login'));
   $('#chatDockRegisterBtn')?.addEventListener('click', () => openAuthModal('register'));
 
-  $('#storeChatInboxBtn')?.addEventListener('click', () => openChatDock({ tab: 'chat' }));
+  $('#storeChatInboxBtn')?.addEventListener('click', openStoreInbox);
+  bindSellerPhoneCard();
   $('#chatBrowseShopBtn')?.addEventListener('click', () => {
     closeChatDock();
     navigateMainNav('shop');
@@ -10003,7 +10199,7 @@ async function runDemoPersona(key) {
   const toggleText = toggle?.textContent;
   if (toggle) { toggle.disabled = true; toggle.textContent = '⏳ Đang đổi vai…'; }
   try {
-    ['#tier2TransferModal', '#kybPortalModal', '#boxModal', '#cartDrawer', '#notifDrawer', '#authModal', '#storeDetailModal', '#contactSellerModal'].forEach((s) => $(s)?.classList.add('hidden'));
+    ['#tier2TransferModal', '#kybPortalModal', '#boxModal', '#cartDrawer', '#notifDrawer', '#authModal', '#storeDetailModal', '#contactSellerModal', '#sellerPhoneModal'].forEach((s) => $(s)?.classList.add('hidden'));
     closeAllCommunityModals();
     await personaSession(p);
     try { sessionStorage.setItem('loop_demo_persona', key); } catch {}

@@ -2194,6 +2194,23 @@
     </div>
   </div>
 
+  <!-- Liên hệ với người bán: quán CHƯA có kênh chat → thẻ số điện thoại -->
+  <div class="modal-backdrop hidden" id="sellerPhoneModal" role="dialog" aria-modal="true" aria-labelledby="sellerPhoneTitle" aria-describedby="sellerPhoneNote">
+    <div class="seller-phone-card">
+      <button type="button" class="icon-btn seller-phone-close" id="sellerPhoneCloseBtn" aria-label="Đóng">✕</button>
+      <div class="seller-phone-sticker" aria-hidden="true">📞</div>
+      <h3 id="sellerPhoneTitle">Liên hệ trực tiếp với quán</h3>
+      <p class="seller-phone-store" id="sellerPhoneStore">Cửa hàng</p>
+      <p class="seller-phone-note" id="sellerPhoneNote">Cửa hàng này hiện chưa kích hoạt kênh chat trực tuyến trên LOOP</p>
+      <div class="seller-phone-label">Số điện thoại chủ quán</div>
+      <a class="seller-phone-number mono" id="sellerPhoneNumber" href="tel:">—</a>
+      <div class="seller-phone-actions">
+        <a class="btn seller-call-btn" id="sellerPhoneCallBtn" href="tel:">📞 Gọi ngay</a>
+        <button type="button" class="btn seller-copy-btn" id="sellerPhoneCopyBtn">📋 Sao chép số</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Chat Structured Pickup / Schedule Exchange Modal -->
   <div class="modal-backdrop hidden" id="chatExchangeModal">
     <div class="modal-card modal-sm">
@@ -2648,6 +2665,7 @@
               <div class="chat-peer-meta">
                 <div class="chat-peer-title-row">
                   <strong id="chatPeerName">--</strong>
+                  <span class="chat-peer-verified hidden" id="chatPeerVerified" title="Cửa hàng đã được LOOP xác minh">✓ Đã xác minh</span>
                   <span class="badge" id="chatPeerRoleBadge">Thành viên</span>
                 </div>
                 <div class="chat-peer-status" id="chatPeerPresence">Ngoại tuyến</div>
@@ -2658,6 +2676,9 @@
             </header>
 
             <div class="chat-peer-alert hidden" id="chatPeerAlert" role="alert"></div>
+
+            <!-- Thẻ ngữ cảnh: túi thực phẩm đang hỏi -->
+            <div class="chat-context-chip hidden" id="chatContextChip"></div>
 
             <!-- Related Product Card -->
             <div class="chat-product-card" id="chatProductCard"></div>
@@ -2688,7 +2709,7 @@
             <!-- Composer -->
             <form class="chat-composer" id="chatComposerForm">
               <input type="file" id="chatImageInput" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" />
-              <button type="button" class="icon-btn chat-attach-btn" id="chatAttachImgBtn" title="Gửi hình ảnh thực phẩm (JPEG, PNG, WebP, GIF tối đa 5MB)" aria-label="Đính kèm hình ảnh">📷</button>
+              <button type="button" class="icon-btn chat-attach-btn hidden" id="chatAttachImgBtn" title="Gửi hình ảnh thực phẩm (JPEG, PNG, WebP, GIF tối đa 5MB)" aria-label="Đính kèm hình ảnh">📷</button>
               <textarea id="chatMsgInput" rows="1" maxlength="2000" placeholder="Nhập tin nhắn trao đổi..."></textarea>
               <button type="submit" class="btn btn-primary chat-send-btn" id="chatSendBtn">Gửi ➤</button>
             </form>
