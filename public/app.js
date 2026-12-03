@@ -305,7 +305,7 @@ async function ensureSession() {
 const SPACE_HOME_VIEW = { buyer: 'home', provider: 'store', admin: 'admin' };
 // View mà mỗi không gian được phép mở (profile dùng chung)
 const SPACE_VIEWS = {
-  buyer: ['home', 'rescuer', 'product-detail', 'community'],
+  buyer: ['home', 'rescuer', 'product-detail', 'community', 'tier2-market'],
   provider: ['store'],
   admin: ['admin']
 };
@@ -994,8 +994,9 @@ async function switchView(view, opts = {}) {
   animatePanel($(`#view-${view}`));
 
   if (view === 'home') {
-    await Promise.all([loadPublicStats(), loadHomeShowcase()]);
+    await Promise.all([loadPublicStats(), loadHomeShowcase(), loadDualLoopStats()]);
   }
+  if (view === 'tier2-market') await loadTier2Market();
   if (view === 'rescuer') {
     if (!opts.preserveList) await loadRescuerWorkspace();
     setTimeout(() => {
@@ -7663,6 +7664,7 @@ function getRouteTarget() {
   if (p === '/cach-hoat-dong') return { type: 'nav', nav: 'how-it-works' };
   if (p === '/ve-chung-toi') return { type: 'nav', nav: 'about' };
   if (p === '/doi-tac' || p === '/store') return { type: 'view', view: 'store' };
+  if (p === '/san-gom-lo' || p === '/tier2-market') return { type: 'view', view: 'tier2-market' };
   if (p === '/admin') return { type: 'view', view: 'admin', adminTab: 'overview' };
   if (p === '/admin/cong-dong' || p === '/admin/community') return { type: 'view', view: 'admin', adminTab: 'community' };
   if (p === '/admin/chan-nuoi' || p === '/admin/livestock') return { type: 'view', view: 'admin', adminTab: 'livestock' };
@@ -9059,6 +9061,8 @@ async function openKybPortal(tab = 'profile') {
 
 function closeKybPortal() {
   $('#kybPortalModal')?.classList.add('hidden');
+  // Phiên 8C: trạng thái KYB có thể vừa đổi (nộp hồ sơ, chốt lô) → làm mới Sàn Gom Lô đang mở.
+  if (state.activeView === 'tier2-market') loadTier2Market();
 }
 
 async function loadKybOverview() {
@@ -9632,6 +9636,426 @@ function bindKybAdminEvents() {
   });
 }
 
+/* ==== SÀN GOM LÔ B2B + TÁC ĐỘNG KÉP + CHUYỂN VAI DEMO (Phiên 8C) ==== */
+const T2M_ROUTE = '/san-gom-lo';
+const T2M_FEED_REF_PRICE = 7900; // giá cám công nghiệp tham chiếu (đ/kg), chỉ để tính % tiết kiệm
+const T2M_SUBS_KEY = 'loop_t2_subs_v1';
+const T2M_TRUCK_WINDOW = 'Tập kết 21:30–23:00 · giao trại 05:30 sáng';
+// Nguồn gom minh họa cho 3 lô seed; lô mới mở thì dùng số lượt chuyển thật.
+const T2M_SOURCES = {
+  'Hải Châu': 'Gom từ 6 tiệm bánh & 3 quán cơm',
+  'Sơn Trà': 'Gom từ 4 quán hải sản & 2 tiệm bánh',
+  'Liên Chiểu': 'Gom từ 5 bếp ăn tập thể & 2 quán cơm'
+};
+const T2M_MIX = [
+  { key: 'starchKg', cls: 'is-starch', label: 'Tinh bột' },
+  { key: 'veggieKg', cls: 'is-veggie', label: 'Rau củ' },
+  { key: 'organicKg', cls: 'is-organic', label: 'Bã hữu cơ' }
+];
+const tm = { overview: null, error: '', busyId: null, subPick: new Set(), receipt: null, bound: false };
+
+const tmDistrictName = (d) => (d === 'Hòa Vang' ? `Huyện ${d}` : `Quận ${d}`);
+const tmSavePct = (price) => Math.max(0, Math.round((1 - Number(price || 0) / T2M_FEED_REF_PRICE) * 100));
+
+function tmLoadSubs() {
+  try { return JSON.parse(localStorage.getItem(T2M_SUBS_KEY) || '{}') || {}; } catch { return {}; }
+}
+function tmSaveSub(district, sub) {
+  const all = tmLoadSubs();
+  all[district] = sub;
+  try { localStorage.setItem(T2M_SUBS_KEY, JSON.stringify(all)); } catch {}
+}
+
+// Hạn mức ngày: cộng dồn các lô trang trại đã chốt hôm nay (ngày UTC, khớp claimedTodayKg của server).
+function tmLimitInfo() {
+  const k = tm.overview?.kyb || { status: 'none' };
+  if (k.status !== 'approved' || !k.profile) return null;
+  const today = new Date().toISOString().slice(0, 10);
+  const used = (tm.overview.batches || [])
+    .filter((b) => b.claimedBy?.profileId === k.profile.id && String(b.claimedAt || '').startsWith(today))
+    .reduce((s, b) => s + Number(b.totalKg || 0), 0);
+  const cap = Number(k.profile.dailyCapacityKg) || 0;
+  return { profile: k.profile, cap, used: Math.round(used * 10) / 10, remaining: Math.max(0, Math.round((cap - used) * 10) / 10) };
+}
+
+async function openTier2Market() {
+  if (currentSpace() !== 'buyer') {
+    toast('Sàn Gom Lô dành cho tài khoản Người mua / hộ chăn nuôi.');
+    return;
+  }
+  ['#kybPortalModal', '#tier2TransferModal', '#boxModal', '#cartDrawer', '#notifDrawer'].forEach((s) => $(s)?.classList.add('hidden'));
+  closeAllCommunityModals();
+  if (window.location.pathname !== T2M_ROUTE) {
+    try { window.history.pushState({ view: 'tier2-market' }, '', T2M_ROUTE); } catch {}
+  }
+  await switchView('tier2-market', { keepUrl: true });
+  window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+}
+
+async function loadTier2Market() {
+  bindTier2Market();
+  if (!tm.overview) $('#tmGrid').innerHTML = '<p class="tm-loading">Đang tải lô nguyên liệu…</p>';
+  try {
+    tm.overview = await api('/api/tier2/overview');
+    tm.error = '';
+  } catch (err) {
+    tm.error = err.message || 'Không tải được Sàn Gom Lô.';
+  }
+  renderTier2Market();
+}
+
+function renderTier2Market() {
+  renderTmAccess();
+  renderTmReceipt();
+  const grid = $('#tmGrid');
+  if (!grid) return;
+  if (tm.error) {
+    grid.innerHTML = `<p class="tm-empty">⚠️ ${esc(tm.error)} <button type="button" class="tm-refresh" data-tm-retry>Thử lại</button></p>`;
+    $('#tmCount').textContent = '—';
+    return;
+  }
+  const batches = tm.overview?.batches || [];
+  const open = batches.filter((b) => b.status !== 'claimed').length;
+  $('#tmCount').textContent = `${open}/${batches.length} lô đang mở`;
+  grid.innerHTML = batches.map(tmCardHtml).join('') || '<p class="tm-empty">Chưa có lô nguyên liệu nào.</p>';
+}
+
+function renderTmAccess() {
+  const card = $('#tmAccessCard');
+  if (!card) return;
+  const k = tm.overview?.kyb || { status: 'none' };
+  const lim = tmLimitInfo();
+  if (lim) {
+    const pct = lim.cap ? Math.min(100, Math.round((lim.used / lim.cap) * 100)) : 0;
+    card.className = 'tm-access is-approved';
+    card.innerHTML = `<span class="tm-badge-ok">✅ Đã xác minh KYB · Hạn mức ${esc(String(lim.cap))} kg/ngày</span>
+      <b class="tm-farm">${esc(lim.profile.farmName)}</b>
+      <small class="tm-farm-meta">${esc(lim.profile.id)} · ${esc(kybDistrictLabel(lim.profile.district))}</small>
+      <div class="tm-limit"><div class="tm-limit-bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
+      <span class="mono">Còn <b>${esc(String(lim.remaining))} kg</b> hôm nay · đã nhận ${esc(String(lim.used))} kg</span></div>`;
+    return;
+  }
+  card.className = 'tm-access is-locked';
+  if (k.status === 'pending') {
+    card.innerHTML = `<span class="tm-badge-wait">⏳ Hồ sơ KYB ${esc(k.profile?.id || '')} đang chờ Admin duyệt</span>
+      <p class="tm-access-note">Bạn xem được mọi lô; nút chốt mua mở khi hồ sơ được duyệt.</p>
+      <button type="button" class="tm-kyb-btn" data-kyb-open>📄 Xem hồ sơ KYB</button>`;
+    return;
+  }
+  const note = !state.user
+    ? 'Đăng nhập tài khoản Người mua rồi gửi hồ sơ hộ chăn nuôi để được cấp hạn mức.'
+    : k.status === 'rejected'
+      ? 'Hồ sơ trước chưa đạt. Bổ sung chứng từ và nộp lại để mở quyền chốt lô.'
+      : 'Chỉ trang trại đã kiểm chứng (KYB) mới chốt mua được lô nguyên liệu.';
+  card.innerHTML = `<span class="tm-badge-lock">🔒 Chưa có quyền chốt lô</span>
+    <p class="tm-access-note">${esc(note)}</p>
+    <button type="button" class="tm-kyb-btn" data-kyb-open>🔒 Đăng ký xác minh hộ chăn nuôi để chốt lô</button>`;
+}
+
+function tmMixHtml(b) {
+  const total = T2M_MIX.reduce((s, m) => s + Number(b[m.key] || 0), 0);
+  const parts = T2M_MIX.map((m) => ({ ...m, kg: Number(b[m.key] || 0), pct: total ? Math.round((Number(b[m.key] || 0) / total) * 100) : 0 }));
+  const aria = parts.map((p) => `${p.pct}% ${p.label.toLowerCase()}`).join(', ');
+  const bar = total
+    ? parts.filter((p) => p.kg > 0).map((p) => `<span class="tm-mix-seg ${p.cls}" style="flex:${p.kg} 1 0">${p.pct >= 14 ? `${p.pct}%` : ''}</span>`).join('')
+    : '<span class="tm-mix-seg is-empty">Chưa có nguyên liệu</span>';
+  const legend = parts.map((p) => `<li><i class="${p.cls}" aria-hidden="true"></i>${esc(p.label)} <b class="mono">${p.pct}%</b></li>`).join('');
+  return `<div class="tm-mix" role="img" aria-label="Tỷ lệ dinh dưỡng: ${esc(aria)}">${bar}</div><ul class="tm-mix-legend">${legend}</ul>`;
+}
+
+function tmCardHtml(b) {
+  const internal = b.dispatchMode === 'internal_farm';
+  const claimed = b.status === 'claimed';
+  const lim = tmLimitInfo();
+  const subs = tmLoadSubs();
+  const source = T2M_SOURCES[b.district] || (b.contributions ? `Gom từ ${b.contributions} lượt chuyển của cửa hàng đối tác` : 'Lô mới mở, đang chờ cửa hàng chuyển nguyên liệu');
+  const busy = tm.busyId === b.id;
+  let actions;
+  if (claimed) {
+    const mine = state.user && b.claimedBy?.userId === state.user.id;
+    actions = `<span class="tm-state is-claimed">${mine ? '✅ Lô của bạn · chờ xe giao' : `🔒 Đã chốt · ${esc(b.claimedBy?.farmName || 'trang trại')}`}</span>`;
+  } else if (internal) {
+    actions = '<span class="tm-state is-internal">🏠 Đang điều phối về Trang trại nội bộ LOOP</span>';
+  } else {
+    const over = lim && Number(b.totalKg) > lim.remaining;
+    const subbed = subs[b.district];
+    const subCtl = subbed
+      ? `<span class="tm-sub-on">📅 Đang bao tiêu cụm này · Thứ 2-4-6</span>`
+      : `<label class="tm-sub"><input type="checkbox" data-tm-sub="${esc(b.id)}" ${tm.subPick.has(b.id) ? 'checked' : ''}><span>📅 Đăng ký bao tiêu định kỳ (Thứ 2-4-6)</span></label>`;
+    actions = `${subCtl}
+      <button type="button" class="tm-claim" data-tm-claim="${esc(b.id)}" ${busy || over || tm.busyId ? 'disabled' : ''}>${busy ? '⏳ Đang chốt…' : 'Chốt Lô Nguyên Liệu'}</button>
+      ${over ? `<small class="tm-hint is-warn">Vượt hạn mức còn lại hôm nay (${esc(String(lim.remaining))} kg).</small>` : ''}
+      ${!lim ? '<small class="tm-hint">Cần huy hiệu KYB để chốt lô.</small>' : ''}`;
+  }
+  const save = tmSavePct(b.pricePerKg);
+  return `<article class="tm-card ${claimed ? 'is-claimed' : internal ? 'is-internal' : 'is-b2b'}" data-tm-batch="${esc(b.id)}">
+    <header class="tm-card-head">
+      <span class="tm-code mono">${esc(b.code)}</span>
+      <span class="tm-kg"><b class="mono">${esc(fmtKg(b.totalKg))}</b></span>
+    </header>
+    <h3 class="tm-cluster">${esc(tmDistrictName(b.district))}</h3>
+    <p class="tm-source">${esc(source)}</p>
+    ${tmMixHtml(b)}
+    <div class="tm-econ">
+      <div class="tm-price-row">
+        <div class="tm-price"><b class="mono">${esc(fmtVnd(b.pricePerKg))}</b><span>/kg</span></div>
+        <span class="tm-save">Tiết kiệm ${save}% so với cám công nghiệp</span>
+      </div>
+      <p class="tm-fee">Đã bao gồm ${esc(String(b.loopFeePct))}% phí điều phối &amp; gom lô của LOOP</p>
+      <dl class="tm-rows">
+        <div><dt>Thành tiền cả lô</dt><dd class="mono">${esc(fmtVnd(b.goodsVnd))}</dd></div>
+        <div><dt>Trong đó phí LOOP</dt><dd class="mono">${esc(fmtVnd(b.loopFeeVnd))}</dd></div>
+        <div><dt>🚚 Khung giờ xe</dt><dd>${esc(T2M_TRUCK_WINDOW)}</dd></div>
+      </dl>
+    </div>
+    <footer class="tm-actions">${actions}</footer>
+  </article>`;
+}
+
+function renderTmReceipt() {
+  const box = $('#tmReceipt');
+  if (!box) return;
+  const r = tm.receipt;
+  if (!r) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.classList.remove('hidden');
+  box.innerHTML = `<div class="tm-receipt-head"><span class="tm-receipt-seal" aria-hidden="true">✓</span>
+      <div><b>Đã chốt lô ${esc(r.batchCode)} thành công</b><small>${esc(r.farmName)} · ${esc(r.cluster)}</small></div>
+      <button type="button" class="tm-receipt-close" data-tm-receipt-close aria-label="Đóng xác nhận">✕</button></div>
+    <dl class="tm-rows">
+      <div><dt>Khối lượng</dt><dd class="mono">${esc(fmtKg(r.weightKg))} × ${esc(fmtVnd(r.pricePerKg))}/kg</dd></div>
+      <div><dt>Tổng thanh toán</dt><dd class="mono"><b>${esc(fmtVnd(r.totalVnd))}</b></dd></div>
+      <div><dt>Phí điều phối LOOP (đã gồm)</dt><dd class="mono">${esc(fmtVnd(r.loopFeeVnd))}</dd></div>
+      <div><dt>Hạn mức còn lại hôm nay</dt><dd class="mono">${esc(String(r.remainingAfter))} kg</dd></div>
+      <div><dt>🚚 Giao hàng</dt><dd>${esc(T2M_TRUCK_WINDOW)}</dd></div>
+      ${r.sub ? `<div><dt>📅 Bao tiêu định kỳ</dt><dd>Thứ 2-4-6 · ~${esc(fmtKg(r.weightKg))}/chuyến ≈ <b class="mono">${esc(fmtVnd(r.sub.weeklyVnd))}</b>/tuần</dd></div>` : ''}
+    </dl>`;
+}
+
+async function tmClaim(id) {
+  if (tm.busyId) return;
+  const b = (tm.overview?.batches || []).find((x) => x.id === id);
+  if (!b) return;
+  if (!state.user) {
+    toast('Vui lòng đăng nhập tài khoản Người mua / hộ chăn nuôi để chốt lô.');
+    openAuthModal({ tab: 'login', portal: 'buyer' });
+    return;
+  }
+  const lim = tmLimitInfo();
+  if (!lim) {
+    toast('Cần huy hiệu KYB hộ chăn nuôi để chốt lô. Mở cổng đăng ký…');
+    openKybPortal('profile');
+    return;
+  }
+  const kg = Number(b.totalKg) || 0;
+  const sub = tm.subPick.has(id);
+  const after = Math.round((lim.remaining - kg) * 10) / 10;
+  const weeklyVnd = Math.round(kg * b.pricePerKg * 3);
+  const lines = [
+    `Khối lượng: ${fmtKg(kg)} × ${fmtVnd(b.pricePerKg)}/kg`,
+    `Tổng thanh toán: ${fmtVnd(b.goodsVnd)} (đã gồm phí LOOP ${fmtVnd(b.loopFeeVnd)})`,
+    `Hạn mức ngày: còn ${lim.remaining} kg → ${after} kg sau khi chốt`
+  ];
+  if (sub) lines.push(`📅 Bao tiêu Thứ 2-4-6: ~${fmtKg(kg)}/chuyến × 3 ≈ ${fmtVnd(weeklyVnd)}/tuần`);
+  const ok = await confirmDialog({ title: `Chốt lô ${b.code}?`, message: lines.join('\n'), confirmText: 'Chốt lô' });
+  if (!ok) return;
+  tm.busyId = id;
+  renderTier2Market();
+  try {
+    const res = await api(`/api/tier2/batches/${encodeURIComponent(id)}/claim`, { method: 'POST', body: {} });
+    const inv = res.invoice;
+    const subInfo = sub ? { batchCode: b.code, kgPerTrip: kg, days: 'T2-T4-T6', weeklyVnd, since: new Date().toISOString() } : null;
+    if (subInfo) tmSaveSub(b.district, subInfo);
+    tm.subPick.delete(id);
+    tm.receipt = { ...inv, farmName: lim.profile.farmName, cluster: tmDistrictName(b.district), remainingAfter: after, sub: subInfo };
+    toast(`🎉 ${res.message}`);
+    launchEcoConfetti(28);
+  } catch (err) {
+    toast(err.message, true);
+  }
+  tm.busyId = null;
+  await loadTier2Market();
+  $('#tmReceipt')?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
+}
+
+function bindTier2Market() {
+  if (tm.bound) return;
+  const view = $('#view-tier2-market');
+  if (!view) return;
+  tm.bound = true;
+  view.addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.tmClaim) tmClaim(t.dataset.tmClaim);
+    else if (t.id === 'tmRefreshBtn' || t.matches('[data-tm-retry]')) loadTier2Market();
+    else if (t.matches('[data-tm-receipt-close]')) { tm.receipt = null; renderTmReceipt(); }
+  });
+  view.addEventListener('change', (e) => {
+    const cb = e.target.closest('[data-tm-sub]');
+    if (!cb) return;
+    if (cb.checked) tm.subPick.add(cb.dataset.tmSub);
+    else tm.subPick.delete(cb.dataset.tmSub);
+  });
+}
+
+/* ---- Bảng Tác Động Kép trên Trang chủ ---- */
+async function loadDualLoopStats() {
+  const fmt = (v) => `${Math.round(v).toLocaleString('vi-VN')}+`;
+  try {
+    const { stats } = await api('/api/tier2/overview');
+    animateCount($('#lpLoopMeals'), stats?.mealsRescuedTier1 ?? 1420, fmt);
+    animateCount($('#lpLoopFeed'), stats?.feedRecycledKgTier2 ?? 860, fmt);
+  } catch {
+    // Giữ số tĩnh trong HTML khi không tải được.
+  }
+}
+
+/* ---- Thanh chuyển vai trò 1 chạm (nút Demo) ---- */
+const DEMO_PASSWORD = 'loop2026'; // mật khẩu chung của tài khoản demo (đã dùng ở chip điền nhanh)
+const DEMO_PERSONAS = {
+  bakery: { label: '🥖 Chủ tiệm bánh Hải Châu', role: 'store', email: 'store2@loop.dn', portal: 'provider' },
+  admin: { label: '🛡️ Admin LOOP Đà Nẵng', role: 'admin' },
+  // Tài khoản riêng để không biến người mua mặc định (rescuer@loop.dn, tự đăng nhập khi mở trang) thành trang trại.
+  farm: { label: '🚜 Chủ trang trại Hòa Vang', role: 'rescuer', email: 'rescuer2@loop.dn', portal: 'buyer' }
+};
+let personaBusy = false;
+
+function syncPersonaActive() {
+  let cur = '';
+  try { cur = sessionStorage.getItem('loop_demo_persona') || ''; } catch {}
+  $$('[data-demo-persona]').forEach((b) => {
+    const on = b.dataset.demoPersona === cur && state.user?.role === DEMO_PERSONAS[cur]?.role;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-current', on ? 'true' : 'false');
+  });
+}
+
+async function personaSession(p) {
+  let data = null;
+  if (p.email) {
+    // Vai có tài khoản riêng (store2 = quán ở Hải Châu, rescuer2 = trang trại): đăng nhập bằng tài khoản demo, lỗi thì quay về demo-login theo vai.
+    try { data = await api('/api/auth/login', { method: 'POST', body: { email: p.email, password: DEMO_PASSWORD, portal: p.portal } }); } catch { data = null; }
+  }
+  if (!data) data = await api('/api/auth/demo-login', { method: 'POST', body: { role: p.role } });
+  state.token = data.token;
+  state.user = data.user;
+  localStorage.setItem('loop_token', state.token);
+  updateUserHeader();
+  await loadFavoritesFromServer();
+}
+
+// Vai trang trại: bảo đảm tài khoản có hồ sơ KYB đã duyệt (nộp hồ sơ mẫu + Admin demo duyệt hộ, token Admin không lưu vào phiên).
+async function ensureFarmKyb() {
+  const ov = await api('/api/tier2/overview');
+  const k = ov.kyb || { status: 'none' };
+  if (k.status === 'approved') return k.profile;
+  let profile = k.profile;
+  if (k.status !== 'pending') {
+    const res = await api('/api/kyb/apply', {
+      method: 'POST',
+      body: {
+        farmName: 'Trang trại Heo Sinh Thái Hòa Vang',
+        ownerName: state.user?.name || 'Chủ trại Hòa Vang',
+        district: 'Hòa Vang',
+        livestockKey: 'pig',
+        herdSize: 104,
+        dailyCapacityKg: kybDailyLimit('pig', 104),
+        docImage: kybSampleDocDataUrl(),
+        commitmentAccepted: true
+      }
+    });
+    profile = res.profile;
+  }
+  const admRes = await fetch('/api/auth/demo-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'admin' }) });
+  const adm = await admRes.json().catch(() => ({}));
+  if (!admRes.ok || !adm.token) throw new Error(adm.error || 'Không mở được phiên Admin demo để duyệt KYB.');
+  const rv = await fetch(`/api/admin/kyb/${encodeURIComponent(profile.id)}/review`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adm.token}` },
+    body: JSON.stringify({ decision: 'approved', note: 'Duyệt nhanh cho kịch bản demo.' })
+  });
+  const data = await rv.json().catch(() => ({}));
+  if (!rv.ok) throw new Error(data.error || 'Không duyệt được hồ sơ KYB demo.');
+  kybPushChatCard(data.profile);
+  return data.profile;
+}
+
+function personaOpenBakeryTransfer() {
+  const recycled = new Set(state.t2?.storeWallet?.recycledBoxIds || []);
+  const boxes = [...(state.t2Boxes?.values() || [])].filter((b) => !recycled.has(b.id) && b.status !== 'removed');
+  const pick = boxes.find((b) => b.category === 'Bakery Box') || boxes[0];
+  if (!pick) {
+    toast('Quán chưa còn gói nào để chuyển Tầng 2. Hãy đăng gói mới ở tab "Đăng gói".');
+    return;
+  }
+  openTier2Modal(pick.id);
+  $('#t2WeightInput').value = '15';
+  const starch = $('#tier2TransferForm input[name="t2Category"][value="starch"]');
+  if (starch) starch.checked = true;
+  syncTier2Form();
+}
+
+async function runDemoPersona(key) {
+  const p = DEMO_PERSONAS[key];
+  if (!p || personaBusy) return;
+  if (!state.demoAuthEnabled) { toast('Chế độ demo đang tắt ở môi trường này.', true); return; }
+  personaBusy = true;
+  const toggle = $('#demoFabToggle');
+  const toggleText = toggle?.textContent;
+  if (toggle) { toggle.disabled = true; toggle.textContent = '⏳ Đang đổi vai…'; }
+  try {
+    ['#tier2TransferModal', '#kybPortalModal', '#boxModal', '#cartDrawer', '#notifDrawer', '#authModal', '#storeDetailModal', '#contactSellerModal'].forEach((s) => $(s)?.classList.add('hidden'));
+    closeAllCommunityModals();
+    await personaSession(p);
+    try { sessionStorage.setItem('loop_demo_persona', key); } catch {}
+    if (key === 'bakery') {
+      state.providerTab = 'boxes';
+      try { window.history.pushState({ view: 'store' }, '', '/doi-tac'); } catch {}
+      await switchView('store', { keepUrl: true });
+      personaOpenBakeryTransfer();
+      toast(`${p.label}: đã điền sẵn 15 kg bánh mì (Tinh bột), tick 2 cam kết rồi bấm Chuyển.`);
+    } else if (key === 'admin') {
+      state.adminTab = 'livestock';
+      await switchView('admin');
+      toast(`${p.label}: duyệt hồ sơ hộ chăn nuôi và gạt van điều tiết lô ở cột bên phải.`);
+    } else {
+      await loadCart();
+      await ensureFarmKyb();
+      tm.overview = null;
+      await openTier2Market();
+      toast(`${p.label}: huy hiệu KYB đã xác minh, chọn lô và bấm "Chốt Lô Nguyên Liệu".`);
+    }
+  } catch (err) {
+    toast(err.message || 'Không chuyển được vai trò demo.', true);
+  } finally {
+    personaBusy = false;
+    if (toggle) { toggle.disabled = false; toggle.textContent = toggleText || '🎬 Demo'; }
+    syncPersonaActive();
+  }
+}
+
+// Gắn 1 lần trong boot: chọn vai + mọi nút mở Sàn Gom Lô (`[data-t2-market-open]`, có cả nút vẽ động).
+function bindTier2MarketGlobal() {
+  $$('[data-demo-persona]').forEach((btn) => btn.addEventListener('click', () => {
+    setDemoFabOpen(false);
+    runDemoPersona(btn.dataset.demoPersona);
+  }));
+  $$('[data-demo-role]').forEach((btn) => btn.addEventListener('click', () => {
+    try { sessionStorage.removeItem('loop_demo_persona'); } catch {}
+    // demoLogin đưa về trang chủ của không gian nhưng không đổi URL → đồng bộ để F5 không mở lại trang cũ.
+    const home = { rescuer: '/', store: '/doi-tac', admin: '/admin' }[btn.dataset.demoRole];
+    if (home && window.location.pathname !== home) {
+      try { window.history.pushState({}, '', home); } catch {}
+    }
+  }));
+  $('#demoFabToggle')?.addEventListener('click', syncPersonaActive);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-t2-market-open]');
+    if (!b) return;
+    e.preventDefault();
+    openTier2Market();
+  });
+}
+
 /* ==== SPLASH MỞ MÀN (#loopSplash) ==== */
 // Giữ nguyên khi chuột đứng yên; tắt khi chuột dịch >= 10px, chạm, cuộn, nhấn phím hoặc click.
 // 1750ms đầu khóa tự tắt (5 bàn tay chụm vào giỏ trong ~1.65s); thao tác chủ động trong lúc khóa được dồn lại.
@@ -9695,6 +10119,7 @@ initLoopSplash();
   bindHelpAndAdminEvents();
   bindCommunityEvents();
   bindKybGlobal();
+  bindTier2MarketGlobal();
   await ensureSession();
   const target = getRouteTarget();
   if (target.type === 'product-detail') {
