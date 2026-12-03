@@ -705,6 +705,9 @@ function logoutUser() {
   const userPill = $('#userPill');
   if (userPill) userPill.setAttribute('aria-expanded', 'false');
   updateUserHeader();
+  // Xóa thông tin đăng nhập cũ (vd. admin) để không kẹt khi vào lại tài khoản khách/đối tác
+  ['#loginEmail', '#loginPassword'].forEach((sel) => { const el = $(sel); if (el) el.value = ''; });
+  setAuthPortal('buyer');
   setAuthTab('login');
   if (['profile', 'store', 'admin'].includes(state.activeView)) {
     navigateMainNav('home');
@@ -4097,6 +4100,9 @@ function bindEvents() {
 
   $$('[data-auth-portal]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (btn.dataset.authPortal !== state.authPortal) {
+        ['#loginEmail', '#loginPassword'].forEach((sel) => { const el = $(sel); if (el) el.value = ''; });
+      }
       setAuthPortal(btn.dataset.authPortal);
       showAuthError('');
     });
