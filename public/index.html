@@ -559,12 +559,28 @@
 
   <!-- Demo Switcher: nút nổi góc dưới trái (class demo-strip để applyDemoAuthVisibility ẩn/hiện) -->
   <div class="demo-strip demo-fab" id="demoFab">
-    <div class="demo-fab-menu hidden" id="demoFabMenu" role="menu" aria-label="Chọn vai trò Demo">
-      <div class="demo-fab-title">Chế độ Demo Đà Nẵng</div>
-      <p class="demo-fab-note">Đổi vai nhanh để thử trọn vòng: Chụp ảnh AI → Smart Match → Đặt QR → Giao hàng → Impact &amp; BI</p>
-      <button class="chip-btn" data-demo-role="rescuer" role="menuitem">🛍️ Người mua · SV Bách Khoa</button>
-      <button class="chip-btn" data-demo-role="store" role="menuitem">🏪 Đối tác Cửa hàng · Tiệm Bánh Mây</button>
-      <button class="chip-btn" data-demo-role="admin" role="menuitem">🛡️ Quản trị viên · Điều phối LOOP</button>
+    <!-- Phiên 8C: Thanh chuyển vai trò 1 chạm (3 vai trong cùng kịch bản Tầng 2) -->
+    <div class="demo-fab-menu ps-pop hidden" id="demoFabMenu" role="menu" aria-label="Chuyển vai trò Demo">
+      <div class="ps-pop-head">
+        <span class="ps-pop-title">🎬 Kịch bản Vòng xoay Tầng 2</span>
+        <span class="ps-pop-sub">1 chạm đổi vai · không cần đăng xuất</span>
+      </div>
+      <button type="button" class="ps-persona" data-demo-persona="bakery" role="menuitem">
+        <span class="ps-step mono">1</span>
+        <span class="ps-ava" aria-hidden="true">🥖</span>
+        <span class="ps-txt"><b>Chủ tiệm bánh Hải Châu</b><small>Chuyển 15 kg bánh mì cuối ngày sang Tầng 2</small></span>
+      </button>
+      <button type="button" class="ps-persona" data-demo-persona="admin" role="menuitem">
+        <span class="ps-step mono">2</span>
+        <span class="ps-ava" aria-hidden="true">🛡️</span>
+        <span class="ps-txt"><b>Admin LOOP Đà Nẵng</b><small>Duyệt Hộ Chăn Nuôi &amp; gạt van điều tiết lô</small></span>
+      </button>
+      <button type="button" class="ps-persona" data-demo-persona="farm" role="menuitem">
+        <span class="ps-step mono">3</span>
+        <span class="ps-ava" aria-hidden="true">🚜</span>
+        <span class="ps-txt"><b>Chủ trang trại Hòa Vang</b><small>Vào Sàn Gom Lô với huy hiệu KYB để chốt mua</small></span>
+      </button>
+      <button type="button" class="ps-reset" data-demo-role="rescuer" role="menuitem">🛍️ Về vai Người mua thường</button>
     </div>
     <button type="button" class="demo-fab-toggle" id="demoFabToggle" aria-expanded="false" aria-controls="demoFabMenu">🎬 Demo</button>
   </div>
@@ -763,6 +779,32 @@
           <span class="pill-green" id="lpImpactSourceBadge">🔄 Đang đồng bộ dữ liệu thực tế...</span>
         </header>
 
+        <!-- Phiên 8C: Bảng Tác Động Kép (Dual-Loop Impact Tracker) -->
+        <div class="dl-tracker" id="lpDualLoop" aria-label="Tác động kép của LOOP: giải cứu cho con người và tái tạo cho nông nghiệp">
+          <article class="dl-loop dl-loop-1">
+            <span class="dl-tag mono">VÒNG 1</span>
+            <div class="dl-ico" aria-hidden="true">🍱</div>
+            <h3>Giải cứu cho con người</h3>
+            <div class="dl-val"><strong class="mono" id="lpLoopMeals">1.420+</strong><span>bữa ăn</span></div>
+            <p>Bữa ăn ngon còn giá trị được cứu khỏi thùng rác, đến tay người cần với giá rẻ.</p>
+          </article>
+          <div class="dl-center">
+            <svg class="dl-infinity" viewBox="0 0 120 60" aria-hidden="true" focusable="false">
+              <path class="dl-inf-base" d="M60 30c-10-14-20-20-30-20a20 20 0 0 0 0 40c10 0 20-6 30-20s20-20 30-20a20 20 0 0 1 0 40c-10 0-20-6-30-20z"/>
+              <path class="dl-inf-dash" pathLength="100" d="M60 30c-10-14-20-20-30-20a20 20 0 0 0 0 40c10 0 20-6 30-20s20-20 30-20a20 20 0 0 1 0 40c-10 0-20-6-30-20z"/>
+            </svg>
+            <span class="dl-sticker"><b class="mono">0%</b> Thực phẩm bị lãng phí ra bãi rác</span>
+          </div>
+          <article class="dl-loop dl-loop-2">
+            <span class="dl-tag mono">VÒNG 2</span>
+            <div class="dl-ico" aria-hidden="true">🌾</div>
+            <h3>Tái tạo cho nông nghiệp</h3>
+            <div class="dl-val"><strong class="mono" id="lpLoopFeed">860+</strong><span>kg</span></div>
+            <p>Phần còn lại được phân loại sạch, chuyển hóa thành thức ăn chăn nuôi giá rẻ.</p>
+            <button type="button" class="dl-cta" data-t2-market-open>Vào Sàn Gom Lô →</button>
+          </article>
+        </div>
+
         <div class="lp-impact-kpis" id="lpImpactKpis">
           <article class="card lp-kpi-card">
             <div class="lp-kpi-ico">📦</div>
@@ -816,9 +858,9 @@
           <svg class="loop-stk s-leaf"><use href="#loopSymLeaf"/></svg>
         </div>
         <header class="lp-section-head">
-          <span class="home-kicker">Quy trình đơn giản &amp; minh bạch</span>
+          <span class="home-kicker">CHUỖI TUẦN HOÀN 2 TẦNG KHÉP KÍN</span>
           <h2 id="lpHowTitle">LOOP hoạt động như thế nào?</h2>
-          <p>Chỉ 4 bước để thực phẩm còn ngon tìm đúng người cần trong cộng đồng.</p>
+          <p>Vòng xoay 4 bước khép kín từ bữa ăn cộng đồng đến nguyên liệu chăn nuôi xanh.</p>
         </header>
 
         <!-- Phiên 7A: tuyến hành trình nét đứt chạy dòng + chấm sáng (vòng tuần hoàn LOOP) -->
@@ -837,27 +879,27 @@
         <div class="lp-steps-grid">
           <article class="card lp-step-card">
             <div class="lp-step-num">01</div>
-            <div class="lp-step-img"><img src="/assets/bakery-box.svg" alt="Cửa hàng đăng thực phẩm" /></div>
-            <h3>Đăng thực phẩm</h3>
-            <p>Cửa hàng đăng thông tin thực phẩm còn giá trị sử dụng, số lượng, hạn dùng khuyến nghị và khung giờ nhận.</p>
+            <div class="lp-step-img"><img src="/assets/bakery-box.svg" alt="Giải cứu thực phẩm Tầng 1" /></div>
+            <h3>Giải cứu Tầng 1</h3>
+            <p>Cửa hàng đăng túi thực phẩm dư còn hạn; người dân đặt giữ chỗ ưu đãi và quét mã QR nhận hàng tại quán trước 21h30.</p>
           </article>
           <article class="card lp-step-card">
             <div class="lp-step-num">02</div>
-            <div class="lp-step-img"><img src="/assets/box-cat-all.svg" alt="Người dùng khám phá trên LOOP" /></div>
-            <h3>Khám phá</h3>
-            <p>Người dùng tìm kiếm theo từ khóa, lọc theo giá, quận, danh mục hoặc xem trực tiếp trên bản đồ cửa hàng.</p>
+            <div class="lp-step-img"><img src="/assets/box-cat-all.svg" alt="Chuyển tầng và tách nhãn" /></div>
+            <h3>Chuyển tầng &amp; Tách nhãn</h3>
+            <p>Hàng dư cuối ngày chuyển 1 chạm sang Tầng 2, phân loại 3 nhóm sạch, gỡ bao bì quán và niêm phong tem QR LOOP.</p>
           </article>
           <article class="card lp-step-card">
             <div class="lp-step-num">03</div>
-            <div class="lp-step-img"><img src="/assets/lunch-box.svg" alt="Kết nối nhận thực phẩm" /></div>
-            <h3>Kết nối</h3>
-            <p>Người dùng xem chi tiết sản phẩm, liên hệ người đăng hoặc gửi yêu cầu nhận/mua theo hình thức hỗ trợ.</p>
+            <div class="lp-step-img"><img src="/assets/lunch-box.svg" alt="Gom lô và duyệt KYB" /></div>
+            <h3>Gom lô &amp; Duyệt KYB</h3>
+            <p>Hệ thống gom nguyên liệu theo cụm quận thành lô lớn; trang trại ngoại thành nộp hồ sơ KYB để Admin cấp quyền mua.</p>
           </article>
           <article class="card lp-step-card">
             <div class="lp-step-num">04</div>
-            <div class="lp-step-img"><img src="/assets/healthy-box.svg" alt="Xác nhận trao nhận qua QR" /></div>
-            <h3>Trao nhận</h3>
-            <p>Hai bên xác nhận bằng mã QR đơn hàng tại cửa hàng, hoàn tất trao nhận và cập nhật chỉ số tác động xanh.</p>
+            <div class="lp-step-img"><img src="/assets/healthy-box.svg" alt="Khép kín vòng xoay tuần hoàn" /></div>
+            <h3>Khép kín vòng xoay</h3>
+            <p>Trang trại đã xác minh chốt lô nguyên liệu (rẻ hơn ~50% cám công nghiệp) hoặc điều phối về trại nhà — 0% rác thải.</p>
           </article>
         </div>
       </section>
@@ -1794,6 +1836,36 @@
         </aside>
       </div>
     </section>
+
+    <!-- ==================== Phiên 8C: SÀN GOM LÔ NGUYÊN LIỆU B2B (/san-gom-lo) ==================== -->
+    <section id="view-tier2-market" class="view-section hidden" data-spaces="buyer" aria-label="Sàn Gom Lô Nguyên Liệu Chăn Nuôi">
+      <div class="tm-banner">
+        <div class="tm-banner-main">
+          <span class="tm-kicker mono">TẦNG 2 · SÀN B2B CHĂN NUÔI</span>
+          <h1>Sàn Gom Lô Nguyên Liệu</h1>
+          <ol class="tm-chain" aria-label="Chuỗi tuần hoàn Tầng 2">
+            <li><span class="tm-chain-ico" aria-hidden="true">🌙</span><span>Gom thực phẩm dư sau <b class="mono">21h30</b></span></li>
+            <li><span class="tm-chain-ico" aria-hidden="true">🏷️</span><span>Phân loại sạch &amp; niêm phong tem <b>QR LOOP</b></span></li>
+            <li><span class="tm-chain-ico" aria-hidden="true">🐖</span><span>Cung ứng giá rẻ hơn <b>50%</b> cám công nghiệp cho trang trại đã kiểm chứng</span></li>
+          </ol>
+        </div>
+        <aside class="tm-access" id="tmAccessCard" aria-live="polite">
+          <p class="tm-loading">Đang kiểm tra quyền mua…</p>
+        </aside>
+      </div>
+
+      <div class="tm-receipt hidden" id="tmReceipt" role="status" aria-live="polite"></div>
+
+      <div class="tm-toolbar">
+        <h2 class="tm-title">Lô đang gom theo cụm quận</h2>
+        <span class="tm-count mono" id="tmCount">—</span>
+        <button type="button" class="tm-refresh" id="tmRefreshBtn">↻ Làm mới</button>
+      </div>
+      <div class="tm-grid" id="tmGrid" aria-live="polite">
+        <p class="tm-loading">Đang tải lô nguyên liệu…</p>
+      </div>
+      <p class="tm-footnote">Nguồn gom từng lô là số liệu minh họa demo. Giá cám công nghiệp tham chiếu ~7.900đ/kg. Nguyên liệu chỉ dùng làm thức ăn chăn nuôi sau xử lý nhiệt, không dùng cho người.</p>
+    </section>
   </main>
 
   <!-- ==================== PHẦN 9: FOOTER ==================== -->
@@ -1818,6 +1890,7 @@
           <li><button type="button" class="lp-footer-link" data-footer-nav="about">Về chúng tôi</button></li>
           <li><button type="button" class="lp-footer-link" data-footer-nav="store">Kênh đối tác cửa hàng</button></li>
           <li><button type="button" class="lp-footer-link kyb-footer-link" data-kyb-open>🚜 Đối tác Chăn nuôi (B2B)</button></li>
+          <li><button type="button" class="lp-footer-link kyb-footer-link" data-t2-market-open>🌾 Sàn Gom Lô Nguyên Liệu</button></li>
         </ul>
       </div>
 
@@ -2093,6 +2166,7 @@
 
       <div id="kybPaneMarket" class="hidden" role="tabpanel">
         <div id="kybMarketList" class="kyb-market-list"></div>
+        <button type="button" class="btn btn-sm btn-outline kyb-market-full" data-t2-market-open>🌾 Mở Sàn Gom Lô đầy đủ →</button>
       </div>
     </div>
   </div>
@@ -2117,6 +2191,23 @@
     <div class="modal-card modal-sm">
       <button class="icon-btn modal-close" id="closeContactModalBtn" aria-label="Đóng">✕</button>
       <div id="contactSellerBody"></div>
+    </div>
+  </div>
+
+  <!-- Liên hệ với người bán: quán CHƯA có kênh chat → thẻ số điện thoại -->
+  <div class="modal-backdrop hidden" id="sellerPhoneModal" role="dialog" aria-modal="true" aria-labelledby="sellerPhoneTitle" aria-describedby="sellerPhoneNote">
+    <div class="seller-phone-card">
+      <button type="button" class="icon-btn seller-phone-close" id="sellerPhoneCloseBtn" aria-label="Đóng">✕</button>
+      <div class="seller-phone-sticker" aria-hidden="true">📞</div>
+      <h3 id="sellerPhoneTitle">Liên hệ trực tiếp với quán</h3>
+      <p class="seller-phone-store" id="sellerPhoneStore">Cửa hàng</p>
+      <p class="seller-phone-note" id="sellerPhoneNote">Cửa hàng này hiện chưa kích hoạt kênh chat trực tuyến trên LOOP</p>
+      <div class="seller-phone-label">Số điện thoại chủ quán</div>
+      <a class="seller-phone-number mono" id="sellerPhoneNumber" href="tel:">—</a>
+      <div class="seller-phone-actions">
+        <a class="btn seller-call-btn" id="sellerPhoneCallBtn" href="tel:">📞 Gọi ngay</a>
+        <button type="button" class="btn seller-copy-btn" id="sellerPhoneCopyBtn">📋 Sao chép số</button>
+      </div>
     </div>
   </div>
 
@@ -2574,6 +2665,7 @@
               <div class="chat-peer-meta">
                 <div class="chat-peer-title-row">
                   <strong id="chatPeerName">--</strong>
+                  <span class="chat-peer-verified hidden" id="chatPeerVerified" title="Cửa hàng đã được LOOP xác minh">✓ Đã xác minh</span>
                   <span class="badge" id="chatPeerRoleBadge">Thành viên</span>
                 </div>
                 <div class="chat-peer-status" id="chatPeerPresence">Ngoại tuyến</div>
@@ -2584,6 +2676,9 @@
             </header>
 
             <div class="chat-peer-alert hidden" id="chatPeerAlert" role="alert"></div>
+
+            <!-- Thẻ ngữ cảnh: túi thực phẩm đang hỏi -->
+            <div class="chat-context-chip hidden" id="chatContextChip"></div>
 
             <!-- Related Product Card -->
             <div class="chat-product-card" id="chatProductCard"></div>
@@ -2614,7 +2709,7 @@
             <!-- Composer -->
             <form class="chat-composer" id="chatComposerForm">
               <input type="file" id="chatImageInput" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" />
-              <button type="button" class="icon-btn chat-attach-btn" id="chatAttachImgBtn" title="Gửi hình ảnh thực phẩm (JPEG, PNG, WebP, GIF tối đa 5MB)" aria-label="Đính kèm hình ảnh">📷</button>
+              <button type="button" class="icon-btn chat-attach-btn hidden" id="chatAttachImgBtn" title="Gửi hình ảnh thực phẩm (JPEG, PNG, WebP, GIF tối đa 5MB)" aria-label="Đính kèm hình ảnh">📷</button>
               <textarea id="chatMsgInput" rows="1" maxlength="2000" placeholder="Nhập tin nhắn trao đổi..."></textarea>
               <button type="submit" class="btn btn-primary chat-send-btn" id="chatSendBtn">Gửi ➤</button>
             </form>

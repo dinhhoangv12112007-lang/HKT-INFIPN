@@ -336,6 +336,24 @@ function migrateStoresColumns() {
       db.exec('PRAGMA foreign_keys = ON;');
     }
   }
+  // Kênh chat khách – quán: 1 = quán đã liên kết tài khoản và nhận tin nhắn trên LOOP, 0 = chỉ liên hệ qua điện thoại.
+  // Thêm sau bước dựng lại bảng ở trên để danh sách cột khi chép dữ liệu luôn khớp.
+  const chatCols = db.prepare('PRAGMA table_info(stores)').all().map((c) => c.name);
+  if (!chatCols.includes('hasChatChannel')) {
+    db.exec('ALTER TABLE stores ADD COLUMN hasChatChannel INTEGER NOT NULL DEFAULT 1');
+  }
+}
+
+// Quán chưa kích hoạt kênh chat (seed demo nhánh "chỉ hiện số điện thoại"). Chỉ áp 1 lần cho mỗi quán:
+// điều kiện `hasChatChannel = 1` giúp không ghi đè lại sau khi đã chuyển sang 0.
+const STORES_WITHOUT_CHAT = [
+  { name: 'Hòa Xuân Artisan Bread — Cẩm Lệ', phone: '0905 412 889' },
+  { name: 'Lan Box Bakery — Nguyễn Tri Phương', phone: '0935 268 147' }
+];
+
+function syncStoreChatChannels() {
+  const stmt = db.prepare('UPDATE stores SET hasChatChannel = 0, phone = ? WHERE name = ? AND hasChatChannel = 1');
+  for (const s of STORES_WITHOUT_CHAT) stmt.run(s.phone, s.name);
 }
 
 function migrateFoodBoxDetailColumns() {
@@ -421,6 +439,7 @@ export function seedIfEmpty() {
   if (userCount === 0) seedBaseData();
   // Chạy cả với DB cũ: bổ sung cửa hàng/sản phẩm từ foodCatalog nếu còn thiếu.
   syncFoodCatalog();
+  syncStoreChatChannels();
 }
 
 // Đồng bộ bộ sản phẩm ảnh thật (server/foodCatalog.js) vào DB. Idempotent, nhận diện sản phẩm theo imageUrl:

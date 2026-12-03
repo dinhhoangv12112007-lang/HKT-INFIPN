@@ -100,6 +100,7 @@ rescuerRouter.get('/stores', optionalAuth, (req, res) => {
     return {
       ...s,
       province: s.province || 'TP. Đà Nẵng',
+      hasChatChannel: Boolean(s.hasChatChannel && s.ownerUserId),
       hasCoordinates: valid,
       lat: valid ? Number(s.lat) : null,
       lng: valid ? Number(s.lng) : null,
@@ -160,6 +161,7 @@ rescuerRouter.get('/stores/:id', optionalAuth, (req, res) => {
   const store = {
     ...row,
     province: row.province || 'TP. Đà Nẵng',
+    hasChatChannel: Boolean(row.hasChatChannel && row.ownerUserId),
     hasCoordinates: valid,
     lat: valid ? Number(row.lat) : null,
     lng: valid ? Number(row.lng) : null,
@@ -267,6 +269,7 @@ rescuerRouter.get('/boxes/:id', optionalAuth, (req, res) => {
       s.lat, s.lng, s.rating AS storeRating, s.phone AS storePhone,
       s.description AS storeDescription, s.category AS storeCategory,
       s.verified AS storeVerified, s.ownerUserId AS storeOwnerUserId,
+      (s.hasChatChannel = 1 AND s.ownerUserId IS NOT NULL) AS storeHasChatChannel,
       u.name AS ownerName, u.avatar AS ownerAvatar,
       (SELECT COUNT(*) FROM orders o WHERE o.storeId = s.id AND o.status = 'picked_up') AS storeCompletedOrders
     FROM food_boxes fb
@@ -293,7 +296,7 @@ rescuerRouter.get('/boxes/:id', optionalAuth, (req, res) => {
     profile.lat = Number(req.query.lat);
     profile.lng = Number(req.query.lng);
   }
-  return res.json({ box: formatBoxRow({ ...row, isFavorited: Boolean(favRow) }, profile) });
+  return res.json({ box: formatBoxRow({ ...row, storeHasChatChannel: Boolean(row.storeHasChatChannel), isFavorited: Boolean(favRow) }, profile) });
 });
 
 rescuerRouter.post('/boxes/:id/contact', requireAuth, (req, res) => {

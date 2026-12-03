@@ -9,6 +9,7 @@ import { storeRouter } from './routes/store.js';
 import { cartRouter } from './routes/cart.js';
 import { communityAdminRouter, communityRouter } from './routes/community.js';
 import { tier2Router } from './routes/tier2.js';
+import { chatRouter } from './routes/chat.js';
 import { getSynapseHealth } from './services/synapseone.js';
 
 export function createApp() {
@@ -70,6 +71,8 @@ export function createApp() {
   app.use('/api/auth', authRouter);
   app.use('/api/community', communityRouter);
   app.use('/api/admin/community', communityAdminRouter);
+  // Chat 2 chiều Khách hàng ↔ Chủ quán (bộ nhớ server) — gắn trước các router '/api' dùng chung tiền tố
+  app.use('/api/chat', chatRouter);
   // Phiên 8A: Tầng 2 (/api/tier2/*, /api/store/boxes/:id/transfer-tier2, /api/kyb/*, /api/admin/kyb*) — gắn trước /api, /api/store, /api/admin
   app.use('/api', tier2Router);
   app.use('/api', rescuerRouter);
