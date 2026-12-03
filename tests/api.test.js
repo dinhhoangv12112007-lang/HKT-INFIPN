@@ -1623,3 +1623,47 @@ test('Tier 2 Phiên 8A: overview seed, 1-touch transfer + wallet, KYB, dispatch 
   assert.ok(over.data.error.includes('hạn mức'));
   assert.equal((await req('/api/tier2/batches/LP-NOPE/claim', { method: 'POST', token: buyerToken })).status, 404);
 });
+
+test('Tier 2 Phiên 8B: cổng KYB kiểm tra chặt (vùng ngoại thành, cam kết, hạn mức theo quy mô đàn, ảnh chứng từ)', async () => {
+  const login = async (email) => (await req('/api/auth/login', { method: 'POST', body: { email, password: 'loop2026' } })).data.token;
+  const farmerToken = await login('rescuer@loop.dn');
+  const adminToken = await login('admin@loop.dn');
+  const base = {
+    farmName: 'Trại heo Phước Ninh',
+    ownerName: 'Lê Văn Phước',
+    district: 'Hòa Vang',
+    livestockKey: 'pig',
+    herdSize: 50,
+    dailyCapacityKg: 1999, // client gửi sai: server phải tự tính lại theo quy mô đàn
+    docImage: 'data:image/svg+xml;charset=utf-8,%3Csvg%3E%3C%2Fsvg%3E',
+    commitmentAccepted: true
+  };
+  const apply = (body) => req('/api/kyb/apply', { method: 'POST', token: farmerToken, body });
+
+  assert.equal((await apply({ ...base, district: 'Hải Châu' })).status, 400, 'ngoài vùng ngoại thành');
+  assert.equal((await apply({ ...base, commitmentAccepted: false })).status, 400, 'thiếu cam kết');
+  assert.equal((await apply({ ...base, livestockKey: 'cat' })).status, 400, 'vật nuôi không hợp lệ');
+  assert.equal((await apply({ ...base, herdSize: 2.5 })).status, 400, 'quy mô đàn phải là số nguyên');
+  assert.equal((await apply({ ...base, livestockKey: 'aqua', herdSize: 100 })).status, 400, 'dưới hạn mức tối thiểu 10 kg');
+  assert.equal((await apply({ ...base, docImage: 'javascript:alert(1)' })).status, 400, 'ảnh chứng từ không hợp lệ');
+  assert.equal((await apply({ ...base, ownerName: '' })).status, 400, 'thiếu người đại diện');
+
+  const ok = await apply(base);
+  assert.equal(ok.status, 201, JSON.stringify(ok.data));
+  assert.equal(ok.data.profile.dailyCapacityKg, 120, '50 con heo × 2,4 kg = 120 kg/ngày');
+  assert.equal(ok.data.profile.herdSize, 50);
+  assert.equal(ok.data.profile.herdUnit, 'con');
+  assert.equal(ok.data.profile.livestockType, 'Heo thịt/nái');
+  assert.equal(ok.data.profile.commitmentAccepted, true);
+
+  const list = await req('/api/admin/kyb?status=pending', { token: adminToken });
+  const mine = list.data.profiles.find((p) => p.id === ok.data.profile.id);
+  assert.ok(mine && mine.docImage.startsWith('data:image/svg+xml'), 'admin xem được ảnh chứng từ');
+  const rejected = await req(`/api/admin/kyb/${mine.id}/review`, { method: 'POST', token: adminToken, body: { decision: 'rejected', note: 'Ảnh chứng từ chưa rõ.' } });
+  assert.equal(rejected.status, 200);
+  assert.equal((await req('/api/tier2/overview', { token: farmerToken })).data.kyb.status, 'rejected');
+  // Bị từ chối thì được nộp lại; quy mô lớn bị chặn trần 2.000 kg/ngày
+  const again = await apply({ ...base, livestockKey: 'poultry', herdSize: 50000 });
+  assert.equal(again.status, 201);
+  assert.equal(again.data.profile.dailyCapacityKg, 2000);
+});

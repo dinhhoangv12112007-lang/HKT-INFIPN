@@ -348,19 +348,21 @@ function syncSpaceNav() {
 }
 
 // Panel trong Trung tâm Quản trị: overview (điều phối) | community (kiểm duyệt Cộng đồng)
+const ADMIN_TAB_PATHS = { overview: '/admin', community: '/admin/cong-dong', livestock: '/admin/chan-nuoi' };
 function switchAdminTab(tab, opts = {}) {
-  state.adminTab = tab === 'community' ? 'community' : 'overview';
+  state.adminTab = ADMIN_TAB_PATHS[tab] ? tab : 'overview';
   $$('[data-admin-panel]').forEach((p) => p.classList.toggle('hidden', p.dataset.adminPanel !== state.adminTab));
   syncSpaceNav();
   centerActiveNavTab($('[data-admin-tab]')?.closest('.role-tabs'));
   if (state.activeView === 'admin' && !opts.keepUrl) {
-    const path = state.adminTab === 'community' ? '/admin/cong-dong' : '/admin';
+    const path = ADMIN_TAB_PATHS[state.adminTab];
     if (window.location.pathname !== path) {
       try { window.history.pushState({ view: 'admin', adminTab: state.adminTab }, '', path); } catch {}
     }
   }
   animatePanel($(`#admin-panel-${state.adminTab}`));
   if (state.adminTab === 'community') loadCmAdmin();
+  if (state.adminTab === 'livestock') loadKybAdmin();
 }
 
 async function goAdminTab(tab) {
@@ -899,7 +901,7 @@ async function navigateMainNav(navKey, opts = {}) {
     await goHome();
     return;
   }
-  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#storeDetailModal', '#contactSellerModal', '#legalModal', '#authModal', '#tier2TransferModal'].forEach((sel) => {
+  ['#cartDrawer', '#notifDrawer', '#smartMatchPanel', '#boxModal', '#storeDetailModal', '#contactSellerModal', '#legalModal', '#authModal', '#tier2TransferModal', '#kybPortalModal'].forEach((sel) => {
     const el = $(sel);
     if (el) el.classList.add('hidden');
   });
@@ -1004,6 +1006,7 @@ async function switchView(view, opts = {}) {
   if (view === 'store') await loadStoreWorkspace();
   if (view === 'admin') {
     refreshCmAdminStats();
+    refreshKybNavBadge();
     await loadAdminWorkspace();
   }
   if (view === 'profile') await loadProfileWorkspace();
@@ -3888,7 +3891,7 @@ function openLegalModal(docKey) {
 
 // Trang chủ của mỗi vai trò là không gian riêng của vai trò đó
 async function goHome() {
-  ['#cartDrawer', '#notifDrawer', '#authModal'].forEach((sel) => $(sel)?.classList.add('hidden'));
+  ['#cartDrawer', '#notifDrawer', '#authModal', '#kybPortalModal'].forEach((sel) => $(sel)?.classList.add('hidden'));
   const space = currentSpace();
   if (space === 'provider') {
     await goProviderTab('boxes');
@@ -7662,6 +7665,7 @@ function getRouteTarget() {
   if (p === '/doi-tac' || p === '/store') return { type: 'view', view: 'store' };
   if (p === '/admin') return { type: 'view', view: 'admin', adminTab: 'overview' };
   if (p === '/admin/cong-dong' || p === '/admin/community') return { type: 'view', view: 'admin', adminTab: 'community' };
+  if (p === '/admin/chan-nuoi' || p === '/admin/livestock') return { type: 'view', view: 'admin', adminTab: 'livestock' };
   if (p === '/profile') return { type: 'view', view: 'profile' };
   if (p === '/tin-nhan' || p === '/chat') return { type: 'view', view: 'chat' };
   return { type: 'nav', nav: 'home' };
@@ -7747,6 +7751,7 @@ function updateChatUnreadBadge(total) {
   if (storeUnread) {
     storeUnread.textContent = String(state.chatUnreadTotal);
   }
+  updateAdminDot();
 }
 
 function syncChatDockAuthState() {
@@ -8778,7 +8783,9 @@ const ADMIN_CHAT_KEY = 'loop_admin_chat_v1';
 const ADMIN_ALERT_LEVELS = {
   violation: { label: 'Cảnh báo vi phạm', ico: '⚠️' },
   food: { label: 'An toàn thực phẩm', ico: '🍽️' },
-  system: { label: 'Thông báo hệ thống', ico: '📢' }
+  system: { label: 'Thông báo hệ thống', ico: '📢' },
+  kyb_ok: { label: 'Thông báo chính thức · KYB', ico: '✅' },
+  kyb_reject: { label: 'Thông báo chính thức · KYB', ico: '❌' }
 };
 const ADMIN_ALERT_TEMPLATES = [
   { level: 'violation', label: '⚠️ Vi phạm', title: 'Cảnh báo vi phạm quy định', text: 'Hệ thống ghi nhận hành vi chưa đúng quy định cộng đồng LOOP. Vui lòng rà soát lại và tuân thủ để tránh bị hạn chế tài khoản.' },
@@ -8811,17 +8818,29 @@ function adminSeenTs() {
 function adminMarkSeen(ts = Date.now()) {
   try { localStorage.setItem(adminSeenKey(), String(ts)); } catch {}
 }
+// Phiên 8B: tin `targeted` (thẻ KYB) chỉ hiện với Admin và đúng người nhận `toUserId`.
+function adminMsgVisible(m, side = adminViewerSide()) {
+  if (!m.targeted || side === 'admin') return true;
+  return m.toUserId != null && m.toUserId === state.user?.id;
+}
 function adminUnreadCount() {
   if (!state.token || !state.user) return 0;
   const side = adminViewerSide();
   const seen = adminSeenTs();
-  return adminChatLoad().messages.filter((m) => m.from !== side && m.ts > seen).length;
+  return adminChatLoad().messages.filter((m) => m.from !== side && m.ts > seen && adminMsgVisible(m, side)).length;
 }
 function updateAdminDot() {
   const n = state.chatTab === 'chat' && state.chatAdminActive && state.chatDockOpen ? 0 : adminUnreadCount();
   $('#chatAdminDot')?.classList.toggle('hidden', n <= 0);
   const pill = $('#chatAdminUnread');
   if (pill) { pill.textContent = String(n); pill.classList.toggle('hidden', n <= 0); }
+  // Badge nút chat nổi = tin trực tiếp chưa đọc + tin kênh Admin chưa đọc.
+  const total = Number(state.chatUnreadTotal || 0) + n;
+  const badge = $('#chatBadge');
+  if (badge) {
+    badge.textContent = total > 99 ? '99+' : String(total);
+    badge.classList.toggle('hidden', total <= 0);
+  }
 }
 function adminAppend(msg) {
   const data = adminChatLoad();
@@ -8835,18 +8854,23 @@ function renderAdminThread() {
   if (!list) return;
   const side = adminViewerSide();
   const isAdmin = side === 'admin';
-  const msgs = adminChatLoad().messages;
+  const msgs = adminChatLoad().messages.filter((m) => adminMsgVisible(m, side));
   list.innerHTML = msgs.map((m) => {
     const time = fmtChatClock(new Date(m.ts).toISOString());
+    const toTag = isAdmin && m.targeted ? `<span class="admin-alert-to">${m.from === 'admin' ? '→' : '←'} ${esc(m.toName || 'Người dùng')}</span>` : '';
     if (m.kind === 'alert') {
       const lv = ADMIN_ALERT_LEVELS[m.level] || ADMIN_ALERT_LEVELS.system;
       const ack = m.level === 'violation' && !isAdmin
         ? (m.ack ? `<div class="admin-alert-ack is-done">✓ Đã xác nhận lúc ${esc(fmtChatClock(new Date(m.ack).toISOString()))}</div>` : `<button type="button" class="admin-alert-btn" data-admin-ack="${esc(m.id)}">✓ Đã hiểu &amp; Xác nhận</button>`)
         : '';
-      return `<article class="admin-alert is-${esc(m.level)}" role="alert"><div class="admin-alert-head"><span class="admin-alert-tag">${lv.ico} ${esc(lv.label)}</span><span class="admin-alert-time">${esc(time)}</span></div><strong class="admin-alert-title">${esc(m.title || lv.label)}</strong><p>${esc(m.text)}</p>${ack}</article>`;
+      const meta = Array.isArray(m.meta) && m.meta.length
+        ? `<dl class="admin-alert-meta">${m.meta.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`
+        : '';
+      const cta = m.cta === 'kyb' && !isAdmin ? '<button type="button" class="admin-alert-btn is-kyb" data-kyb-open>🚜 Mở Cổng Đối tác Chăn nuôi</button>' : '';
+      return `<article class="admin-alert is-${esc(m.level)}" role="alert"><div class="admin-alert-head"><span class="admin-alert-tag">${lv.ico} ${esc(lv.label)}</span><span class="admin-alert-time">${esc(time)}</span></div>${toTag}<strong class="admin-alert-title">${esc(m.title || lv.label)}</strong><p>${esc(m.text)}</p>${meta}${ack}${cta}</article>`;
     }
     const mine = m.from === side;
-    return `<div class="chat-msg ${mine ? 'is-mine' : 'is-theirs'}"><div class="chat-bubble">${esc(m.text).replace(/\n/g, '<br>')}</div><div class="chat-msg-meta"><span>${esc(time)}</span></div></div>`;
+    return `<div class="chat-msg ${mine ? 'is-mine' : 'is-theirs'}">${toTag}<div class="chat-bubble">${esc(m.text).replace(/\n/g, '<br>')}</div><div class="chat-msg-meta"><span>${esc(time)}</span></div></div>`;
   }).join('');
   list.querySelectorAll('[data-admin-ack]').forEach((btn) => btn.addEventListener('click', () => {
     const data = adminChatLoad();
@@ -8963,6 +8987,651 @@ function bindHelpAndAdminEvents() {
   updateAdminDot();
 }
 
+/* ==== KYB HỘ CHĂN NUÔI + DUYỆT ADMIN + VAN ĐIỀU TIẾT TẦNG 2 (Phiên 8B) ==== */
+// Quy tắc hạn mức khớp KYB_LIVESTOCK trong server/routes/tier2.js (server tự tính lại khi nhận hồ sơ).
+const KYB_LIVESTOCK = {
+  pig: { label: 'Heo thịt/nái', ico: '🐖', unit: 'con', kgPerUnit: 2.4 },
+  poultry: { label: 'Gia cầm', ico: '🐔', unit: 'con', kgPerUnit: 0.12 },
+  aqua: { label: 'Thủy sản', ico: '🐟', unit: 'con', kgPerUnit: 0.03 },
+  bsf: { label: 'Ấu trùng ruồi lính đen', ico: '🪱', unit: 'khay nuôi', kgPerUnit: 1.5 }
+};
+const KYB_DISTRICTS = {
+  'Hòa Vang': { label: 'Huyện Hòa Vang (Đà Nẵng)', gps: '16.0336°N · 108.0606°E' },
+  'Điện Bàn': { label: 'Thị xã Điện Bàn (Quảng Nam)', gps: '15.8921°N · 108.2453°E' },
+  'Đại Lộc': { label: 'Huyện Đại Lộc (Quảng Nam)', gps: '15.8829°N · 108.0948°E' }
+};
+const KYB_MIN_KG = 10;
+const KYB_MAX_KG = 2000;
+const KYB_DOC_MAX_BYTES = 8 * 1024 * 1024;
+const KYB_REJECT_NOTES = [
+  'Ảnh chứng từ chưa rõ, vui lòng chụp lại giấy phép hộ kinh doanh.',
+  'Quy mô đàn khai báo chưa khớp với ảnh khu vực chuồng trại.',
+  'Trang trại sát khu dân cư, chưa đạt điều kiện an toàn sinh học.'
+];
+const KYB_STATUS_UI = {
+  pending: { label: '⏳ Chờ duyệt', cls: 'is-pending' },
+  approved: { label: '✅ Đã xác minh', cls: 'is-approved' },
+  rejected: { label: '❌ Đã từ chối', cls: 'is-rejected' }
+};
+
+const kyb = {
+  overview: null,
+  editing: false,
+  doc: null,
+  tab: 'profile',
+  busy: false,
+  bound: false,
+  claimBusy: false,
+  admin: { filter: 'pending', profiles: [], stats: null, error: '', batches: [], t2stats: null, valveError: '', rejectingId: null, busyId: null, zoomId: null, valveBusy: new Set(), bound: false }
+};
+
+function kybDailyLimit(key, herd) {
+  const rule = KYB_LIVESTOCK[key];
+  const n = Number(herd);
+  if (!rule || !Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(KYB_MAX_KG, Math.round(n * rule.kgPerUnit));
+}
+const kybDistrictLabel = (d) => KYB_DISTRICTS[d]?.label || d || '—';
+const kybKgDay = (n) => `${Number(n || 0).toLocaleString('vi-VN')} kg/ngày`;
+function kybLivestockText(p) {
+  const rule = KYB_LIVESTOCK[p.livestockKey];
+  const herd = p.herdSize ? ` · ${Number(p.herdSize).toLocaleString('vi-VN')} ${p.herdUnit || rule?.unit || ''}` : '';
+  return `${rule?.ico || '🐾'} ${p.livestockType || rule?.label || ''}${herd}`;
+}
+function kybFmtDate(iso) {
+  if (!iso) return '';
+  try { return new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }); } catch { return ''; }
+}
+
+/* ---- Cổng KYB (người mua) ---- */
+async function openKybPortal(tab = 'profile') {
+  bindKybEvents();
+  $('#userDropdown')?.classList.add('hidden');
+  const modal = $('#kybPortalModal');
+  if (!modal) return;
+  modal.classList.remove('hidden');
+  setKybTab(tab);
+  $('#kybStatusCard').classList.remove('hidden');
+  $('#kybStatusCard').innerHTML = '<p class="kyb-loading">Đang tải hồ sơ…</p>';
+  await loadKybOverview();
+  renderKybPortal();
+}
+
+function closeKybPortal() {
+  $('#kybPortalModal')?.classList.add('hidden');
+}
+
+async function loadKybOverview() {
+  try { kyb.overview = await api('/api/tier2/overview'); } catch { kyb.overview = null; }
+}
+
+function setKybTab(tab) {
+  kyb.tab = tab === 'market' ? 'market' : 'profile';
+  $('#kybPaneProfile')?.classList.toggle('hidden', kyb.tab !== 'profile');
+  $('#kybPaneMarket')?.classList.toggle('hidden', kyb.tab !== 'market');
+  $$('[data-kyb-tab]').forEach((b) => {
+    const on = b.dataset.kybTab === kyb.tab;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  if (kyb.tab === 'market') renderKybMarket();
+}
+
+function kybMetaHtml(rows) {
+  return `<dl class="kyb-meta">${rows.map(([k, v, mono]) => `<div><dt>${esc(k)}</dt><dd${mono ? ' class="mono"' : ''}>${esc(v)}</dd></div>`).join('')}</dl>`;
+}
+
+function renderKybPortal() {
+  const card = $('#kybStatusCard');
+  const form = $('#kybApplyForm');
+  if (!card || !form) return;
+  const loggedIn = Boolean(state.token && state.user);
+  const k = kyb.overview?.kyb || { status: 'none', profile: null };
+  const p = k.profile;
+  let html = '';
+  if (!loggedIn) {
+    html = `<div class="kyb-status-badge is-guest">🔐 Cần đăng nhập</div><p class="kyb-status-note">Đăng nhập tài khoản Người mua để gửi hồ sơ KYB. Bạn vẫn có thể xem trước biểu mẫu bên dưới.</p><button type="button" class="btn btn-sm t2-open-btn" data-kyb-login>Đăng nhập ngay</button>`;
+  } else if (!kyb.overview) {
+    html = '<div class="kyb-status-badge is-rejected">⚠️ Không tải được hồ sơ</div><p class="kyb-status-note">Kiểm tra kết nối rồi thử lại.</p><button type="button" class="btn btn-sm btn-outline" data-kyb-retry>Thử lại</button>';
+  } else if (k.status === 'pending' && p) {
+    html = `<div class="kyb-status-badge is-pending">⏳ Đang chờ Admin kiểm duyệt</div><h4>${esc(p.farmName)}</h4>${kybMetaHtml([['Mã hồ sơ', p.id, true], ['Hạn mức đề xuất', kybKgDay(p.dailyCapacityKg)], ['Khu vực', kybDistrictLabel(p.district)], ['Vật nuôi', kybLivestockText(p)]])}<p class="kyb-status-note">Admin LOOP sẽ gửi Thẻ thông báo chính thức vào kênh 💬 Chat &amp; Cảnh báo Admin khi có kết quả.</p><button type="button" class="btn btn-sm btn-outline" data-kyb-chat>💬 Mở kênh Chat Admin</button>`;
+  } else if (k.status === 'approved' && p) {
+    html = `<div class="kyb-status-badge is-approved"><span class="kyb-seal" aria-hidden="true">✓</span> Hộ Chăn Nuôi Đã Kiểm Chứng</div><h4>${esc(p.farmName)}</h4>${kybMetaHtml([['Mã định danh KYB', p.id, true], ['Hạn mức ngày', kybKgDay(p.dailyCapacityKg)], ['Khu vực', kybDistrictLabel(p.district)], ['Vật nuôi', kybLivestockText(p)]])}<button type="button" class="btn btn-sm t2-open-btn" data-kyb-goto="market">🧺 Vào Sàn Gom Lô B2B</button>`;
+  } else if (k.status === 'rejected' && p) {
+    html = `<div class="kyb-status-badge is-rejected">❌ Từ chối</div><h4>${esc(p.farmName)}</h4><p class="kyb-reason"><b>Lý do:</b> ${esc(p.reviewNote || 'Hồ sơ chưa đạt yêu cầu.')}</p>${kyb.editing ? '<p class="kyb-status-note">Cập nhật thông tin bên dưới rồi gửi lại hồ sơ.</p>' : '<button type="button" class="btn btn-sm t2-open-btn" data-kyb-reapply>✍️ Nộp lại hồ sơ</button>'}`;
+  }
+  card.innerHTML = html;
+  card.className = `kyb-status${html ? '' : ' hidden'}`;
+  const showForm = !loggedIn || !kyb.overview || k.status === 'none' || (k.status === 'rejected' && kyb.editing);
+  form.classList.toggle('hidden', !showForm);
+  syncKybForm();
+  if (kyb.tab === 'market') renderKybMarket();
+}
+
+function kybPrefillFromProfile(p) {
+  if (!p) return;
+  $('#kybFarmName').value = p.farmName || '';
+  $('#kybOwnerName').value = p.ownerName || '';
+  $('#kybPhone').value = p.phone || '';
+  $('#kybDistrict').value = KYB_DISTRICTS[p.district] ? p.district : '';
+  const radio = p.livestockKey && $(`input[name="kybLivestock"][value="${p.livestockKey}"]`);
+  if (radio) radio.checked = true;
+  $('#kybHerdSize').value = p.herdSize || '';
+}
+
+function kybFormValues() {
+  return {
+    farmName: ($('#kybFarmName')?.value || '').trim(),
+    ownerName: ($('#kybOwnerName')?.value || '').trim(),
+    phone: ($('#kybPhone')?.value || '').trim(),
+    district: $('#kybDistrict')?.value || '',
+    livestockKey: $('input[name="kybLivestock"]:checked')?.value || '',
+    herdSize: Number($('#kybHerdSize')?.value || 0),
+    commit: Boolean($('#kybCommitCheck')?.checked)
+  };
+}
+
+function kybShowError(msg) {
+  const el = $('#kybError');
+  if (!el) return;
+  el.textContent = msg || '';
+  el.classList.toggle('hidden', !msg);
+}
+
+function syncKybForm() {
+  const v = kybFormValues();
+  const rule = KYB_LIVESTOCK[v.livestockKey];
+  if ($('#kybHerdUnit')) $('#kybHerdUnit').textContent = rule?.unit || 'con';
+  const limit = kybDailyLimit(v.livestockKey, v.herdSize);
+  const box = $('#kybLimitBox');
+  const herdOk = Number.isInteger(v.herdSize) && v.herdSize >= 1;
+  let hint = 'Chọn vật nuôi và nhập quy mô đàn để hệ thống tự tính.';
+  let warn = false;
+  if (rule && herdOk) {
+    if (limit < KYB_MIN_KG) {
+      hint = `⚠️ Quy mô chưa đạt hạn mức tối thiểu ${KYB_MIN_KG} kg/ngày để mua lô.`;
+      warn = true;
+    } else {
+      hint = `${v.herdSize.toLocaleString('vi-VN')} ${rule.unit} × ${String(rule.kgPerUnit).replace('.', ',')} kg${limit >= KYB_MAX_KG ? ` → chạm trần ${KYB_MAX_KG.toLocaleString('vi-VN')} kg` : ''}. Đơn vượt hạn mức sẽ bị chặn để chống đầu cơ gom hàng.`;
+    }
+  } else if (rule && v.herdSize) {
+    hint = '⚠️ Số lượng đàn phải là số nguyên dương.';
+    warn = true;
+  }
+  if ($('#kybLimitOut')) $('#kybLimitOut').textContent = rule && herdOk && limit ? kybKgDay(limit) : '— kg/ngày';
+  if ($('#kybLimitHint')) $('#kybLimitHint').textContent = hint;
+  box?.classList.toggle('is-warn', warn);
+  box?.classList.toggle('is-ok', Boolean(rule && herdOk && limit >= KYB_MIN_KG));
+  const valid = v.farmName.length >= 3 && v.ownerName.length >= 2 && Boolean(KYB_DISTRICTS[v.district])
+    && Boolean(rule) && herdOk && limit >= KYB_MIN_KG && Boolean(kyb.doc) && v.commit;
+  const btn = $('#kybSubmitBtn');
+  if (btn) btn.disabled = !valid || kyb.busy;
+  return valid;
+}
+
+function kybSetDoc(url) {
+  kyb.doc = url || null;
+  const prev = $('#kybDocPreview');
+  if (prev) {
+    prev.innerHTML = url ? `<img src="${esc(url)}" alt="Ảnh chứng từ đã chọn" />` : '<span>📄 Chưa có ảnh</span>';
+    prev.classList.toggle('has-img', Boolean(url));
+  }
+  $('#kybDocClearBtn')?.classList.toggle('hidden', !url);
+  kybShowError('');
+  syncKybForm();
+}
+
+// Ảnh mẫu (SVG) cho người xem demo: ghi rõ "ẢNH MẪU DEMO", không mô phỏng giấy tờ thật.
+function kybSampleDocDataUrl() {
+  const farm = esc(($('#kybFarmName')?.value || '').trim().slice(0, 38) || 'Hộ chăn nuôi mẫu LOOP');
+  const place = esc(kybDistrictLabel($('#kybDistrict')?.value || 'Hòa Vang'));
+  const rule = KYB_LIVESTOCK[$('input[name="kybLivestock"]:checked')?.value] || KYB_LIVESTOCK.pig;
+  const line = (y, w) => `<rect x="60" y="${y}" width="${w}" height="9" rx="4" fill="#D9E8DF"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="440" viewBox="0 0 640 440"><defs><pattern id="d" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#0F291E" opacity=".12"/></pattern></defs><rect width="640" height="440" fill="#F7FEE7"/><rect width="640" height="440" fill="url(#d)"/><rect x="24" y="24" width="592" height="392" rx="18" fill="#fff" stroke="#0F291E" stroke-width="4"/><path d="M24 42a18 18 0 0 1 18-18h556a18 18 0 0 1 18 18v52H24z" fill="#047857"/><text x="320" y="56" text-anchor="middle" font-family="Arial,sans-serif" font-size="15" font-weight="700" fill="#BEF264" letter-spacing="2">ẢNH MẪU DEMO · KHÔNG CÓ GIÁ TRỊ PHÁP LÝ</text><text x="320" y="82" text-anchor="middle" font-family="Arial,sans-serif" font-size="21" font-weight="700" fill="#fff">HỒ SƠ NĂNG LỰC HỘ CHĂN NUÔI</text><text x="60" y="134" font-family="Arial,sans-serif" font-size="15" fill="#436456">Tên hộ kinh doanh</text><text x="60" y="162" font-family="Arial,sans-serif" font-size="22" font-weight="700" fill="#0F291E">${farm}</text><text x="60" y="198" font-family="Arial,sans-serif" font-size="15" fill="#0F291E">Khu vực: ${place}</text><text x="60" y="224" font-family="Arial,sans-serif" font-size="15" fill="#0F291E">Vật nuôi chính: ${esc(rule.label)}</text>${line(252, 380)}${line(272, 340)}${line(292, 360)}${line(312, 250)}<g transform="rotate(-12 520 336)"><circle cx="520" cy="336" r="58" fill="none" stroke="#E13B18" stroke-width="5"/><circle cx="520" cy="336" r="48" fill="none" stroke="#E13B18" stroke-width="2"/><text x="520" y="331" text-anchor="middle" font-family="Arial,sans-serif" font-size="14" font-weight="700" fill="#E13B18">LOOP</text><text x="520" y="350" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="700" fill="#E13B18">MẪU DEMO</text></g><text x="60" y="392" font-family="Arial,sans-serif" font-size="13" fill="#436456">🐾 Chuồng trại khép kín · Đệm lót sinh học</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+function kybReadDocFile(file) {
+  if (!file) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { kybShowError('Chỉ nhận ảnh JPG, PNG hoặc WEBP.'); return; }
+  if (file.size > KYB_DOC_MAX_BYTES) { kybShowError('Ảnh vượt quá 8MB, vui lòng chọn ảnh nhỏ hơn.'); return; }
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    // Thu nhỏ còn cạnh dài 960px (JPEG) để hồ sơ gọn, vừa giới hạn của server.
+    const scale = Math.min(1, 960 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    kybSetDoc(canvas.toDataURL('image/jpeg', 0.8));
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); kybShowError('Không đọc được ảnh, vui lòng chọn ảnh khác.'); };
+  img.src = url;
+}
+
+async function submitKybApply(e) {
+  e.preventDefault();
+  if (!state.token || !state.user) {
+    toast('Vui lòng đăng nhập tài khoản Người mua để gửi hồ sơ KYB.');
+    closeKybPortal();
+    openAuthModal({ tab: 'login', portal: 'buyer' });
+    return;
+  }
+  if (!syncKybForm() || kyb.busy) {
+    kybShowError('Vui lòng hoàn tất đủ 5 bước: thông tin, khu vực, quy mô đàn, ảnh chứng từ và cam kết.');
+    return;
+  }
+  const v = kybFormValues();
+  const btn = $('#kybSubmitBtn');
+  kyb.busy = true;
+  btn.disabled = true;
+  btn.textContent = 'Đang gửi hồ sơ…';
+  kybShowError('');
+  try {
+    const res = await api('/api/kyb/apply', {
+      method: 'POST',
+      body: {
+        farmName: v.farmName,
+        ownerName: v.ownerName,
+        phone: v.phone,
+        district: v.district,
+        livestockKey: v.livestockKey,
+        herdSize: v.herdSize,
+        dailyCapacityKg: kybDailyLimit(v.livestockKey, v.herdSize),
+        docImage: kyb.doc,
+        commitmentAccepted: true
+      }
+    });
+    const p = res.profile;
+    kyb.overview = { ...(kyb.overview || {}), kyb: { status: p.status, profile: p } };
+    kyb.editing = false;
+    $('#kybApplyForm').reset();
+    kybSetDoc(null);
+    // Ghi vết vào kênh Chat & Cảnh báo Admin (chỉ chủ hồ sơ và Admin thấy).
+    adminAppend({ from: 'user', kind: 'text', targeted: true, toUserId: state.user.id, toName: p.farmName, text: `📨 Đã gửi hồ sơ KYB ${p.id} – ${p.farmName} (${kybKgDay(p.dailyCapacityKg)}). Nhờ Admin thẩm định giúp.` });
+    updateAdminDot();
+    renderKybPortal();
+    toast(res.message || 'Đã gửi hồ sơ KYB.');
+  } catch (err) {
+    kybShowError(err.message);
+    if (err.status === 409) { await loadKybOverview(); renderKybPortal(); }
+  } finally {
+    kyb.busy = false;
+    btn.textContent = '🪪 Gửi hồ sơ xác minh';
+    syncKybForm();
+  }
+}
+
+/* ---- Sàn Gom Lô B2B (người mua đã KYB) ---- */
+function kybBatchStatus(b) {
+  if (b.status === 'claimed') return { label: `🔒 Đã chốt · ${b.claimedBy?.farmName || 'trang trại'}`, cls: 'is-claimed' };
+  if (b.status === 'ready') return { label: '🚚 Đủ lô · sẵn sàng giao', cls: 'is-ready' };
+  return { label: '⏳ Đang gom', cls: 'is-collecting' };
+}
+
+function kybBatchBodyHtml(b) {
+  const st = kybBatchStatus(b);
+  return `<div class="t2-valve-top"><span class="t2-valve-code mono">${esc(b.code)}</span><span class="t2-valve-cluster">${esc(b.clusterName)}</span><span class="t2-valve-status ${st.cls}">${esc(st.label)}</span></div>
+    <div class="t2-valve-kg"><strong class="mono">${esc(fmtKg(b.totalKg))}</strong><span>/ ${esc(String(b.targetKg))} kg mục tiêu</span></div>
+    <div class="t2-progress" aria-hidden="true"><span style="width:${Number(b.progressPct) || 0}%"></span></div>
+    <div class="t2-valve-mix"><span>🥖 ${esc(fmtKg(b.starchKg))}</span><span>🥬 ${esc(fmtKg(b.veggieKg))}</span><span>🌱 ${esc(fmtKg(b.organicKg))}</span><span class="mono t2-valve-money">${esc(fmtVnd(b.goodsVnd))}</span></div>`;
+}
+
+function renderKybMarket() {
+  const list = $('#kybMarketList');
+  if (!list) return;
+  const ov = kyb.overview;
+  if (!ov) { list.innerHTML = '<p class="kyb-empty">Chưa tải được Sàn Gom Lô. Vui lòng thử lại.</p>'; return; }
+  const k = ov.kyb || { status: 'none' };
+  const approved = k.status === 'approved';
+  const head = approved
+    ? `<div class="kyb-market-head is-ok"><span class="kyb-seal" aria-hidden="true">✓</span><div><b>${esc(k.profile.farmName)}</b><small>Hạn mức ${esc(kybKgDay(k.profile.dailyCapacityKg))} · ${esc(k.profile.id)}</small></div></div>`
+    : '<div class="kyb-market-head"><span aria-hidden="true">🔒</span><div><b>Chỉ hộ chăn nuôi đã kiểm chứng KYB mới chốt mua được lô.</b><small>Gửi hồ sơ ở tab "Hồ sơ KYB" để được Admin cấp huy hiệu.</small></div></div>';
+  const items = (ov.batches || []).map((b) => {
+    const internal = b.dispatchMode === 'internal_farm';
+    const claimed = b.status === 'claimed';
+    let action;
+    if (claimed) action = '<span class="kyb-lock-pill">Lô đã có chủ</span>';
+    else if (internal) action = '<span class="kyb-lock-pill is-internal">🏠 Đang ưu tiên trang trại nội bộ LOOP</span>';
+    else if (!approved) action = '<button type="button" class="btn btn-sm btn-outline" disabled>🔒 Cần huy hiệu KYB</button>';
+    else action = `<button type="button" class="btn btn-sm t2-open-btn" data-kyb-claim="${esc(b.id)}" ${kyb.claimBusy ? 'disabled' : ''}>🤝 Chốt mua lô · ${esc(fmtVnd(b.goodsVnd))}</button>`;
+    return `<article class="t2-valve kyb-lot ${internal ? 'is-internal' : 'is-b2b'} ${claimed ? 'is-claimed' : ''}">${kybBatchBodyHtml(b)}<div class="kyb-lot-foot"><span class="kyb-lot-price">${esc(fmtVnd(b.pricePerKg))}/kg</span>${action}</div></article>`;
+  }).join('');
+  list.innerHTML = head + (items || '<p class="kyb-empty">Chưa có lô nguyên liệu nào.</p>');
+}
+
+async function claimKybBatch(id) {
+  const b = (kyb.overview?.batches || []).find((x) => x.id === id);
+  if (!b || kyb.claimBusy) return;
+  const ok = await confirmDialog({ title: `Chốt mua lô ${b.code}?`, message: `${fmtKg(b.totalKg)} nguyên liệu thức ăn chăn nuôi · ${fmtVnd(b.goodsVnd)}. Khối lượng được tính vào hạn mức ngày của trang trại.`, confirmText: 'Chốt mua' });
+  if (!ok) return;
+  kyb.claimBusy = true;
+  renderKybMarket();
+  try {
+    const res = await api(`/api/tier2/batches/${encodeURIComponent(id)}/claim`, { method: 'POST', body: {} });
+    toast(`${res.message} Hóa đơn ${fmtVnd(res.invoice.totalVnd)} (phí điều phối ${fmtVnd(res.invoice.loopFeeVnd)}).`);
+  } catch (err) {
+    toast(err.message, true);
+  }
+  kyb.claimBusy = false;
+  await loadKybOverview();
+  renderKybPortal();
+}
+
+function bindKybEvents() {
+  if (kyb.bound) return;
+  const modal = $('#kybPortalModal');
+  const form = $('#kybApplyForm');
+  if (!modal || !form) return;
+  kyb.bound = true;
+  form.addEventListener('input', () => { kybShowError(''); syncKybForm(); });
+  form.addEventListener('change', syncKybForm);
+  form.addEventListener('submit', submitKybApply);
+  $('#kybDocInput').addEventListener('change', (e) => { kybReadDocFile(e.target.files?.[0]); e.target.value = ''; });
+  $('#kybSampleDocBtn').addEventListener('click', () => { kybSetDoc(kybSampleDocDataUrl()); toast('Đã gắn ảnh hồ sơ mẫu (demo).'); });
+  $('#kybDocClearBtn').addEventListener('click', () => kybSetDoc(null));
+  $('#closeKybModalBtn').addEventListener('click', closeKybPortal);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) { closeKybPortal(); return; }
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.matches('[data-kyb-close]')) closeKybPortal();
+    else if (t.dataset.kybTab) setKybTab(t.dataset.kybTab);
+    else if (t.dataset.kybGoto) setKybTab(t.dataset.kybGoto);
+    else if (t.dataset.kybClaim) claimKybBatch(t.dataset.kybClaim);
+    else if (t.matches('[data-kyb-login]')) { closeKybPortal(); openAuthModal({ tab: 'login', portal: 'buyer' }); }
+    else if (t.matches('[data-kyb-retry]')) openKybPortal(kyb.tab);
+    else if (t.matches('[data-kyb-chat]')) { closeKybPortal(); goAdminChannel(); }
+    else if (t.matches('[data-kyb-reapply]')) {
+      kyb.editing = true;
+      kybPrefillFromProfile(kyb.overview?.kyb?.profile);
+      renderKybPortal();
+      $('#kybFarmName')?.focus();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !modal.classList.contains('hidden') && !document.querySelector('.oc-dialog-backdrop')) closeKybPortal();
+  });
+}
+
+// Nút mở cổng có thể nằm ở chân trang, menu tài khoản hoặc thẻ thông báo trong chat (vẽ động) → ủy quyền.
+function bindKybGlobal() {
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-kyb-open]');
+    if (!b) return;
+    e.preventDefault();
+    if (currentSpace() !== 'buyer') { toast('Cổng Đối tác Chăn nuôi dành cho tài khoản Người mua / hộ chăn nuôi.'); return; }
+    openKybPortal(b.dataset.kybOpen === 'market' ? 'market' : 'profile');
+  });
+}
+
+/* ---- Thẻ thông báo chính thức vào kênh Chat & Cảnh báo Admin ---- */
+function kybPushChatCard(p) {
+  const ok = p.status === 'approved';
+  adminAppend({
+    from: 'admin',
+    kind: 'alert',
+    level: ok ? 'kyb_ok' : 'kyb_reject',
+    targeted: true,
+    toUserId: p.userId ?? null,
+    toName: p.farmName,
+    title: ok ? 'Hộ Chăn Nuôi Đã Kiểm Chứng' : 'Hồ sơ KYB chưa được duyệt',
+    text: ok
+      ? `${p.farmName} đã được cấp Huy hiệu Xác minh KYB. Bạn có thể vào Sàn Gom Lô B2B để chốt mua nguyên liệu thức ăn chăn nuôi trong hạn mức ngày.`
+      : `Hồ sơ của ${p.farmName} bị từ chối. Lý do: ${String(p.reviewNote || '').replace(/[.\s]+$/, '')}. Vui lòng bổ sung và nộp lại trong Cổng Đối tác Chăn nuôi.`,
+    meta: ok
+      ? [['Mã KYB', p.id], ['Hạn mức', kybKgDay(p.dailyCapacityKg)], ['Khu vực', kybDistrictLabel(p.district)]]
+      : [['Mã hồ sơ', p.id], ['Khu vực', kybDistrictLabel(p.district)]],
+    cta: 'kyb'
+  });
+  if (state.chatDockOpen && state.chatTab === 'chat' && state.chatAdminActive) renderAdminThread();
+  updateAdminDot();
+}
+
+/* ---- Admin: tab "Duyệt Hộ Chăn Nuôi & Điều Phối Tầng 2" ---- */
+async function loadKybAdmin() {
+  bindKybAdminEvents();
+  const list = $('#kybAdminList');
+  if (list && !kyb.admin.profiles.length) list.innerHTML = '<p class="kyb-loading">Đang tải hồ sơ KYB…</p>';
+  const valves = $('#t2ValveList');
+  if (valves && !kyb.admin.batches.length) valves.innerHTML = '<p class="kyb-loading">Đang tải lô nguyên liệu…</p>';
+  await Promise.all([loadKybAdminList(), loadT2Valves()]);
+}
+
+async function loadKybAdminList() {
+  const a = kyb.admin;
+  try {
+    const res = await api('/api/admin/kyb?status=all');
+    a.profiles = res.profiles || [];
+    a.stats = res.stats || null;
+    a.error = '';
+  } catch (err) {
+    a.error = err.message || 'Không tải được hồ sơ KYB.';
+  }
+  renderKybAdminList();
+  renderKybAdminKpis();
+  renderKybNavBadge(a.stats?.pending || 0);
+}
+
+async function loadT2Valves() {
+  const a = kyb.admin;
+  try {
+    const ov = await api('/api/tier2/overview');
+    a.batches = ov.batches || [];
+    a.t2stats = ov.stats || null;
+    a.valveError = '';
+  } catch (err) {
+    a.valveError = err.message || 'Không tải được lô nguyên liệu.';
+  }
+  renderT2Valves();
+  renderKybAdminKpis();
+}
+
+async function refreshKybNavBadge() {
+  if (state.user?.role !== 'admin') return;
+  try {
+    const res = await api('/api/admin/kyb?status=pending');
+    renderKybNavBadge(res.stats?.pending || 0);
+  } catch {}
+}
+
+function renderKybNavBadge(n) {
+  const el = $('#kybNavBadge');
+  if (!el) return;
+  el.textContent = String(n);
+  el.classList.toggle('hidden', !n);
+}
+
+function renderKybAdminKpis() {
+  const box = $('#kybAdminKpis');
+  if (!box) return;
+  const s = kyb.admin.stats || {};
+  const batches = kyb.admin.batches || [];
+  const open = batches.filter((b) => b.dispatchMode === 'b2b_marketplace' && b.status !== 'claimed').length;
+  const internal = batches.filter((b) => b.dispatchMode === 'internal_farm' && b.status !== 'claimed').length;
+  const kpis = [
+    ['⏳', 'Chờ duyệt', s.pending || 0, 'is-coral'],
+    ['🏅', 'Đã xác minh', s.approved || 0, 'is-lime'],
+    ['🤝', 'Lô mở sàn B2B', `${open}/${open + internal}`, ''],
+    ['♻️', 'Tầng 2 đã gom', fmtKg(kyb.admin.t2stats?.feedRecycledKgTier2 || 0), '']
+  ];
+  box.innerHTML = kpis.map(([ico, label, val, cls]) => `<div class="kyb-kpi ${cls}"><span class="kyb-kpi-ico" aria-hidden="true">${ico}</span><span class="kyb-kpi-label">${esc(label)}</span><strong class="mono">${esc(String(val))}</strong></div>`).join('');
+}
+
+function kybAdminCardHtml(p) {
+  const a = kyb.admin;
+  const st = KYB_STATUS_UI[p.status] || KYB_STATUS_UI.pending;
+  const d = KYB_DISTRICTS[p.district];
+  const gps = d
+    ? `📍 ${esc(d.label)} · <span class="mono">${esc(d.gps)}</span> · <b>ngoại thành</b>`
+    : `⚠️ ${esc(p.district)} · ngoài vùng tiếp nhận`;
+  const busy = a.busyId === p.id;
+  const doc = p.docImage
+    ? `<button type="button" class="kyb-doc-thumb" data-kyb-zoom="${esc(p.id)}" aria-label="Phóng to ảnh chứng từ của ${esc(p.farmName)}"><img src="${esc(p.docImage)}" alt="Ảnh chứng từ ${esc(p.farmName)}" loading="lazy" /><span class="kyb-zoom-hint">${a.zoomId === p.id ? '− Thu nhỏ' : '🔍 Phóng to'}</span></button>`
+    : '<div class="kyb-doc-thumb is-empty"><span aria-hidden="true">📄</span><small>Chưa tải ảnh chứng từ</small></div>';
+  let foot = '';
+  if (p.status === 'pending') {
+    foot = `<div class="kyb-card-actions">
+        <button type="button" class="kyb-btn-approve" data-kyb-approve="${esc(p.id)}" ${busy ? 'disabled' : ''}>${busy ? 'Đang xử lý…' : '✓ Cấp Huy Hiệu Xác Minh'}</button>
+        <button type="button" class="kyb-btn-reject" data-kyb-reject="${esc(p.id)}" ${busy ? 'disabled' : ''} aria-expanded="${a.rejectingId === p.id}">✕ Từ chối</button>
+      </div>`;
+    if (a.rejectingId === p.id) {
+      foot += `<form class="kyb-reject-form" data-kyb-reject-form="${esc(p.id)}">
+          <label>Lý do từ chối <span class="kyb-opt">(ít nhất 5 ký tự, gửi kèm thông báo cho chủ trại)</span><textarea rows="2" maxlength="500" data-kyb-reason placeholder="Nêu rõ điều cần bổ sung…"></textarea></label>
+          <div class="kyb-reason-chips">${KYB_REJECT_NOTES.map((n, i) => `<button type="button" class="chat-quick-chip" data-kyb-note="${i}">${esc(n)}</button>`).join('')}</div>
+          <div class="kyb-reject-actions"><button type="button" class="btn btn-sm btn-outline" data-kyb-reject-cancel>Hủy</button><button type="submit" class="kyb-btn-reject is-solid" ${busy ? 'disabled' : ''}>Xác nhận từ chối &amp; gửi thông báo</button></div>
+        </form>`;
+    }
+  } else if (p.status === 'approved') {
+    foot = `<p class="kyb-verdict is-approved">🏅 Huy hiệu xác minh${p.reviewedAt ? ` · ${esc(kybFmtDate(p.reviewedAt))}` : ''}${p.reviewNote ? ` — ${esc(p.reviewNote)}` : ''}</p>`;
+  } else if (p.status === 'rejected') {
+    foot = `<p class="kyb-verdict is-rejected">❌ Lý do: ${esc(p.reviewNote || '—')}</p>`;
+  }
+  return `<article class="kyb-card ${st.cls} ${a.zoomId === p.id ? 'is-zoomed' : ''}" data-kyb-card="${esc(p.id)}">
+      ${doc}
+      <div class="kyb-card-body">
+        <div class="kyb-card-head"><span class="kyb-id mono">${esc(p.id)}</span><span class="kyb-status-pill ${st.cls}">${esc(st.label)}</span></div>
+        <h4>${esc(p.farmName)}</h4>
+        <p class="kyb-owner">👤 ${esc(p.ownerName || '—')}${p.phone ? ` · <span class="mono">${esc(p.phone)}</span>` : ''}</p>
+        <div class="kyb-chips">
+          <span class="kyb-chip">${esc(kybLivestockText(p))}</span>
+          <span class="kyb-chip is-limit">⚖️ Hạn mức ${esc(kybKgDay(p.dailyCapacityKg))}</span>
+          ${p.commitmentAccepted ? '<span class="kyb-chip is-commit">✍️ Đã ký cam kết</span>' : ''}
+        </div>
+        <p class="kyb-gps">${gps}</p>
+        <p class="kyb-time">Gửi lúc ${esc(kybFmtDate(p.submittedAt))}</p>
+        ${foot}
+      </div>
+    </article>`;
+}
+
+function renderKybAdminList() {
+  const a = kyb.admin;
+  const list = $('#kybAdminList');
+  if (!list) return;
+  const s = a.stats || {};
+  $$('[data-kyb-count]').forEach((el) => { el.textContent = String(s[el.dataset.kybCount] || 0); });
+  $$('[data-kyb-filter]').forEach((b) => {
+    const on = b.dataset.kybFilter === a.filter;
+    b.classList.toggle('is-active', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  if (a.error) {
+    list.innerHTML = `<p class="kyb-empty">⚠️ ${esc(a.error)} <button type="button" class="btn btn-sm btn-outline" data-kyb-admin-retry>Thử lại</button></p>`;
+    return;
+  }
+  const items = a.filter === 'all' ? a.profiles : a.profiles.filter((p) => p.status === a.filter);
+  const empty = { pending: '🎉 Không còn hồ sơ nào chờ duyệt.', approved: 'Chưa có trang trại nào được xác minh.', rejected: 'Chưa có hồ sơ bị từ chối.', all: 'Chưa có hồ sơ KYB nào.' };
+  list.innerHTML = items.length ? items.map(kybAdminCardHtml).join('') : `<p class="kyb-empty">${empty[a.filter]}</p>`;
+}
+
+function renderT2Valves() {
+  const a = kyb.admin;
+  const list = $('#t2ValveList');
+  if (!list) return;
+  if (a.valveError) {
+    list.innerHTML = `<p class="kyb-empty">⚠️ ${esc(a.valveError)} <button type="button" class="btn btn-sm btn-outline" data-valve-retry>Thử lại</button></p>`;
+    return;
+  }
+  list.innerHTML = a.batches.map((b) => {
+    const internal = b.dispatchMode === 'internal_farm';
+    const claimed = b.status === 'claimed';
+    const busy = a.valveBusy.has(b.id);
+    return `<article class="t2-valve ${internal ? 'is-internal' : 'is-b2b'} ${claimed ? 'is-claimed' : ''}" data-valve-id="${esc(b.id)}">
+        ${kybBatchBodyHtml(b)}
+        <div class="t2-valve-switch">
+          <span class="t2-valve-opt is-left ${internal ? 'is-on' : ''}">🏠 Trang trại nội bộ LOOP tự tiêu thụ</span>
+          <button type="button" class="t2-switch" role="switch" aria-checked="${!internal}" aria-label="Mở sàn B2B cho lô ${esc(b.code)}" data-valve-toggle="${esc(b.id)}" ${claimed || busy ? 'disabled' : ''}><span class="t2-switch-knob" aria-hidden="true"></span></button>
+          <span class="t2-valve-opt is-right ${!internal ? 'is-on' : ''}">🤝 Mở sàn B2B cho Hộ chăn nuôi kiểm chứng</span>
+        </div>
+      </article>`;
+  }).join('') || '<p class="kyb-empty">Chưa có lô nguyên liệu nào.</p>';
+}
+
+async function toggleT2Valve(id) {
+  const a = kyb.admin;
+  const b = a.batches.find((x) => x.id === id);
+  if (!b || b.status === 'claimed' || a.valveBusy.has(id)) return;
+  const prev = b.dispatchMode;
+  const mode = prev === 'internal_farm' ? 'b2b_marketplace' : 'internal_farm';
+  b.dispatchMode = mode; // gạt lạc quan, lỗi thì hoàn tác
+  a.valveBusy.add(id);
+  renderT2Valves();
+  renderKybAdminKpis();
+  try {
+    const res = await api(`/api/tier2/batches/${encodeURIComponent(id)}/dispatch-mode`, { method: 'POST', body: { mode } });
+    Object.assign(b, res.batch);
+    toast(res.message);
+  } catch (err) {
+    b.dispatchMode = prev;
+    toast(err.message, true);
+  }
+  a.valveBusy.delete(id);
+  renderT2Valves();
+  renderKybAdminKpis();
+  const card = $(`[data-valve-id="${CSS.escape(id)}"]`);
+  if (card) replayAnimation(card, 't2-flash');
+}
+
+async function reviewKyb(id, decision, note = '') {
+  const a = kyb.admin;
+  if (a.busyId) return;
+  a.busyId = id;
+  renderKybAdminList();
+  try {
+    const res = await api(`/api/admin/kyb/${encodeURIComponent(id)}/review`, {
+      method: 'POST',
+      body: { decision, note: note || (decision === 'approved' ? 'Đã đối chiếu ảnh chứng từ, quy mô đàn và khu vực ngoại thành.' : '') }
+    });
+    a.rejectingId = null;
+    kybPushChatCard(res.profile);
+    toast(`${res.message} Đã gửi Thẻ thông báo vào kênh Chat & Cảnh báo Admin của ${res.profile.farmName}.`);
+  } catch (err) {
+    toast(err.message, true);
+  }
+  a.busyId = null;
+  await loadKybAdminList();
+}
+
+function bindKybAdminEvents() {
+  const a = kyb.admin;
+  if (a.bound) return;
+  const panel = $('#admin-panel-livestock');
+  if (!panel) return;
+  a.bound = true;
+  panel.addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (!t || !panel.contains(t)) return;
+    if (t.dataset.kybFilter) { a.filter = t.dataset.kybFilter; a.rejectingId = null; renderKybAdminList(); }
+    else if (t.dataset.kybApprove) reviewKyb(t.dataset.kybApprove, 'approved');
+    else if (t.dataset.kybReject) {
+      a.rejectingId = a.rejectingId === t.dataset.kybReject ? null : t.dataset.kybReject;
+      renderKybAdminList();
+      $(`[data-kyb-reject-form="${CSS.escape(t.dataset.kybReject)}"] textarea`)?.focus();
+    } else if (t.matches('[data-kyb-reject-cancel]')) { a.rejectingId = null; renderKybAdminList(); }
+    else if (t.dataset.kybNote) {
+      const ta = t.closest('form')?.querySelector('[data-kyb-reason]');
+      if (ta) { ta.value = KYB_REJECT_NOTES[Number(t.dataset.kybNote)]; ta.focus(); }
+    } else if (t.dataset.kybZoom) { a.zoomId = a.zoomId === t.dataset.kybZoom ? null : t.dataset.kybZoom; renderKybAdminList(); }
+    else if (t.dataset.valveToggle) toggleT2Valve(t.dataset.valveToggle);
+    else if (t.matches('[data-kyb-admin-retry]')) loadKybAdminList();
+    else if (t.matches('[data-valve-retry]')) loadT2Valves();
+  });
+  panel.addEventListener('submit', (e) => {
+    const form = e.target.closest('[data-kyb-reject-form]');
+    if (!form) return;
+    e.preventDefault();
+    const note = (form.querySelector('[data-kyb-reason]')?.value || '').trim();
+    if (note.length < 5) { toast('Lý do từ chối cần ít nhất 5 ký tự.', true); return; }
+    reviewKyb(form.dataset.kybRejectForm, 'rejected', note);
+  });
+}
+
 /* ==== SPLASH MỞ MÀN (#loopSplash) ==== */
 // Giữ nguyên khi chuột đứng yên; tắt khi chuột dịch >= 10px, chạm, cuộn, nhấn phím hoặc click.
 // 1750ms đầu khóa tự tắt (5 bàn tay chụm vào giỏ trong ~1.65s); thao tác chủ động trong lúc khóa được dồn lại.
@@ -9025,6 +9694,7 @@ initLoopSplash();
   bindChatEvents();
   bindHelpAndAdminEvents();
   bindCommunityEvents();
+  bindKybGlobal();
   await ensureSession();
   const target = getRouteTarget();
   if (target.type === 'product-detail') {

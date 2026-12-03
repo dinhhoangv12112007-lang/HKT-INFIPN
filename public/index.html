@@ -492,6 +492,7 @@
         <nav class="role-tabs space-nav" aria-label="Điều hướng Quản trị viên">
           <button class="tab-btn active" data-admin-home type="button"><span class="tab-ico" aria-hidden="true">🧭</span> Trung tâm điều phối</button>
           <button class="tab-btn" data-admin-tab="community" type="button"><span class="tab-ico" aria-hidden="true">🛡️</span> <span class="cma-nav-long">Kiểm duyệt </span>Cộng đồng <span class="cma-nav-badge hidden" id="cmaNavBadge">0</span></button>
+          <button class="tab-btn" data-admin-tab="livestock" type="button"><span class="tab-ico" aria-hidden="true">🚜</span> <span class="cma-nav-long">Duyệt </span>Hộ Chăn Nuôi <span class="cma-nav-badge hidden" id="kybNavBadge">0</span></button>
         </nav>
       </div>
 
@@ -520,6 +521,7 @@
             <button type="button" class="user-dropdown-item" data-user-view="chat" role="menuitem">💬 Tin nhắn trực tiếp</button>
             <button type="button" class="user-dropdown-item" data-user-view="home" data-spaces="buyer" role="menuitem">🏠 Trang chủ (Giới thiệu)</button>
             <button type="button" class="user-dropdown-item" data-user-view="rescuer" data-spaces="buyer" role="menuitem">🛍️ Cửa hàng thực phẩm</button>
+            <button type="button" class="user-dropdown-item" data-kyb-open data-spaces="buyer" role="menuitem">🚜 Đối tác Chăn nuôi (B2B)</button>
             <button type="button" class="user-dropdown-item" data-user-view="store" data-spaces="provider" role="menuitem">🏪 Kênh Đối tác Cửa hàng</button>
             <button type="button" class="user-dropdown-item" data-user-view="admin" data-spaces="admin" role="menuitem">🛡️ Trung tâm Quản trị</button>
             <div class="user-dropdown-divider"></div>
@@ -1510,6 +1512,39 @@
       </div>
       </div>
 
+      <!-- ==================== ADMIN: DUYỆT HỘ CHĂN NUÔI & ĐIỀU PHỐI TẦNG 2 (Phiên 8B) ==================== -->
+      <div id="admin-panel-livestock" data-admin-panel="livestock" class="hidden">
+        <div class="kyb-admin-hero">
+          <div class="kyb-admin-intro">
+            <span class="kyb-eyebrow">🚜 Trung tâm Quản trị · Kinh tế Tuần hoàn Tầng 2</span>
+            <h2>Duyệt Hộ Chăn Nuôi &amp; Điều Phối Tầng 2</h2>
+            <p>Cấp huy hiệu xác minh KYB cho trang trại ngoại thành và gạt van điều tiết từng lô nguyên liệu gom theo cụm quận.</p>
+          </div>
+          <div class="kyb-admin-kpis" id="kybAdminKpis" aria-live="polite"></div>
+        </div>
+        <div class="kyb-admin-grid">
+          <section class="kyb-admin-card" aria-labelledby="kybAdminListTitle">
+            <header class="kyb-sec-head">
+              <h3 id="kybAdminListTitle">🪪 Hồ sơ KYB trang trại</h3>
+              <div class="kyb-filter" id="kybAdminFilter" role="group" aria-label="Lọc theo trạng thái hồ sơ">
+                <button type="button" class="kyb-filter-btn is-active" data-kyb-filter="pending">⏳ Chờ duyệt <b data-kyb-count="pending">0</b></button>
+                <button type="button" class="kyb-filter-btn" data-kyb-filter="approved">✅ Đã xác minh <b data-kyb-count="approved">0</b></button>
+                <button type="button" class="kyb-filter-btn" data-kyb-filter="rejected">❌ Từ chối <b data-kyb-count="rejected">0</b></button>
+                <button type="button" class="kyb-filter-btn" data-kyb-filter="all">Tất cả <b data-kyb-count="total">0</b></button>
+              </div>
+            </header>
+            <div id="kybAdminList" class="kyb-admin-list"></div>
+          </section>
+          <section class="kyb-admin-card" aria-labelledby="t2ValveTitle">
+            <header class="kyb-sec-head">
+              <h3 id="t2ValveTitle">🚰 Van Điều Tiết Cung – Cầu Tầng 2</h3>
+              <p class="kyb-sec-note">Gạt trái: ưu tiên trang trại nội bộ LOOP. Gạt phải: mở sàn B2B cho hộ chăn nuôi đã kiểm chứng.</p>
+            </header>
+            <div id="t2ValveList" class="t2-valve-list"></div>
+          </section>
+        </div>
+      </div>
+
       <!-- ==================== ADMIN: KIỂM DUYỆT CỘNG ĐỒNG ==================== -->
       <div id="admin-panel-community" data-admin-panel="community" class="hidden">
         <div class="cma-hero">
@@ -1782,6 +1817,7 @@
           <li><button type="button" class="lp-footer-link" data-footer-nav="how-it-works">Cách hoạt động</button></li>
           <li><button type="button" class="lp-footer-link" data-footer-nav="about">Về chúng tôi</button></li>
           <li><button type="button" class="lp-footer-link" data-footer-nav="store">Kênh đối tác cửa hàng</button></li>
+          <li><button type="button" class="lp-footer-link kyb-footer-link" data-kyb-open>🚜 Đối tác Chăn nuôi (B2B)</button></li>
         </ul>
       </div>
 
@@ -1968,6 +2004,96 @@
           <button type="submit" class="btn t2-submit" id="t2SubmitBtn" disabled>♻️ Xác nhận chuyển Tầng 2</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Phiên 8B: Cổng Đăng Ký Kiểm Chứng Hộ Chăn Nuôi (KYB) + Sàn Gom Lô B2B -->
+  <div class="modal-backdrop hidden kyb-modal" id="kybPortalModal" data-spaces="buyer" role="dialog" aria-modal="true" aria-labelledby="kybModalTitle">
+    <div class="modal-card kyb-modal-card">
+      <button class="icon-btn modal-close" type="button" id="closeKybModalBtn" aria-label="Đóng">✕</button>
+      <div class="kyb-modal-head">
+        <span class="t2-sticker kyb-sticker">🚜 B2B · TẦNG 2</span>
+        <h3 id="kybModalTitle">Cổng Đối tác Chăn nuôi</h3>
+        <p class="muted">Xác minh KYB để mua nguyên liệu thức ăn chăn nuôi từ lô gom cuối ngày của LOOP, theo hạn mức đúng quy mô đàn.</p>
+        <div class="kyb-tabs" role="tablist" aria-label="Cổng Đối tác Chăn nuôi">
+          <button type="button" class="kyb-tab is-active" role="tab" aria-selected="true" data-kyb-tab="profile">🪪 Hồ sơ KYB</button>
+          <button type="button" class="kyb-tab" role="tab" aria-selected="false" data-kyb-tab="market">🧺 Sàn Gom Lô B2B</button>
+        </div>
+      </div>
+
+      <div id="kybPaneProfile" role="tabpanel">
+        <div id="kybStatusCard" class="kyb-status hidden" aria-live="polite"></div>
+        <form id="kybApplyForm" novalidate>
+          <fieldset class="t2-step">
+            <legend><span class="t2-step-num">1</span> Hộ kinh doanh &amp; người đại diện</legend>
+            <div class="kyb-row">
+              <label>Tên trang trại / Hộ kinh doanh <input type="text" id="kybFarmName" maxlength="120" placeholder="vd: Trại heo Phước Ninh" autocomplete="organization" /></label>
+              <label>Người đại diện <input type="text" id="kybOwnerName" maxlength="80" placeholder="Họ và tên" autocomplete="name" /></label>
+            </div>
+            <label>Số điện thoại liên hệ <span class="kyb-opt">(không bắt buộc)</span> <input type="tel" id="kybPhone" maxlength="20" placeholder="vd: 0905 123 456" autocomplete="tel" /></label>
+          </fieldset>
+
+          <fieldset class="t2-step">
+            <legend><span class="t2-step-num">2</span> Khu vực trang trại</legend>
+            <label>Vùng nông nghiệp ngoại thành
+              <select id="kybDistrict">
+                <option value="">— Chọn khu vực —</option>
+                <option value="Hòa Vang">Huyện Hòa Vang (Đà Nẵng)</option>
+                <option value="Điện Bàn">Thị xã Điện Bàn (Quảng Nam)</option>
+                <option value="Đại Lộc">Huyện Đại Lộc (Quảng Nam)</option>
+              </select>
+            </label>
+            <p class="kyb-note">📍 Chỉ tiếp nhận trang trại ngoài khu dân cư nội đô để bảo đảm an toàn sinh học.</p>
+          </fieldset>
+
+          <fieldset class="t2-step">
+            <legend><span class="t2-step-num">3</span> Vật nuôi chính &amp; quy mô đàn</legend>
+            <div class="t2-cats kyb-ls" role="radiogroup" aria-label="Vật nuôi chính">
+              <label class="t2-cat"><input type="radio" name="kybLivestock" value="pig" /><span class="t2-cat-ico" aria-hidden="true">🐖</span><span class="t2-cat-name">Heo thịt/nái</span><span class="t2-cat-hint">2,4 kg/con/ngày</span></label>
+              <label class="t2-cat"><input type="radio" name="kybLivestock" value="poultry" /><span class="t2-cat-ico" aria-hidden="true">🐔</span><span class="t2-cat-name">Gia cầm</span><span class="t2-cat-hint">0,12 kg/con/ngày</span></label>
+              <label class="t2-cat"><input type="radio" name="kybLivestock" value="aqua" /><span class="t2-cat-ico" aria-hidden="true">🐟</span><span class="t2-cat-name">Thủy sản</span><span class="t2-cat-hint">0,03 kg/con/ngày</span></label>
+              <label class="t2-cat"><input type="radio" name="kybLivestock" value="bsf" /><span class="t2-cat-ico" aria-hidden="true">🪱</span><span class="t2-cat-name">Ấu trùng ruồi lính đen</span><span class="t2-cat-hint">1,5 kg/khay/ngày</span></label>
+            </div>
+            <label class="t2-weight kyb-herd">
+              <span>Số lượng đàn</span>
+              <span class="t2-weight-input"><input type="number" id="kybHerdSize" min="1" step="1" inputmode="numeric" placeholder="vd: 50" /><b id="kybHerdUnit">con</b></span>
+            </label>
+            <div class="kyb-limit" id="kybLimitBox">
+              <span class="kyb-limit-label">Hạn mức mua tối đa/ngày</span>
+              <strong class="mono" id="kybLimitOut">— kg/ngày</strong>
+              <span class="kyb-limit-hint" id="kybLimitHint">Chọn vật nuôi và nhập quy mô đàn để hệ thống tự tính.</span>
+            </div>
+          </fieldset>
+
+          <fieldset class="t2-step">
+            <legend><span class="t2-step-num">4</span> Ảnh chứng từ</legend>
+            <p class="kyb-note">Giấy phép hộ kinh doanh hoặc ảnh khu vực chuồng trại (JPG/PNG, tối đa 8MB).</p>
+            <div class="kyb-doc">
+              <div class="kyb-doc-preview" id="kybDocPreview"><span>📄 Chưa có ảnh</span></div>
+              <div class="kyb-doc-actions">
+                <label class="btn btn-outline btn-sm kyb-file-btn">📷 Chọn ảnh<input type="file" id="kybDocInput" accept="image/png,image/jpeg,image/webp" /></label>
+                <button type="button" class="btn btn-sm kyb-sample-btn" id="kybSampleDocBtn">✨ Dùng ảnh hồ sơ mẫu</button>
+                <button type="button" class="btn btn-outline btn-sm hidden" id="kybDocClearBtn">Bỏ ảnh</button>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="t2-step kyb-commit-step">
+            <legend><span class="t2-step-num">5</span> Cam kết điện tử bắt buộc</legend>
+            <label class="t2-check kyb-commit"><input type="checkbox" id="kybCommitCheck" /><span>Cam kết chỉ sử dụng nguyên liệu làm thức ăn chăn nuôi tại trang trại đã khai báo, tuyệt đối không tái chế hoặc tuồn ra thị trường tiêu dùng cho người.</span></label>
+          </fieldset>
+
+          <p class="t2-error hidden" id="kybError" role="alert"></p>
+          <div class="t2-actions">
+            <button type="button" class="btn btn-outline" data-kyb-close>Để sau</button>
+            <button type="submit" class="btn t2-submit" id="kybSubmitBtn" disabled>🪪 Gửi hồ sơ xác minh</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="kybPaneMarket" class="hidden" role="tabpanel">
+        <div id="kybMarketList" class="kyb-market-list"></div>
+      </div>
     </div>
   </div>
 

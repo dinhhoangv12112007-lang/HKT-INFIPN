@@ -34,6 +34,24 @@ const DISTRICT_CODES = {
 };
 const MAX_TRANSFER_KG = 200;
 
+// Phiên 8B: Cổng KYB giới hạn vùng nông nghiệp ngoại thành + hạn mức theo quy mô đàn (chống đầu cơ gom hàng).
+export const KYB_DISTRICTS = Object.freeze(['Hòa Vang', 'Điện Bàn', 'Đại Lộc']);
+export const KYB_LIVESTOCK = Object.freeze({
+  pig: { label: 'Heo thịt/nái', unit: 'con', kgPerUnit: 2.4 },
+  poultry: { label: 'Gia cầm', unit: 'con', kgPerUnit: 0.12 },
+  aqua: { label: 'Thủy sản', unit: 'con', kgPerUnit: 0.03 },
+  bsf: { label: 'Ấu trùng ruồi lính đen', unit: 'khay nuôi', kgPerUnit: 1.5 }
+});
+const KYB_MIN_KG = 10;
+const KYB_MAX_KG = 2000;
+const KYB_DOC_MAX_CHARS = 700000;
+export function kybDailyLimitKg(livestockKey, herdSize) {
+  const rule = KYB_LIVESTOCK[livestockKey];
+  const herd = Number(herdSize);
+  if (!rule || !Number.isFinite(herd) || herd <= 0) return 0;
+  return Math.min(KYB_MAX_KG, Math.round(herd * rule.kgPerUnit));
+}
+
 const round1 = (n) => Math.round(n * 10) / 10;
 const nowIso = () => new Date().toISOString();
 
@@ -80,6 +98,11 @@ export function resetTier2Data() {
       ownerName: 'Ông Nguyễn Văn Lộc',
       district: 'Hòa Vang',
       livestockType: 'Heo sinh học (đệm lót men vi sinh)',
+      livestockKey: 'pig',
+      herdSize: 104,
+      herdUnit: 'con',
+      docImage: null,
+      commitmentAccepted: true,
       dailyCapacityKg: 250,
       phone: '0905 112 233',
       status: 'approved',
@@ -94,6 +117,11 @@ export function resetTier2Data() {
       ownerName: 'Bà Trần Thị Hạnh',
       district: 'Điện Bàn',
       livestockType: 'Gia cầm + nuôi ấu trùng ruồi lính đen (BSF)',
+      livestockKey: 'poultry',
+      herdSize: 1250,
+      herdUnit: 'con',
+      docImage: null,
+      commitmentAccepted: true,
       dailyCapacityKg: 150,
       phone: '0935 445 667',
       status: 'pending',
@@ -292,12 +320,49 @@ tier2Router.post('/kyb/apply', requireAuth, (req, res) => {
   const b = req.body || {};
   const farmName = String(b.farmName || '').trim().slice(0, 120);
   const district = String(b.district || '').trim().slice(0, 60);
-  const livestockType = String(b.livestockType || '').trim().slice(0, 120);
-  const capacity = Number(b.dailyCapacityKg);
+  let livestockType = String(b.livestockType || '').trim().slice(0, 120);
+  let capacity = Number(b.dailyCapacityKg);
   if (farmName.length < 3) return res.status(400).json({ error: 'Tên trang trại/hộ chăn nuôi phải có ít nhất 3 ký tự.' });
   if (!district) return res.status(400).json({ error: 'Vui lòng nhập địa bàn chăn nuôi.' });
+
+  // Cổng KYB Phiên 8B (có `livestockKey`): kiểm tra chặt + hạn mức do server tự tính theo quy mô đàn.
+  const strict = b.livestockKey !== undefined;
+  let extra = {};
+  if (strict) {
+    const rule = KYB_LIVESTOCK[b.livestockKey];
+    const herd = Number(b.herdSize);
+    const ownerName = String(b.ownerName || '').trim();
+    if (ownerName.length < 2) return res.status(400).json({ error: 'Vui lòng nhập họ tên người đại diện.' });
+    if (!KYB_DISTRICTS.includes(district)) {
+      return res.status(400).json({ error: 'Chỉ tiếp nhận trang trại ở vùng nông nghiệp ngoại thành: Hòa Vang, Điện Bàn, Đại Lộc.' });
+    }
+    if (!rule) return res.status(400).json({ error: 'Vui lòng chọn loại vật nuôi chính.' });
+    if (!Number.isInteger(herd) || herd < 1 || herd > 1000000) {
+      return res.status(400).json({ error: 'Quy mô đàn phải là số nguyên dương.' });
+    }
+    capacity = kybDailyLimitKg(b.livestockKey, herd);
+    if (capacity < KYB_MIN_KG) {
+      return res.status(400).json({ error: `Quy mô đàn quá nhỏ: hạn mức tối thiểu để mua lô là ${KYB_MIN_KG} kg/ngày.` });
+    }
+    if (b.commitmentAccepted !== true) {
+      return res.status(400).json({ error: 'Cần ký cam kết điện tử chỉ dùng nguyên liệu làm thức ăn chăn nuôi.' });
+    }
+    const docImage = b.docImage == null ? null : String(b.docImage);
+    if (docImage && (!/^data:image\/(png|jpeg|webp|svg\+xml)[;,]/.test(docImage) || docImage.length > KYB_DOC_MAX_CHARS)) {
+      return res.status(400).json({ error: 'Ảnh chứng từ không hợp lệ hoặc quá lớn.' });
+    }
+    livestockType = rule.label;
+    extra = {
+      livestockKey: b.livestockKey,
+      herdSize: herd,
+      herdUnit: rule.unit,
+      docImage,
+      commitmentAccepted: true,
+      commitmentAt: nowIso()
+    };
+  }
   if (!livestockType) return res.status(400).json({ error: 'Vui lòng nhập loại vật nuôi.' });
-  if (!Number.isFinite(capacity) || capacity < 10 || capacity > 2000) {
+  if (!Number.isFinite(capacity) || capacity < KYB_MIN_KG || capacity > KYB_MAX_KG) {
     return res.status(400).json({ error: 'Hạn mức tiếp nhận phải từ 10 đến 2000 kg/ngày.' });
   }
   const profile = {
@@ -307,6 +372,7 @@ tier2Router.post('/kyb/apply', requireAuth, (req, res) => {
     ownerName: String(b.ownerName || req.user.name || '').trim().slice(0, 80),
     district,
     livestockType,
+    ...extra,
     dailyCapacityKg: Math.round(capacity),
     phone: String(b.phone || '').trim().slice(0, 20),
     status: 'pending',
